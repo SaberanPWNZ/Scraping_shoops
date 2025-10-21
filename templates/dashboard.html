@@ -1,26 +1,153 @@
 {% extends "base.html" %}
-
 {% load custom_filters %}
 
-{% block title %}Дашборд партнерів{% endblock %}
+{% block title %}Дашборд - PriceGuard{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stats-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 15px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+    }
+    
+    .stats-icon {
+        font-size: 2.5rem;
+        margin-bottom: 10px;
+    }
+    
+    .price-table {
+        background: white;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    
+    .price-cell {
+        text-align: center;
+        font-weight: 600;
+        padding: 12px 8px;
+    }
+    
+    .price-best {
+        background-color: rgba(40, 167, 69, 0.1);
+        color: #28a745;
+        border-left: 4px solid #28a745;
+    }
+    
+    .price-high {
+        background-color: rgba(220, 53, 69, 0.1);
+        color: #dc3545;
+    }
+    
+    .search-container {
+        position: relative;
+        margin-bottom: 25px;
+    }
+    
+    .search-icon {
+        position: absolute;
+        left: 15px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #6c757d;
+    }
+    
+    #searchInput {
+        padding-left: 45px;
+        border-radius: 25px;
+        border: 2px solid #e9ecef;
+        padding: 12px 15px 12px 45px;
+    }
+    
+    .filter-buttons {
+        margin-bottom: 20px;
+    }
+    
+    .btn-filter {
+        margin-right: 10px;
+        border-radius: 20px;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-
-
-    <div class="mb-3">
-        <input type="text" id="searchInput" class="form-control" placeholder="Пошук товару...">
+<div class="container-fluid">
+    <!-- Statistics Row -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="stats-card text-center">
+                <i class="bi bi-shop stats-icon"></i>
+                <h3>{{ partners.count }}</h3>
+                <p class="mb-0">Партнеров</p>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stats-card text-center">
+                <i class="bi bi-box stats-icon"></i>
+                <h3>{{ items.paginator.count }}</h3>
+                <p class="mb-0">Товаров</p>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stats-card text-center">
+                <i class="bi bi-graph-up stats-icon"></i>
+                <h3 id="avgPrice">---</h3>
+                <p class="mb-0">Средняя цена</p>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stats-card text-center">
+                <i class="bi bi-clock stats-icon"></i>
+                <h3>24/7</h3>
+                <p class="mb-0">Мониторинг</p>
+            </div>
+        </div>
     </div>
 
-    <table class="table table-bordered table-striped" id="comparisonTable">
-    <thead>
-        <tr>
-            <th class="sortable" data-column="0">Назва товару</th>
-            {% for partner in partners %}
-                <th class="sortable" data-column="{{ forloop.counter|add:'1' }}">{{ partner.name }}</th>
-            {% endfor %}
-        </tr>
-    </thead>
-    <tbody>
+    <!-- Filters and Search -->
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <div class="search-container">
+                <i class="bi bi-search search-icon"></i>
+                <input type="text" id="searchInput" class="form-control" placeholder="Поиск товаров по названию или артикулу...">
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="filter-buttons">
+                <button class="btn btn-primary btn-filter" onclick="showAll()">
+                    <i class="bi bi-list"></i> Все
+                </button>
+                <button class="btn btn-success btn-filter" onclick="showInStock()">
+                    <i class="bi bi-check-circle"></i> В наличии
+                </button>
+                <button class="btn btn-warning btn-filter" onclick="showBestPrices()">
+                    <i class="bi bi-star"></i> Лучшие цены
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Price Comparison Table -->
+    <div class="price-table">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0" id="comparisonTable">
+                <thead class="table-dark">
+                    <tr>
+                        <th style="width: 300px;">
+                            <i class="bi bi-box"></i> Товар
+                        </th>
+                        {% for partner in partners %}
+                            <th class="text-center">
+                                <i class="bi bi-shop"></i> {{ partner.name }}
+                            </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
         {% for item in items %}
             <tr>
                 <td class="item-title">{{ item.article }}</td>

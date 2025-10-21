@@ -1,38 +1,387 @@
 {% extends "base.html" %}
+{% load static %}
 
-{% block title %}Редагувати профіль{% endblock %}
+{% block title %}Редагувати профіль - {{ user.username }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.edit-profile-container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 2rem 0;
+}
+
+.profile-edit-header {
+    background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+    color: white;
+    border-radius: 1rem;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+}
+
+.profile-edit-header::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -50%;
+    width: 100%;
+    height: 100%;
+    background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="2"/></svg>');
+    opacity: 0.3;
+}
+
+.edit-form-card {
+    background: white;
+    border-radius: 1.5rem;
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    border: none;
+}
+
+.form-section {
+    padding: 2rem;
+    border-bottom: 1px solid #f8f9fa;
+}
+
+.form-section:last-child {
+    border-bottom: none;
+}
+
+.form-section-title {
+    color: var(--text-primary);
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    font-size: 1.1rem;
+}
+
+.form-section-title i {
+    margin-right: 0.5rem;
+    color: var(--primary-color);
+}
+
+.form-floating {
+    margin-bottom: 1.5rem;
+}
+
+.form-floating .form-control {
+    border: 2px solid #e9ecef;
+    border-radius: 1rem;
+    padding: 1.5rem 0.75rem 0.5rem;
+    height: auto;
+    transition: all 0.3s ease;
+    font-size: 1rem;
+}
+
+.form-floating .form-control:focus {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 0.2rem rgba(108, 117, 125, 0.25);
+}
+
+.form-floating label {
+    color: #6c757d;
+    padding: 1rem 0.75rem;
+    font-weight: 500;
+}
+
+.btn-save {
+    background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+    border: none;
+    color: white;
+    border-radius: 1rem;
+    padding: 0.8rem 2rem;
+    font-weight: 600;
+    transition: all 0.3s ease;
+    font-size: 1rem;
+}
+
+.btn-save:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    color: white;
+}
+
+.btn-cancel {
+    background: #6c757d;
+    border: none;
+    color: white;
+    border-radius: 1rem;
+    padding: 0.8rem 2rem;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    font-size: 1rem;
+}
+
+.btn-cancel:hover {
+    background: #5a6268;
+    transform: translateY(-2px);
+    color: white;
+}
+
+.form-actions {
+    background: var(--surface-color);
+    padding: 2rem;
+    text-align: center;
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.avatar-section {
+    text-align: center;
+    margin-bottom: 2rem;
+}
+
+.current-avatar {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 1rem;
+    color: white;
+    font-size: 2.5rem;
+    border: 4px solid rgba(255,255,255,0.8);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.security-note {
+    background: #e3f2fd;
+    border: 1px solid #bbdefb;
+    border-radius: 0.5rem;
+    padding: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.security-note i {
+    color: #1976d2;
+    margin-right: 0.5rem;
+}
+
+.form-help-text {
+    font-size: 0.875rem;
+    color: #6c757d;
+    margin-top: 0.25rem;
+}
+
+@media (max-width: 768px) {
+    .edit-profile-container {
+        padding: 1rem;
+    }
+    
+    .profile-edit-header {
+        padding: 1.5rem;
+    }
+    
+    .form-section {
+        padding: 1.5rem;
+    }
+    
+    .form-actions {
+        flex-direction: column;
+        padding: 1.5rem;
+    }
+    
+    .form-actions .btn {
+        width: 100%;
+    }
+}
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <h1 class="mb-4">Редагувати профіль</h1>
-    <div class="card">
-        <div class="card-header bg-primary text-white">
-            Оновлення інформації
-        </div>
-        <div class="card-body">
-            <form method="post" enctype="multipart/form-data">
-                {% csrf_token %}
-                <div class="mb-3">
-                    <label for="id_first_name" class="form-label">Ім'я</label>
-                    {{ form.first_name }}
+<div class="edit-profile-container">
+    <!-- Header -->
+    <div class="profile-edit-header">
+        <h1 class="mb-2">
+            <i class="fas fa-user-edit me-2"></i>
+            Редагувати профіль
+        </h1>
+        <p class="mb-0 opacity-75">Оновіть свою особисту інформацію</p>
+    </div>
+
+    <!-- Edit Form -->
+    <div class="edit-form-card">
+        <form method="post" enctype="multipart/form-data" id="profileEditForm">
+            {% csrf_token %}
+            
+            <!-- Avatar Section -->
+            <div class="form-section">
+                <div class="avatar-section">
+                    <div class="current-avatar">
+                        <i class="fas fa-user"></i>
+                    </div>
+                    <h5>{{ user.get_full_name|default:user.username }}</h5>
+                    <small class="text-muted">{{ user.email }}</small>
                 </div>
-                <div class="mb-3">
-                    <label for="id_last_name" class="form-label">Прізвище</label>
-                    {{ form.last_name }}
+            </div>
+
+            <!-- Personal Information Section -->
+            <div class="form-section">
+                <h4 class="form-section-title">
+                    <i class="fas fa-user-circle"></i>
+                    Особиста інформація
+                </h4>
+                
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            {{ form.first_name }}
+                            <label for="{{ form.first_name.id_for_label }}">
+                                <i class="fas fa-user me-2"></i>Ім'я
+                            </label>
+                            {% if form.first_name.errors %}
+                                <div class="form-help-text text-danger">
+                                    {{ form.first_name.errors|first }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            {{ form.last_name }}
+                            <label for="{{ form.last_name.id_for_label }}">
+                                <i class="fas fa-user me-2"></i>Прізвище
+                            </label>
+                            {% if form.last_name.errors %}
+                                <div class="form-help-text text-danger">
+                                    {{ form.last_name.errors|first }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
                 </div>
-                <div class="mb-3">
-                    <label for="id_email" class="form-label">Email</label>
+            </div>
+
+            <!-- Contact Information Section -->
+            <div class="form-section">
+                <h4 class="form-section-title">
+                    <i class="fas fa-address-book"></i>
+                    Контактна інформація
+                </h4>
+                
+                <div class="security-note">
+                    <i class="fas fa-info-circle"></i>
+                    <strong>Примітка:</strong> Зміна email може вимагати підтвердження на новій адресі.
+                </div>
+                
+                <div class="form-floating">
                     {{ form.email }}
-                </div>
-                <div class="mb-3">
-                    <label for="id_user_phone" class="form-label">Номер телефону</label>
-                    {{ form.user_phone }}
+                    <label for="{{ form.email.id_for_label }}">
+                        <i class="fas fa-envelope me-2"></i>Email адреса
+                    </label>
+                    {% if form.email.errors %}
+                        <div class="form-help-text text-danger">
+                            {{ form.email.errors|first }}
+                        </div>
+                    {% else %}
+                        <div class="form-help-text">
+                            Використовується для входу в систему та сповіщень
+                        </div>
+                    {% endif %}
                 </div>
 
-                <button type="submit" class="btn btn-primary">Зберегти</button>
-                <a href="{% url 'profile' %}" class="btn btn-secondary">Скасувати</a>
-            </form>
+                <div class="form-floating">
+                    {{ form.user_phone }}
+                    <label for="{{ form.user_phone.id_for_label }}">
+                        <i class="fas fa-phone me-2"></i>Номер телефону
+                    </label>
+                    {% if form.user_phone.errors %}
+                        <div class="form-help-text text-danger">
+                            {{ form.user_phone.errors|first }}
+                        </div>
+                    {% else %}
+                        <div class="form-help-text">
+                            Формат: +380XXXXXXXXX (необов'язково)
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="form-actions">
+                <button type="submit" class="btn btn-save">
+                    <i class="fas fa-save me-2"></i>
+                    Зберегти зміни
+                </button>
+                <a href="{% url 'profile' %}" class="btn btn-cancel">
+                    <i class="fas fa-times me-2"></i>
+                    Скасувати
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Additional Actions -->
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-key fa-2x text-warning mb-2"></i>
+                    <h5>Змінити пароль</h5>
+                    <p class="text-muted small">Оновіть свій пароль для безпеки</p>
+                    <a href="#" class="btn btn-outline-warning btn-sm">
+                        Змінити пароль
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-bell fa-2x text-info mb-2"></i>
+                    <h5>Налаштування сповіщень</h5>
+                    <p class="text-muted small">Керуйте своїми сповіщеннями</p>
+                    <a href="#" class="btn btn-outline-info btn-sm">
+                        Налаштувати
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('profileEditForm');
+    const submitBtn = form.querySelector('.btn-save');
+    
+    // Add loading state to submit button
+    form.addEventListener('submit', function() {
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Збереження...';
+        submitBtn.disabled = true;
+    });
+    
+    // Form validation
+    const emailField = document.getElementById('{{ form.email.id_for_label }}');
+    const phoneField = document.getElementById('{{ form.user_phone.id_for_label }}');
+    
+    if (emailField) {
+        emailField.addEventListener('blur', function() {
+            const email = this.value;
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            
+            if (email && !emailRegex.test(email)) {
+                this.classList.add('is-invalid');
+            } else {
+                this.classList.remove('is-invalid');
+            }
+        });
+    }
+    
+    if (phoneField) {
+        phoneField.addEventListener('input', function() {
+            // Allow only numbers, +, -, (, ), and spaces
+            this.value = this.value.replace(/[^+\d\-\(\)\s]/g, '');
+        });
+    }
+});
+</script>
 {% endblock %}

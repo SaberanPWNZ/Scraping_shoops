@@ -1,6 +1,65 @@
+/* Index page styles */
 .card-img-top {
     width: 100%; /* Повна ширина для адаптації в контейнер */
     height: 150px; /* Фіксована висота */
     object-fit: contain; /* Зберігає пропорції та повністю показує зображення */
     background-color: transparent; /* Колір фону для порожніх місць */
+}
+
+/* Additional styles for modern index.html */
+.hero-animation {
+    animation: fadeInUp 1s ease-out;
+}
+
+.feature-card {
+    transition: all 0.3s ease;
+}
+
+.feature-card:hover .feature-icon {
+    animation: bounce 0.6s ease;
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes bounce {
+    0%, 20%, 60%, 100% {
+        transform: translateY(0);
+    }
+    40% {
+        transform: translateY(-10px);
+    }
+    80% {
+        transform: translateY(-5px);
+    }
+}
+
+.stat-number {
+    transition: all 0.3s ease;
+}
+
+.news-card {
+    transition: all 0.3s ease;
+}
+
+.news-card:hover {
+    transform: translateX(5px);
+    box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+}
+
+.list-group-item {
+    transition: all 0.3s ease;
+}
+
+.list-group-item:hover {
+    background-color: var(--surface-color);
+    transform: translateX(5px);
 }
