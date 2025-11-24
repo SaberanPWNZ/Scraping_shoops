@@ -10,17 +10,19 @@ from dotenv import load_dotenv
 
 from scraper.celery_config import app
 from telegram_bot.comands_handlers import command_router
+from telegram_bot.handlers import user_router
 
 load_dotenv()
 
-if os.getenv('TELEGRAM_BOT_PRODUCTION') == 'prod':
-    token = os.getenv('BOT_TOKEN')
+if os.getenv("TELEGRAM_BOT_PRODUCTION") == "prod":
+    token = os.getenv("BOT_TOKEN")
 else:
-    token = os.getenv('BOT_TOKEN_TEST')
+    token = os.getenv("BOT_TOKEN_TEST")
 
 bot = Bot(token=token)
-dp = Dispatcher(bot=bot)
+dp = Dispatcher()
 dp.include_router(command_router)
+dp.include_router(user_router)
 logging.basicConfig(level=logging.INFO)
 TELEGRAM_API_URL = f"https://api.telegram.org/bot{token}/sendMessage"
 
@@ -29,13 +31,9 @@ TELEGRAM_API_URL = f"https://api.telegram.org/bot{token}/sendMessage"
 
 @app.task()
 def send_telegram_message_task(message):
-    #"204071671"
+    # "204071671"
     try:
-        payload = {
-            'chat_id': '-1002325008174',
-            'text': message,
-            'parse_mode': 'HTML'
-        }
+        payload = {"chat_id": "-1002325008174", "text": message, "parse_mode": "HTML"}
         response = requests.post(TELEGRAM_API_URL, data=payload)
 
         if response.status_code == 200:
