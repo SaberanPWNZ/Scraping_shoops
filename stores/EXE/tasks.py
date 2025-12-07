@@ -1,15 +1,11 @@
-import os
-import django
 import logging
-from stores.EXE.exe_model import ExeStore
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "scraper.settings")
-django.setup()
 
+from stores.EXE.exe_model import ExeStore
 from scraper.celery_config import app
 from stores.EXE.exe_info import WACOM_PAGE_URLS, XP_PEN_PAGES_URL
+from Classes.scraper_utils import log_scraper_result
 
-
-logger = logging.getLogger(__name__)
+logger = logging.getLogger('scraper')
 
 
 @app.task()
@@ -20,13 +16,11 @@ def start_exe_wacom():
         items = exe.scrape_items()
         if not items:
             exe.send_allert_notification()
-            logger.warning("Не удалось получить данные EXE/WACOM")
-        else:
-            exe.save_parsed_data(partner_name="EXE", items=items, brand="WACOM")
-            logger.info(f"Сохранено {len(items)} товаров EXE/WACOM")
+        log_scraper_result(partner_name="EXE", brand="WACOM", items_count=len(items), success=bool(items))
+        exe.save_parsed_data(partner_name="EXE", items=items, brand="WACOM")
         return items
     except Exception as e:
-        logger.error(f"Ошибка парсинга EXE/WACOM: {e}")
+        logger.error("Ошибка парсинга EXE/WACOM: %s", str(e))
         return []
 
 
@@ -38,11 +32,9 @@ def start_exe_xp_pen():
         items = exe.generate_info_wacom()
         if not items:
             exe.send_allert_notification()
-            logger.warning("Не удалось получить данные EXE/XP-Pen")
-        else:
-            exe.save_parsed_data(partner_name="EXE", items=items, brand="XP-Pen")
-            logger.info(f"Сохранено {len(items)} товаров EXE/XP-Pen")
+        log_scraper_result(partner_name="EXE", brand="XP-Pen", items_count=len(items), success=bool(items))
+        exe.save_parsed_data(partner_name="EXE", items=items, brand="XP-Pen")
         return items
     except Exception as e:
-        logger.error(f"Ошибка парсинга EXE/XP-Pen: {e}")
+        logger.error("Ошибка парсинга EXE/XP-Pen: %s", str(e))
         return []

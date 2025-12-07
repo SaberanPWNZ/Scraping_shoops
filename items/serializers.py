@@ -1,32 +1,53 @@
 from rest_framework import serializers
-from .models import Item, Warranty, Category, Status
+from .models import Item, Warranty, Category, Status, Brand
+
 
 class ItemCreateSerializer(serializers.ModelSerializer):
-    title = serializers.CharField(required=True)
-    article = serializers.CharField(required=True)
-    status = serializers.PrimaryKeyRelatedField(queryset=Status.objects.all(), required=True)
-    image = serializers.ImageField(required=True)
-    partner_price = serializers.DecimalField(max_digits=10, decimal_places=2, required=True)
-    rrp_price = serializers.DecimalField(max_digits=10, decimal_places=2, required=True)
-    warranty = serializers.PrimaryKeyRelatedField(queryset=Warranty.objects.all(), required=True)
-    ean = serializers.CharField(max_length=50, required=False, allow_blank=True)
-    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all(), required=True)
-
+    """Serializer for creating and updating Item objects"""
+    
     class Meta:
         model = Item
-        fields = (
-            'title',
+        fields = [
+            'id',
+            'name',
+            'description',
             'article',
-            'status',
-            'image',
-            'partner_price',
             'rrp_price',
+            'status',
+            'image_url',
+            'original_url',
             'warranty',
             'ean',
-            'category'
-        )
+            'category',
+            'brand',
+            'model',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
 
-    def create(self, validated_data):
-        item = Item(**validated_data)
-        item.save()
-        return item
+
+class ItemListSerializer(serializers.ModelSerializer):
+    """Serializer for listing Item objects"""
+    
+    class Meta:
+        model = Item
+        fields = [
+            'id',
+            'name',
+            'article',
+            'brand',
+            'category',
+            'rrp_price',
+            'status',
+            'image_url',
+        ]
+
+
+class ItemDetailSerializer(serializers.ModelSerializer):
+    """Detailed serializer for Item objects"""
+    
+    class Meta:
+        model = Item
+        fields = '__all__'
+        read_only_fields = ['created_at', 'updated_at']

@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from checker.models import Partner
 
 
 class Brand(models.Model):
@@ -45,20 +46,6 @@ class Status(models.Model):
         return self.name
 
 
-class Partner(models.Model):
-    name = models.CharField(max_length=255, verbose_name="Назва партнера")
-    website = models.URLField(verbose_name="Веб-сайт")
-    is_active = models.BooleanField(default=True, verbose_name="Активний")
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        verbose_name = "Партнер"
-        verbose_name_plural = "Партнери"
-
-    def __str__(self):
-        return self.name
-
-
 class Item(models.Model):
     name = models.CharField(max_length=255, verbose_name="Назва товару")
     description = models.TextField(blank=True, verbose_name="Опис")
@@ -67,7 +54,12 @@ class Item(models.Model):
     category = models.CharField(max_length=100, blank=True, verbose_name="Категорія")
     brand = models.CharField(max_length=100, blank=True, verbose_name="Бренд")
     model = models.CharField(max_length=100, blank=True, verbose_name="Модель")
-    created_at = models.DateTimeField(auto_now_add=True)
+    article = models.CharField(max_length=100, blank=True, db_index=True, verbose_name="Артикул")
+    rrp_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name="Рекомендована ціна")
+    status = models.CharField(max_length=100, blank=True, verbose_name="Статус наявності")
+    ean = models.CharField(max_length=50, blank=True, verbose_name="EAN код")
+    warranty = models.CharField(max_length=50, blank=True, verbose_name="Гарантія")
+    created_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -98,6 +90,58 @@ class ItemPrice(models.Model):
 
     def __str__(self):
         return f"{self.item.name} - {self.partner.name}: {self.price} {self.currency}"
+
+
+class ItemPartnerLink(models.Model):
+    """
+    Зв'язок между товаром (Item), партнером та посиланням на товар у партнера
+    """
+    item = models.ForeignKey(
+        Item, 
+        on_delete=models.CASCADE, 
+        related_name='partner_links',
+        verbose_name="Товар"
+    )
+    partner = models.ForeignKey(
+        Partner, 
+        on_delete=models.CASCADE, 
+        related_name='item_links',
+        verbose_name="Партнер"
+    )
+    partner_article = models.CharField(
+        max_length=100, 
+        blank=True,
+        verbose_name="Артикул у партнера"
+    )
+    partner_url = models.URLField(
+        verbose_name="Посилання на товар у партнера",
+        help_text="Прямий лінк на товар на сайті партнера"
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name="Активна"
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Створено"
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name="Оновлено"
+    )
+    
+    class Meta:
+        verbose_name = "Посилання товару на партнера"
+        verbose_name_plural = "Посилання товарів на партнерів"
+        unique_together = ('item', 'partner', 'partner_article')
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['item', 'partner']),
+            models.Index(fields=['partner_article']),
+        ]
+    
+    def __str__(self):
+        return f"{self.item.name} → {self.partner.name}: {self.partner_article}"
 
 
 class ScrapingTask(models.Model):

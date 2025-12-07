@@ -16,6 +16,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Install Playwright with dependencies
+RUN pip install --no-cache-dir playwright && \
+    python -m playwright install chromium --with-deps
+
 COPY . .
 
 # Ensure Python can find all modules

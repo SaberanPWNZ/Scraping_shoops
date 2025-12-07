@@ -3,9 +3,6 @@ import os
 from celery import Celery
 from celery.schedules import crontab
 
-# Убираем проблематичный импорт, который вызывает ошибку при инициализации
-# import databases.db_helper
-
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "scraper.settings")
 
 app = Celery("scraper", broker=os.getenv("CELERY_BROKER_URL"))
@@ -34,10 +31,9 @@ app.autodiscover_tasks(
         "stores.WacomStore",
         "stores.Telemart",
         "databases.database",
+        "scraper.tasks",  # New user-driven tasks
     ]
 )
-
-# celery -A myapp.celeryapp worker --loglevel=info -P eventlet
 
 cron_time_default = "5"
 cron_time_delicate = "15"
@@ -51,14 +47,6 @@ app.conf.beat_schedule = {
         "task": "databases.database.shedule_updating_db_xp_pen",
         "schedule": crontab(minute=cron_time_delicate),
     },
-    # 'start_ktc_wacom_every_hour': {
-    #     'task': 'stores.KTC.tasks.start_ktc_wacom',
-    #     'schedule': crontab(minute=cron_time_default),
-    # },
-    # 'start_ktc_xp_pen_every_hour': {
-    #     'task': 'stores.KTC.tasks.start_ktc_xp_pen',
-    #     'schedule': crontab(minute=cron_time_default),
-    # },
     "start_auchan_wacom": {
         "task": "stores.Auchan.tasks.start_auchan_wacom",
         "schedule": crontab(minute=cron_time_default),
@@ -103,14 +91,6 @@ app.conf.beat_schedule = {
         "task": "stores.Comtrading.tasks.start_comtrading_xp_pen",
         "schedule": crontab(minute=cron_time_default),
     },
-    # 'start_exe_wacom': {
-    #     'task': 'stores.EXE.tasks.start_exe_wacom',
-    #     'schedule': crontab(minute=cron_time_default),
-    # },
-    # 'start_exe_xp_pen': {
-    #     'task': 'stores.EXE.tasks.start_exe_xp_pen',
-    #     'schedule': crontab(minute=cron_time_default),
-    # },
     "start_foxtrot_wacom": {
         "task": "stores.Foxtrot.tasks.start_foxtrot_wacom",
         "schedule": crontab(minute=cron_time_default),
@@ -143,10 +123,6 @@ app.conf.beat_schedule = {
         "task": "stores.WO.tasks.start_wo_wacom",
         "schedule": crontab(minute=cron_time_delicate),
     },
-    # 'start_wo_xp_pen': {
-    #     'task': 'stores.WO.tasks.start_wo_xp_pen',
-    #     'schedule': crontab(minute=cron_time_delicate),
-    # },
     "start_itbox_wacom": {
         "task": "stores.Itbox.tasks.start_itbox_wacom",
         "schedule": crontab(minute=cron_time_default),

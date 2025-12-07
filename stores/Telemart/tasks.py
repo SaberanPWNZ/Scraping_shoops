@@ -13,8 +13,9 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, WebDriverException
+from Classes.scraper_utils import log_scraper_result
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger('scraper')
 
 
 @app.task(bind=True, max_retries=3, default_retry_delay=60)

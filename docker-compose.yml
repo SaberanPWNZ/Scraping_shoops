@@ -1,5 +1,25 @@
 # Docker compose configuration for wacon scraping project
 services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres_container
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wacom_scraping}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - scraping_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   django:
     build:
       context: .
@@ -11,16 +31,18 @@ services:
     environment:
       - PYTHONPATH=/app
     volumes:
+      - .:/app
       - ./media:/app/media
       - ./static:/app/static
       - ./staticfiles:/app/staticfiles
       - ./logs:/app/logs
-      - db_data:/app/data  # Named volume for database
     expose:
       - "8000"
     networks:
       - scraping_network
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
@@ -28,11 +50,13 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 60s
     command: >
       sh -c "python manage.py collectstatic --noinput &&
              python manage.py migrate &&
-             gunicorn --bind 0.0.0.0:8000 --workers 3 --timeout 120 scraper.wsgi:application"
+             gunicorn --bind 0.0.0.0:8000 --workers 2 --timeout 300 --max-requests 1000 --max-requests-jitter 50 scraper.wsgi:application"
+    mem_limit: 1024m
+    memswap_limit: 1024m
 
   redis:
     image: redis:7-alpine
@@ -68,6 +92,7 @@ services:
       django:
         condition: service_healthy
     volumes:
+      - .:/app
       - ./logs:/app/logs
       - ./media:/app/media
     networks:
@@ -95,6 +120,7 @@ services:
       django:
         condition: service_healthy
     volumes:
+      - .:/app
       - ./logs:/app/logs
     networks:
       - scraping_network
@@ -114,6 +140,7 @@ services:
       redis:
         condition: service_healthy
     volumes:
+      - .:/app
       - ./logs:/app/logs
     networks:
       - scraping_network
@@ -143,8 +170,7 @@ services:
 
 volumes:
   redis_data:
-  media_data:
-  db_data:
+  postgres_data:
 
 networks:
   scraping_network:

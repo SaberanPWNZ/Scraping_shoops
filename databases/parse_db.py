@@ -14,6 +14,10 @@ try:
     )
 except ImportError:
     gspread = None
+    wacom_table_url = None
+    xp_pen_table_url = None
+    WACOM_RANGES = {}
+    XP_PEN_RANGES = {}
 
 from utillities import _clean_price, check_length
 

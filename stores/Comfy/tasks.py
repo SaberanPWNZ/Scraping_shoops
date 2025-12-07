@@ -1,16 +1,11 @@
 import logging
-import os
-
-import django
 
 from scraper.celery_config import app
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "scraper.settings")
-django.setup()
 from stores.Comfy.comfy_info import ComfyLocators, wacom_comfy_payload, xp_pen_comfy_payload
 from stores.Comfy.comfy_model import ComfyStore
+from Classes.scraper_utils import log_scraper_result
 
-logger = logging.getLogger('scraping')
+logger = logging.getLogger('scraper')
 
 
 @app.task()
@@ -19,12 +14,11 @@ def start_comfy_wacom():
         comfy = ComfyStore()
         items = comfy.generate_info(payload=wacom_comfy_payload, articles_dict=ComfyLocators.COMFY_WACOM_ARICLES)
         if not items:
-            logger.info(f"Не вдалось спарсити данні Comfy/WACOM - {len(items)} товарів")
             comfy.send_allert_notification()
-        logger.info(f"Збережено/Оновлено {len(items)} товарів для партнера Comfy (бренд WACOM).")
+        log_scraper_result(partner_name="Comfy", brand="WACOM", items_count=len(items), success=bool(items))
         comfy.save_parsed_data(partner_name="Comfy", items=items, brand="WACOM")
     except Exception as e:
-        logger.info(f"Помилка парсингу данних Comfy/WACOM {e}")
+        logger.error("Помилка парсингу данних Comfy/WACOM: %s", str(e))
 
 
 @app.task()
@@ -33,9 +27,8 @@ def start_comfy_xp_pen():
         comfy = ComfyStore()
         items = comfy.generate_info(payload=xp_pen_comfy_payload, articles_dict=ComfyLocators.COMFY_XP_PEN_ARTICLES)
         if not items:
-            logger.info(f"Не вдалось спарсити данні Comfy/XP-Pen - {len(items)} товарів")
             comfy.send_allert_notification()
-        logger.info(f"Збережено/Оновлено {len(items)} товарів для партнера Comfy (бренд XP-Pen).")
+        log_scraper_result(partner_name="Comfy", brand="XP-Pen", items_count=len(items), success=bool(items))
         comfy.save_parsed_data(partner_name="Comfy", items=items, brand="XP-Pen")
     except Exception as e:
-        logger.info(f"Помилка парсингу данних Comfy/XP-Pen {e}")
+        logger.error("Помилка парсингу данних Comfy/XP-Pen: %s", str(e))

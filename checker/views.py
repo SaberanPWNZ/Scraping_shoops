@@ -61,46 +61,49 @@ def index(request):
 def dashboard_view(request):
     """Дашборд с аналитикой цен"""
     try:
-        # Получаем товары с пагинацией
-        items_list = Item.objects.select_related("category", "warranty").order_by(
-            "title"
-        )
-        paginator = Paginator(items_list, 20)  # 20 товаров на страницу
-        page_number = request.GET.get("page")
-        items = paginator.get_page(page_number)
-
         partners = Partner.objects.filter(is_active=True).order_by("name")
-
-        # Данные для сравнения цен
-        comparison_data = {}
-        for item in items:
-            partner_prices = (
-                PartnerItem.objects.filter(article=item.article)
-                .select_related("partner")
-                .order_by("price")
-            )
-
-            prices = {
-                partner_item.partner.id: {
-                    "price": partner_item.price,
-                    "partner_name": partner_item.partner.name,
-                    "updated": partner_item.updated_at,
-                }
-                for partner_item in partner_prices
-            }
-            comparison_data[item.article] = prices
-
+        
+        # Получаем последние данные по всем партнерам
+        partner_items = PartnerItem.objects.select_related(
+            'partner'
+        ).order_by('article', '-last_updated')
+        
+        # Группируем по артикулам
+        comparison_data = []
+        seen_articles = set()
+        
+        for partner_item in partner_items:
+            if partner_item.article not in seen_articles:
+                matching_item = Item.objects.filter(article=partner_item.article).first()
+                
+                comparison_data.append({
+                    'scraped_item': partner_item,
+                    'price': partner_item.price,
+                    'matching_item': matching_item,
+                    'partner_item_status': partner_item.status,
+                })
+                seen_articles.add(partner_item.article)
+        
+        # Pagination
+        from django.core.paginator import Paginator
+        paginator = Paginator(comparison_data, 100)  # 100 items per page
+        page_number = request.GET.get('page')
+        items = paginator.get_page(page_number)
+        
+        last_updated = PartnerItem.objects.aggregate(max_date=Max("last_updated"))["max_date"]
+        
         context = {
-            "items": items,
             "partners": partners,
             "comparison_data": comparison_data,
+            "items": items,
+            "last_updated": last_updated,
         }
-
-        return render(request, "dashboard.html", context)
+        
+        return render(request, "dashboard_new.html", context)
     except Exception as e:
         logger.error("Ошибка в дашборде: %s", str(e))
         messages.error(request, "Произошла ошибка при загрузке дашборда")
-        return render(request, "dashboard.html", {})
+        return render(request, "dashboard_new.html", {"partners": [], "comparison_data": []})
 
 
 def partners_view(request):
@@ -285,3 +288,230 @@ def about(request):
         "build_date": "Жовтень 2024",
     }
     return render(request, "about.html", context)
+
+
+# Alias для partner_detail
+partner_list = partners_view
+
+
+# ============================================================================
+# REST API ViewSets (DRF) - Phase 2 API Layer
+# ============================================================================
+
+from rest_framework import viewsets, permissions, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.filters import SearchFilter, OrderingFilter
+from django_filters.rest_framework import DjangoFilterBackend
+
+from checker.models import ProductURL, ProductData, URLMatch, UserProductCatalog, SyncSchedule, TaskLog
+from checker.serializers import (
+    ProductURLSerializer, ProductDataSerializer, URLMatchSerializer,
+    UserProductCatalogSerializer, SyncScheduleSerializer, TaskLogSerializer
+)
+
+
+class IsOwnerOrReadOnly(permissions.BasePermission):
+    """
+    Custom permission to only allow owners to edit their own objects.
+    """
+    def has_object_permission(self, request, view, obj):
+        # Read permissions are allowed to authenticated users
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        
+        # Write permissions are only allowed to the owner
+        return obj.user == request.user
+
+
+class ProductURLViewSet(viewsets.ModelViewSet):
+    """
+    API ViewSet for managing Product URLs.
+    - Users can submit URLs for scraping
+    - Automatic partner detection
+    - Real-time scraping status tracking
+    """
+    serializer_class = ProductURLSerializer
+    permission_classes = [permissions.IsAuthenticated, IsOwnerOrReadOnly]
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ['partner', 'is_processed', 'created_at']
+    search_fields = ['url']
+    ordering_fields = ['created_at', 'updated_at']
+    ordering = ['-created_at']
+    
+    def get_queryset(self):
+        """Return only URLs belonging to the current user"""
+        return ProductURL.objects.filter(user=self.request.user).select_related('scraped_data')
+    
+    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
+    def trigger_scrape(self, request, pk=None):
+        """Manually trigger scraping for a product URL"""
+        product_url = self.get_object()
+        
+        # Import Celery task
+        from scraper.tasks import scrape_product_url
+        
+        # Trigger async task
+        task = scrape_product_url.delay(product_url.id)
+        
+        return Response({
+            'status': 'scraping_started',
+            'task_id': task.id,
+            'url': product_url.url
+        }, status=status.HTTP_202_ACCEPTED)
+
+
+class ProductDataViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Read-only API ViewSet for accessing scraped product data.
+    Data is automatically populated by background tasks.
+    """
+    serializer_class = ProductDataSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ['product_url__user']
+    search_fields = ['title', 'article', 'ean']
+    ordering_fields = ['scraped_at', 'price']
+    ordering = ['-scraped_at']
+    
+    def get_queryset(self):
+        """Return only data belonging to the current user's URLs"""
+        return ProductData.objects.filter(
+            product_url__user=self.request.user
+        ).select_related('product_url')
+
+
+class URLMatchViewSet(viewsets.ModelViewSet):
+    """
+    API ViewSet for managing URL matches to catalog items.
+    - View auto-detected matches
+    - Confirm/reject matches
+    - Override match confidence
+    """
+    serializer_class = URLMatchSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, OrderingFilter]
+    filterset_fields = ['is_confirmed', 'confidence_level', 'product_data__product_url__user']
+    ordering_fields = ['confidence_score', 'created_at']
+    ordering = ['-confidence_score']
+    
+    def get_queryset(self):
+        """Return only matches for the current user's product URLs"""
+        return URLMatch.objects.filter(
+            product_data__product_url__user=self.request.user
+        ).select_related('product_data', 'confirmed_by')
+    
+    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
+    def confirm(self, request, pk=None):
+        """Confirm a product match"""
+        url_match = self.get_object()
+        url_match.is_confirmed = True
+        url_match.confirmed_by = request.user
+        url_match.confirmed_at = timezone.now()
+        url_match.save()
+        
+        serializer = self.get_serializer(url_match)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+    
+    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
+    def reject(self, request, pk=None):
+        """Reject a product match"""
+        url_match = self.get_object()
+        url_match.delete()
+        return Response({'status': 'match_rejected'}, status=status.HTTP_204_NO_CONTENT)
+
+
+class UserProductCatalogViewSet(viewsets.ModelViewSet):
+    """
+    API ViewSet for managing user's product catalogs.
+    - Create/update/delete catalogs
+    - Organize product matches
+    - Enable sync scheduling
+    """
+    serializer_class = UserProductCatalogSerializer
+    permission_classes = [permissions.IsAuthenticated, IsOwnerOrReadOnly]
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = ['name', 'description']
+    ordering_fields = ['created_at', 'updated_at']
+    ordering = ['-created_at']
+    
+    def get_queryset(self):
+        """Return only catalogs belonging to the current user"""
+        return UserProductCatalog.objects.filter(user=self.request.user)
+
+
+class SyncScheduleViewSet(viewsets.ModelViewSet):
+    """
+    API ViewSet for managing automatic catalog sync schedules.
+    - Set sync frequency (daily, weekly, monthly)
+    - Enable/disable auto-syncing
+    - Track last sync time
+    """
+    serializer_class = SyncScheduleSerializer
+    permission_classes = [permissions.IsAuthenticated, IsOwnerOrReadOnly]
+    filter_backends = [DjangoFilterBackend, OrderingFilter]
+    filterset_fields = ['catalog', 'frequency', 'is_active']
+    ordering_fields = ['created_at', 'next_sync']
+    ordering = ['-created_at']
+    
+    def get_queryset(self):
+        """Return only schedules belonging to the current user"""
+        return SyncSchedule.objects.filter(user=self.request.user).select_related('catalog')
+
+
+class TaskLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Read-only API ViewSet for tracking background task execution.
+    Useful for monitoring scraping progress and debugging.
+    """
+    serializer_class = TaskLogSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, OrderingFilter]
+    filterset_fields = ['product_url__user', 'task_type', 'status']
+    ordering_fields = ['created_at', 'completed_at']
+    ordering = ['-created_at']
+    
+    def get_queryset(self):
+        """Return only logs for the current user's URLs"""
+        return TaskLog.objects.filter(
+            product_url__user=self.request.user
+        ).select_related('product_url')
+
+
+# ============================================================================
+# Legacy API views for JSON responses
+# ============================================================================
+from django.http import JsonResponse
+
+
+def partner_items_api(request, partner_id):
+    """API endpoint для получения товаров партнера"""
+    try:
+        partner = get_object_or_404(Partner, id=partner_id)
+        items = PartnerItem.objects.filter(partner=partner).values(
+            'id', 'article', 'price', 'status', 'availability', 'updated_at'
+        )
+        return JsonResponse({
+            'partner': partner.name,
+            'items': list(items)
+        })
+    except Exception as e:
+        logger.error(f"Error in partner_items_api: {e}")
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+def price_history_api(request, item_id):
+    """API endpoint для получения истории цен товара"""
+    try:
+        from checker.models import PriceHistory
+        partner_item = get_object_or_404(PartnerItem, id=item_id)
+        history = PriceHistory.objects.filter(partner_item=partner_item).order_by('-timestamp').values(
+            'price', 'timestamp'
+        )[:30]  # Last 30 price changes
+        return JsonResponse({
+            'article': partner_item.article,
+            'history': list(history)
+        })
+    except Exception as e:
+        logger.error(f"Error in price_history_api: {e}")
+        return JsonResponse({'error': str(e)}, status=500)

@@ -8,54 +8,51 @@ export PYTHONPATH=/app:$PYTHONPATH
 
 echo "Starting Django application..."
 
-# Ensure data directory exists
+# Ensure data directory exists for SQLite (if used)
 mkdir -p /app/data
+mkdir -p /app/logs
 
-# Set up database (SQLite)
-echo "Setting up SQLite database..."
-
-# Simple approach: if migration error occurs, reset and try again
-echo "Checking migration state..."
-if ! python manage.py migrate --check --verbosity=0 2>/dev/null; then
-    echo "⚠️  Migration conflicts detected. Resetting database..."
-    if [ -f "/app/data/db.sqlite3" ]; then
-        rm -f /app/data/db.sqlite3
-        echo "✅ Old database removed"
-    fi
+# Wait for database to be ready (if using PostgreSQL)
+if [ "$DJANGO_PRODUCTION" = "True" ] || [ "$DJANGO_PRODUCTION" = "true" ]; then
+    echo "Production mode detected. Waiting for PostgreSQL..."
+    while ! nc -z db 5432; do
+        echo "Waiting for PostgreSQL to be ready..."
+        sleep 2
+    done
+    echo "PostgreSQL is ready!"
 fi
 
 echo "Database setup completed!"
 
-# Run migrations
+# Run migrations (DO NOT run makemigrations in production)
 echo "Running database migrations..."
-
-# First, create any missing migrations
-echo "Creating migrations for all apps..."
-python manage.py makemigrations --noinput
-
-# Then run the migrations
 python manage.py migrate --noinput
 
 # Collect static files
 echo "Collecting static files..."
 python manage.py collectstatic --noinput --clear
 
-# Create superuser if it doesn't exist
-echo "Creating superuser if needed..."
-python manage.py shell << EOF
+# Create superuser from environment variables if provided
+if [ -n "$DJANGO_SUPERUSER_EMAIL" ] && [ -n "$DJANGO_SUPERUSER_PASSWORD" ]; then
+    echo "Creating superuser from environment variables..."
+    python manage.py shell << EOF
 from django.contrib.auth import get_user_model
 User = get_user_model()
-if not User.objects.filter(email='admin@example.com').exists():
+if not User.objects.filter(email='$DJANGO_SUPERUSER_EMAIL').exists():
     User.objects.create_superuser(
-        email='admin@example.com',
-        password='admin123',
-        telegram_id='admin_telegram',
-        username='admin'
+        email='$DJANGO_SUPERUSER_EMAIL',
+        password='$DJANGO_SUPERUSER_PASSWORD',
+        telegram_id='${DJANGO_SUPERUSER_TELEGRAM_ID:-admin}',
+        username='${DJANGO_SUPERUSER_USERNAME:-admin}'
     )
-    print('Superuser created: admin@example.com/admin123')
+    print('Superuser created successfully')
 else:
     print('Superuser already exists')
 EOF
+else
+    echo "No superuser credentials provided in environment variables. Skipping superuser creation."
+    echo "Set DJANGO_SUPERUSER_EMAIL and DJANGO_SUPERUSER_PASSWORD to create a superuser."
+fi
 
 echo "Django application setup completed!"
 

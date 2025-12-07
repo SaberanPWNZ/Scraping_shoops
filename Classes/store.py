@@ -14,6 +14,7 @@ from Classes.status import Status
 from checker.models import Partner, PartnerItem, PriceHistory
 from telegram_bot.bot import send_telegram_message_task
 from utillities import get_article_from_title, clean_price, create_message
+from items.models import Item, Brand, ItemPrice, ItemPartnerLink
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "scraper.settings")
 
@@ -265,6 +266,12 @@ class BaseStore:
             except ValueError:
                 continue
 
+            # Validate Item exists by article
+            catalog_item = Item.objects.filter(article=article).first()
+            if not catalog_item:
+                logger.warning(f"Item with article {article} not found in catalog, skipping")
+                continue
+
             availability = False
             if raw_status is not None:
                 availability = raw_status.lower() in ['в наявності', 'доступно', 'есть']
@@ -275,6 +282,30 @@ class BaseStore:
                     'price': price,
                     'availability': availability,
                     'last_updated': datetime.now()
+                }
+            )
+
+            # Create ItemPrice record for frontend display
+            ItemPrice.objects.update_or_create(
+                item=catalog_item,
+                partner=partner,
+                defaults={
+                    'price': price,
+                    'currency': 'UAH',
+                    'is_available': availability,
+                    'last_checked': timezone.now()
+                }
+            )
+
+            # Create ItemPartnerLink to establish explicit relationship
+            product_url = item.get('url', '')  # If available from scraper
+            ItemPartnerLink.objects.update_or_create(
+                item=catalog_item,
+                partner=partner,
+                defaults={
+                    'partner_article': article,
+                    'partner_url': product_url,
+                    'is_active': availability
                 }
             )
 

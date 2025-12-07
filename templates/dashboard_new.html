@@ -1,0 +1,567 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Моніторинг цін - Dashboard{% endblock %}
+
+{% block extra_css %}
+<style>
+    :root {
+        --primary-color: #667eea;
+        --secondary-color: #764ba2;
+        --success-color: #28a745;
+        --danger-color: #dc3545;
+        --warning-color: #ffc107;
+    }
+    
+    .dashboard-header {
+        background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
+        color: white;
+        padding: 2rem;
+        border-radius: 1rem;
+        margin-bottom: 2rem;
+    }
+    
+    .stat-card {
+        background: white;
+        border-radius: 0.75rem;
+        padding: 1.5rem;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        text-align: center;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    
+    .stat-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+    }
+    
+    .stat-icon {
+        font-size: 2.5rem;
+        margin-bottom: 0.5rem;
+        color: var(--primary-color);
+    }
+    
+    .stat-number {
+        font-size: 2rem;
+        font-weight: bold;
+        color: #333;
+    }
+    
+    .stat-label {
+        color: #6c757d;
+        font-size: 0.9rem;
+    }
+    
+    .price-table-container {
+        background: white;
+        border-radius: 0.75rem;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        overflow: hidden;
+        margin-top: 2rem;
+    }
+    
+    .table-header {
+        background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
+        color: white;
+        padding: 1rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    
+    .search-box {
+        position: relative;
+        max-width: 400px;
+    }
+    
+    .search-box input {
+        padding: 0.5rem 0.5rem 0.5rem 2.5rem;
+        border: 1px solid #ddd;
+        border-radius: 0.5rem;
+        width: 100%;
+    }
+    
+    .search-box i {
+        position: absolute;
+        left: 0.75rem;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #6c757d;
+    }
+    
+    .price-comparison-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    
+    .price-comparison-table thead th {
+        background: #f8f9fa;
+        padding: 0.6rem 0.5rem;
+        text-align: center;
+        font-weight: 600;
+        border-bottom: 2px solid #dee2e6;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        font-size: 0.85rem;
+    }
+    
+    .price-comparison-table thead th:first-child {
+        text-align: left;
+    }
+    
+    .price-comparison-table tbody tr {
+        border-bottom: 1px solid #dee2e6;
+        transition: background-color 0.2s ease;
+    }
+    
+    .price-comparison-table tbody tr:hover {
+        background-color: #f8f9fa;
+    }
+    
+    .price-comparison-table td {
+        padding: 0.5rem 0.4rem;
+        font-size: 0.85rem;
+    }
+    
+    .price-comparison-table td:first-child {
+        padding: 0.5rem;
+    }
+    
+    .item-article {
+        font-weight: 600;
+        color: #333;
+        font-size: 0.85rem;
+        margin-bottom: 0.25rem;
+    }
+    
+    .item-name {
+        color: #6c757d;
+        font-size: 0.75rem;
+        line-height: 1.2;
+        max-height: 2.4em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    
+    .price-cell {
+        text-align: center;
+        font-weight: 600;
+        min-width: 80px;
+    }
+    
+    .price-best {
+        background-color: rgba(40, 167, 69, 0.1);
+        color: var(--success-color);
+        padding: 0.25rem;
+        border-radius: 0.25rem;
+        font-size: 0.9rem;
+        font-weight: 700;
+    }
+    
+    .price-normal {
+        color: #333;
+        font-size: 0.9rem;
+        font-weight: 600;
+    }
+    
+    .price-unavailable {
+        color: #999;
+        font-style: italic;
+        font-size: 0.8rem;
+    }
+    
+    .partner-header {
+        text-align: center;
+        cursor: pointer;
+        user-select: none;
+    }
+    
+    .partner-header:hover {
+        background-color: #e9ecef;
+    }
+    
+    .partner-logo {
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+        margin-right: 0.3rem;
+    }
+    
+    .filter-buttons {
+        margin: 1rem;
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+    
+    .filter-btn {
+        padding: 0.5rem 1rem;
+        border: none;
+        border-radius: 0.5rem;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-weight: 500;
+    }
+    
+    .filter-btn.active {
+        background: var(--primary-color);
+        color: white;
+    }
+    
+    .filter-btn:not(.active) {
+        background: #e9ecef;
+        color: #333;
+    }
+    
+    .filter-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    
+    .pagination-container {
+        display: flex;
+        justify-content: center;
+        padding: 1.5rem;
+    }
+    
+    .no-data {
+        text-align: center;
+        padding: 3rem;
+        color: #6c757d;
+    }
+    
+    .no-data i {
+        font-size: 4rem;
+        margin-bottom: 1rem;
+        opacity: 0.3;
+    }
+    
+    .table-responsive {
+        max-height: 75vh;
+        overflow-y: auto;
+        overflow-x: auto;
+    }
+    
+    .table-responsive::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+    
+    .table-responsive::-webkit-scrollbar-track {
+        background: #f1f1f1;
+    }
+    
+    .table-responsive::-webkit-scrollbar-thumb {
+        background: var(--primary-color);
+        border-radius: 4px;
+    }
+    
+    .badge-update {
+        font-size: 0.65rem;
+        padding: 0.2rem 0.4rem;
+        display: block;
+        margin-top: 0.2rem;
+    }
+    
+    @media (max-width: 1200px) {
+        .price-cell {
+            min-width: 70px;
+        }
+        
+        .price-comparison-table thead th {
+            padding: 0.4rem 0.3rem;
+            font-size: 0.75rem;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+    <!-- Header -->
+    <div class="dashboard-header">
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <h1 class="mb-2">
+                    <i class="fas fa-chart-line me-2"></i>
+                    Моніторинг цін партнерів
+                </h1>
+                <p class="mb-0 opacity-75">
+                    Порівняння цін та наявності товарів у реальному часі
+                </p>
+            </div>
+            <div class="text-end">
+                <small>Останнє оновлення:</small><br>
+                <strong>{{ comparison_data.0.scraped_item.last_updated|date:"d.m.Y H:i"|default:"Немає даних" }}</strong>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Statistics Cards -->
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="stat-card">
+                <i class="fas fa-handshake stat-icon"></i>
+                <div class="stat-number">{{ partners|length|default:"0" }}</div>
+                <div class="stat-label">Активних партнерів</div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="stat-card">
+                <i class="fas fa-box stat-icon"></i>
+                <div class="stat-number">{{ comparison_data|length|default:"0" }}</div>
+                <div class="stat-label">Товарів відслідковується</div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="stat-card">
+                <i class="fas fa-check-circle stat-icon" style="color: var(--success-color);"></i>
+                <div class="stat-number" id="available-count">0</div>
+                <div class="stat-label">Товарів в наявності</div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="stat-card">
+                <i class="fas fa-sync-alt stat-icon" style="color: var(--warning-color);"></i>
+                <div class="stat-number">{{ last_updated|timesince|default:"немає даних" }}</div>
+                <div class="stat-label">З останнього оновлення</div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Price Comparison Table -->
+    <div class="price-table-container">
+        <div class="table-header">
+            <h3 class="mb-0">
+                <i class="fas fa-table me-2"></i>
+                Порівняння цін
+            </h3>
+            <div class="search-box">
+                <i class="fas fa-search"></i>
+                <input type="text" id="searchInput" placeholder="Пошук по артикулу або назві..." />
+            </div>
+        </div>
+        
+        <!-- Filter Buttons -->
+        <div class="filter-buttons">
+            <button class="filter-btn active" onclick="filterTable('all')">
+                <i class="fas fa-list me-1"></i> Всі товари
+            </button>
+            <button class="filter-btn" onclick="filterTable('available')">
+                <i class="fas fa-check-circle me-1"></i> В наявності
+            </button>
+            <button class="filter-btn" onclick="filterTable('best-price')">
+                <i class="fas fa-star me-1"></i> Найкращі ціни
+            </button>
+        </div>
+        
+        <div class="table-responsive">
+            <table class="price-comparison-table" id="priceTable">
+                <thead>
+                    <tr>
+                        <th style="min-width: 200px;">
+                            <i class="fas fa-barcode me-2"></i>Артикул / Товар
+                        </th>
+                        {% for partner in partners %}
+                        <th class="partner-header" onclick="sortByPartner({{ forloop.counter }})">
+                            {% if partner.logo %}
+                            <img src="{{ partner.logo.url }}" alt="{{ partner.name }}" class="partner-logo">
+                            {% else %}
+                            <i class="fas fa-store me-2"></i>
+                            {% endif %}
+                            {{ partner.name }}
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if comparison_data %}
+                        {% for item in comparison_data %}
+                        <tr class="item-row" data-article="{{ item.scraped_item.article|lower }}">
+                            <td>
+                                <div class="item-article">{{ item.scraped_item.article }}</div>
+                                {% if item.matching_item %}
+                                <div class="item-name">{{ item.matching_item.title|truncatewords:10 }}</div>
+                                {% endif %}
+                            </td>
+                            {% for partner in partners %}
+                            <td class="price-cell">
+                                {% if partner.id == item.scraped_item.partner.id %}
+                                    {% if item.price %}
+                                    <div class="price-normal">
+                                        {{ item.price|floatformat:2 }} ₴
+                                    </div>
+                                    <small class="text-muted">
+                                        <span class="badge badge-update bg-{{ item.partner_item_status|default:'secondary' }}">
+                                            {{ item.partner_item_status|default:"невідомо" }}
+                                        </span>
+                                    </small>
+                                    {% else %}
+                                    <span class="price-unavailable">—</span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="price-unavailable">—</span>
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                    <tr>
+                        <td colspan="{{ partners|length|add:1 }}">
+                            <div class="no-data">
+                                <i class="fas fa-inbox"></i>
+                                <h4>Немає даних для відображення</h4>
+                                <p>Почніть моніторинг, щоб побачити ціни партнерів тут</p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- Pagination -->
+        {% if items.has_other_pages %}
+        <div class="pagination-container">
+            <nav>
+                <ul class="pagination">
+                    {% if items.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ items.previous_page_number }}">Назад</a>
+                    </li>
+                    {% endif %}
+                    
+                    {% for num in items.paginator.page_range %}
+                    <li class="page-item {% if items.number == num %}active{% endif %}">
+                        <a class="page-link" href="?page={{ num }}">{{ num }}</a>
+                    </li>
+                    {% endfor %}
+                    
+                    {% if items.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ items.next_page_number }}">Вперед</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+// Search functionality
+document.getElementById('searchInput').addEventListener('keyup', function() {
+    const filter = this.value.toLowerCase();
+    const rows = document.querySelectorAll('.item-row');
+    
+    rows.forEach(row => {
+        const article = row.dataset.article;
+        const text = row.textContent.toLowerCase();
+        
+        if (text.includes(filter)) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+    
+    updateAvailableCount();
+});
+
+// Filter functionality
+let currentFilter = 'all';
+
+function filterTable(type) {
+    currentFilter = type;
+    const rows = document.querySelectorAll('.item-row');
+    const buttons = document.querySelectorAll('.filter-btn');
+    
+    // Update active button
+    buttons.forEach(btn => btn.classList.remove('active'));
+    event.target.closest('.filter-btn').classList.add('active');
+    
+    rows.forEach(row => {
+        const prices = row.querySelectorAll('.price-normal');
+        const hasPrices = prices.length > 0;
+        
+        switch(type) {
+            case 'all':
+                row.style.display = '';
+                break;
+            case 'available':
+                row.style.display = hasPrices ? '' : 'none';
+                break;
+            case 'best-price':
+                // Show items with prices
+                row.style.display = hasPrices ? '' : 'none';
+                break;
+            default:
+                row.style.display = '';
+        }
+    });
+    
+    updateAvailableCount();
+}
+
+// Sort by partner
+function sortByPartner(columnIndex) {
+    const table = document.getElementById('priceTable');
+    const tbody = table.querySelector('tbody');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    
+    rows.sort((a, b) => {
+        const cellA = a.cells[columnIndex].textContent.trim();
+        const cellB = b.cells[columnIndex].textContent.trim();
+        
+        const priceA = parseFloat(cellA.replace(/[^\d.]/g, '')) || 999999;
+        const priceB = parseFloat(cellB.replace(/[^\d.]/g, '')) || 999999;
+        
+        return priceA - priceB;
+    });
+    
+    rows.forEach(row => tbody.appendChild(row));
+}
+
+// Update available count
+function updateAvailableCount() {
+    const visibleRows = document.querySelectorAll('.item-row:not([style*="display: none"])');
+    const availableRows = Array.from(visibleRows).filter(row => {
+        return row.querySelectorAll('.price-normal').length > 0;
+    });
+    
+    document.getElementById('available-count').textContent = availableRows.length;
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+    updateAvailableCount();
+    
+    // Highlight best prices
+    const rows = document.querySelectorAll('.item-row');
+    rows.forEach(row => {
+        const priceCells = row.querySelectorAll('.price-cell');
+        let minPrice = Infinity;
+        let minCell = null;
+        
+        priceCells.forEach(cell => {
+            const priceDiv = cell.querySelector('.price-normal');
+            if (priceDiv) {
+                const price = parseFloat(priceDiv.textContent.replace(/[^\d.]/g, ''));
+                if (price < minPrice) {
+                    minPrice = price;
+                    minCell = priceDiv;
+                }
+            }
+        });
+        
+        if (minCell) {
+            minCell.classList.remove('price-normal');
+            minCell.classList.add('price-best');
+        }
+    });
+});
+</script>
+{% endblock %}

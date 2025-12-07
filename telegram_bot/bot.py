@@ -15,9 +15,9 @@ from telegram_bot.handlers import user_router
 load_dotenv()
 
 if os.getenv("TELEGRAM_BOT_PRODUCTION") == "prod":
-    token = os.getenv("BOT_TOKEN")
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
 else:
-    token = os.getenv("BOT_TOKEN_TEST")
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
 
 bot = Bot(token=token)
 dp = Dispatcher()

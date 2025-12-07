@@ -8,7 +8,7 @@ services:
       - .:/app
     environment:
       - DEBUG=1
-      - DJANGO_SETTINGS_MODULE=wacon_scraping.settings.dev
+      - DJANGO_SETTINGS_MODULE=scraper.settings
     command: python manage.py runserver 0.0.0.0:8000
     ports:
       - "8000:8000"
