@@ -1,0 +1,106 @@
+"""Item models"""
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, ForeignKey, Index, func
+from sqlalchemy.orm import relationship
+from app.core.database import Base
+
+
+class Item(Base):
+    """Item model"""
+    __tablename__ = "items_item"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    original_url = Column(String(500), nullable=False)
+    image_url = Column(String(500), nullable=True)
+    category = Column(String(100), nullable=True)
+    brand = Column(String(100), nullable=True)
+    model = Column(String(100), nullable=True)
+    article = Column(String(100), nullable=True, index=True)
+    rrp_price = Column(Numeric(10, 2), nullable=True)
+    status = Column(String(100), nullable=True)
+    ean = Column(String(50), nullable=True)
+    warranty = Column(String(50), nullable=True)
+    
+    created_at = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    
+    # Relationships
+    prices = relationship("ItemPrice", back_populates="item", cascade="all, delete-orphan")
+    partner_links = relationship("ItemPartnerLink", back_populates="item", cascade="all, delete-orphan")
+    
+    def __repr__(self):
+        return f"<Item(id={self.id}, name='{self.name}')>"
+
+
+class ItemPrice(Base):
+    """Item price model"""
+    __tablename__ = "items_itemprice"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    item_id = Column(Integer, ForeignKey("items_item.id", ondelete="CASCADE"), nullable=False)
+    partner_id = Column(Integer, ForeignKey("checker_partner.id", ondelete="CASCADE"), nullable=False)
+    price = Column(Numeric(10, 2), nullable=False)
+    currency = Column(String(3), default="UAH", nullable=False)
+    is_available = Column(Boolean, default=True, nullable=False)
+    last_checked = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    
+    # Relationships
+    item = relationship("Item", back_populates="prices")
+    partner = relationship("Partner")
+    
+    __table_args__ = (
+        Index("idx_item_partner", "item_id", "partner_id", unique=True),
+    )
+    
+    def __repr__(self):
+        return f"<ItemPrice(item_id={self.item_id}, partner_id={self.partner_id}, price={self.price})>"
+
+
+class ItemPartnerLink(Base):
+    """Item-Partner link model"""
+    __tablename__ = "items_itempartnerlink"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    item_id = Column(Integer, ForeignKey("items_item.id", ondelete="CASCADE"), nullable=False)
+    partner_id = Column(Integer, ForeignKey("checker_partner.id", ondelete="CASCADE"), nullable=False)
+    partner_article = Column(String(100), nullable=True)
+    partner_url = Column(String(500), nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    
+    # Relationships
+    item = relationship("Item", back_populates="partner_links")
+    partner = relationship("Partner")
+    
+    __table_args__ = (
+        Index("idx_item_partner_article", "item_id", "partner_id", "partner_article", unique=True),
+        Index("idx_partner_article", "partner_article"),
+    )
+    
+    def __repr__(self):
+        return f"<ItemPartnerLink(item_id={self.item_id}, partner_id={self.partner_id})>"
+
+
+class ScrapingTask(Base):
+    """Scraping task model"""
+    __tablename__ = "items_scrapingtask"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(255), nullable=False)
+    url = Column(String(500), nullable=False)
+    status = Column(String(20), default="pending", nullable=False)  # pending, running, completed, failed
+    created_by_id = Column(Integer, ForeignKey("users_user.id", ondelete="CASCADE"), nullable=False)
+    items_found = Column(Integer, default=0, nullable=False)
+    error_message = Column(Text, nullable=True)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    
+    # Relationships
+    created_by_user = relationship("User", back_populates="scraping_tasks")
+    
+    def __repr__(self):
+        return f"<ScrapingTask(id={self.id}, name='{self.name}', status='{self.status}')>"
