@@ -1,11 +1,12 @@
-# Docker compose configuration for wacon scraping project
+version: '3.8'
+
 services:
-  postgres:
+  # PostgreSQL Database
+  db:
     image: postgres:15-alpine
-    container_name: postgres_container
-    restart: unless-stopped
+    container_name: scraping_db
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-wacom_scraping}
+      POSTGRES_DB: ${POSTGRES_DB:-scraping_shops}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
@@ -20,50 +21,10 @@ services:
       timeout: 5s
       retries: 5
 
-  django:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    container_name: django-container
-    env_file:
-      - .env
-    environment:
-      - PYTHONPATH=/app
-    volumes:
-      - .:/app
-      - ./media:/app/media
-      - ./static:/app/static
-      - ./staticfiles:/app/staticfiles
-      - ./logs:/app/logs
-    expose:
-      - "8000"
-    networks:
-      - scraping_network
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/admin/" ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-    command: >
-      sh -c "python manage.py collectstatic --noinput &&
-             python manage.py migrate &&
-             gunicorn --bind 0.0.0.0:8000 --workers 2 --timeout 300 --max-requests 1000 --max-requests-jitter 50 scraper.wsgi:application"
-    mem_limit: 1024m
-    memswap_limit: 1024m
-
+  # Redis Cache
   redis:
     image: redis:7-alpine
-    container_name: redis_container
-    restart: unless-stopped
-    volumes:
-      - redis_data:/data
+    container_name: scraping_redis
     ports:
       - "6379:6379"
     networks:
@@ -73,105 +34,83 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
 
-  celery:
+  # FastAPI Backend
+  backend:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
-    container_name: celery_container
-    restart: unless-stopped
-    command: celery -A scraper.celery_config worker --loglevel=info --concurrency=2
-    env_file:
-      - .env
+    container_name: scraping_backend
     environment:
-      - PYTHONPATH=/app
-    depends_on:
-      redis:
-        condition: service_healthy
-      django:
-        condition: service_healthy
+      - DEBUG=${DEBUG:-False}
+      - SECRET_KEY=${SECRET_KEY}
+      - POSTGRES_SERVER=db
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-scraping_shops}
+      - POSTGRES_PORT=5432
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
     volumes:
-      - .:/app
-      - ./logs:/app/logs
-      - ./media:/app/media
-    networks:
-      - scraping_network
-    healthcheck:
-      test: ["CMD", "celery", "-A", "scraper.celery_config", "inspect", "ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  celery_beat:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: celery_beat_container
-    restart: unless-stopped
-    command: celery -A scraper.celery_config beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
-    env_file:
-      - .env
-    environment:
-      - PYTHONPATH=/app
-    depends_on:
-      redis:
-        condition: service_healthy
-      django:
-        condition: service_healthy
-    volumes:
-      - .:/app
-      - ./logs:/app/logs
-    networks:
-      - scraping_network
-
-  bot:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: bot_container
-    restart: unless-stopped
-    command: python telegram_bot/bot.py
-    env_file:
-      - .env
-    environment:
-      - PYTHONPATH=/app
-    depends_on:
-      redis:
-        condition: service_healthy
-    volumes:
-      - .:/app
-      - ./logs:/app/logs
-    networks:
-      - scraping_network
-    healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  nginx:
-    image: nginx:alpine
-    container_name: nginx-container
-    restart: always
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
-      - ./staticfiles:/app/staticfiles
-      - ./nginx:/etc/nginx/conf.d
-      - ./nginx/ssl:/etc/nginx/ssl
+      - ./backend:/app
+      - backend_media:/app/media
     ports:
-      - "80:80"
-      - "443:443"
-    depends_on:
-      - django
+      - "8000:8000"
     networks:
       - scraping_network
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
-volumes:
-  redis_data:
-  postgres_data:
+  # Celery Worker
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: scraping_celery_worker
+    environment:
+      - POSTGRES_SERVER=db
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-scraping_shops}
+      - REDIS_HOST=redis
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    volumes:
+      - ./backend:/app
+    networks:
+      - scraping_network
+    depends_on:
+      - db
+      - redis
+    command: celery -A app.tasks.worker worker --loglevel=info
+
+  # SvelteKit Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: scraping_frontend
+    environment:
+      - VITE_API_URL=http://localhost:8000/api/v1
+    ports:
+      - "3000:3000"
+    networks:
+      - scraping_network
+    depends_on:
+      - backend
 
 networks:
   scraping_network:
     driver: bridge
+
+volumes:
+  postgres_data:
+  backend_media:
