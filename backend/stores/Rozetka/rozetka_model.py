@@ -3,7 +3,7 @@ import logging
 
 from Classes.status import Status
 from Classes.store import BaseStore
-from utillities import clean_price
+from Classes.scraper_utils import clean_price
 
 logger = logging.getLogger(__name__)
 

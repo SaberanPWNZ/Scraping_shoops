@@ -1,8 +1,6 @@
-from django.db.models import Q
-
 from Classes.store import BaseStore
 from Classes.status import Status
-from utillities import clean_price
+from Classes.scraper_utils import clean_price
 from playwright.sync_api import sync_playwright
 
 

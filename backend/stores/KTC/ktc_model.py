@@ -1,6 +1,6 @@
 from Classes.store import BaseStore, Scraper
 from stores.KTC.locators import KtcLocator
-from utillities import custom_article_extractor, clean_price
+from Classes.scraper_utils import custom_article_extractor, clean_price
 from typing import List, Dict, Any
 
 class KtcStore(BaseStore):

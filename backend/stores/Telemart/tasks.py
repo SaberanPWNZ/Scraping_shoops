@@ -1,18 +1,7 @@
-"""
-Celery tasks for Telemart store scraping.
-
-This module contains asynchronous tasks for scraping product data from Telemart store.
-"""
-
 import logging
 from typing import Dict, Any, Optional
-from celery import current_app as app
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, WebDriverException
+from app.tasks.worker import celery_app as app
+from playwright.sync_api import sync_playwright
 
 
 logger = logging.getLogger('scraper')
@@ -20,59 +9,32 @@ logger = logging.getLogger('scraper')
 
 @app.task(bind=True, max_retries=3, default_retry_delay=60)
 def scrape_telemart_products(self, articles: list) -> Dict[str, Any]:
-    """
-    Scrape product information from Telemart store.
-
-    Args:
-        articles (list): List of product articles to scrape
-
-    Returns:
-        Dict[str, Any]: Dictionary containing scraped product data and metadata
-
-    Raises:
-        Exception: Re-raises exceptions after max retries
-    """
     try:
         logger.info("Starting Telemart scraping task for %d articles", len(articles))
 
-        # Configure Chrome options
-        chrome_options = Options()
-        chrome_options.add_argument("--headless")
-        chrome_options.add_argument("--no-sandbox")
-        chrome_options.add_argument("--disable-dev-shm-usage")
-        chrome_options.add_argument("--disable-gpu")
-        chrome_options.add_argument("--window-size=1920,1080")
-
-        driver = None
         scraped_data = []
         errors = []
 
-        try:
-            driver = webdriver.Chrome(options=chrome_options)
-            driver.set_page_load_timeout(30)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context()
+            page = context.new_page()
 
-            for article in articles:
-                try:
-                    product_data = _scrape_single_product(driver, article)
-                    if product_data:
-                        scraped_data.append(product_data)
-                        logger.info("Successfully scraped product: %s", article)
-                    else:
-                        errors.append(f"No data found for article: {article}")
-
-                except Exception as e:
-                    error_msg = f"Error scraping article {article}: {str(e)}"
-                    logger.error(error_msg)
-                    errors.append(error_msg)
-
-        except WebDriverException as e:
-            error_msg = f"WebDriver error: {str(e)}"
-            logger.error(error_msg)
-            raise Exception(error_msg)
-
-        finally:
-            if driver:
-                driver.quit()
+            try:
+                for article in articles:
+                    try:
+                        product_data = _scrape_single_product(page, article)
+                        if product_data:
+                            scraped_data.append(product_data)
+                            logger.info("Successfully scraped product: %s", article)
+                        else:
+                            errors.append(f"No data found for article: {article}")
+                    except Exception as e:
+                        error_msg = f"Error scraping article {article}: {str(e)}"
+                        logger.error(error_msg)
+                        errors.append(error_msg)
+            finally:
+                browser.close()
 
         result = {
             "scraped_count": len(scraped_data),
@@ -101,43 +63,32 @@ def scrape_telemart_products(self, articles: list) -> Dict[str, Any]:
         raise exc
 
 
-def _scrape_single_product(
-    driver: webdriver.Chrome, article: str
-) -> Optional[Dict[str, Any]]:
-    """
-    Scrape a single product from Telemart.
-
-    Args:
-        driver (webdriver.Chrome): Chrome webdriver instance
-        article (str): Product article to scrape
-
-    Returns:
-        Optional[Dict[str, Any]]: Product data if found, None otherwise
-    """
+def _scrape_single_product(page, article: str) -> Optional[Dict[str, Any]]:
     try:
-        # Build search URL for Telemart
         search_url = f"https://telemart.ua/ua/search/?q={article}"
-        driver.get(search_url)
+        page.goto(search_url, timeout=30000)
 
-        # Wait for search results to load
-        wait = WebDriverWait(driver, 10)
-
-        # Try to find product in search results
         try:
-            product_link = wait.until(
-                EC.presence_of_element_located(
-                    (By.CSS_SELECTOR, ".product-item .product-item__title a")
-                )
-            )
+            page.wait_for_selector(".product-item .product-item__title a", timeout=10000)
+            product_link = page.query_selector(".product-item .product-item__title a")
+            if not product_link:
+                return None
+                
             product_url = product_link.get_attribute("href")
+            page.goto(product_url, timeout=30000)
 
-            # Navigate to product page
-            driver.get(product_url)
+            product_name = page.query_selector(".product-title")
+            product_name = product_name.inner_text().strip() if product_name else None
 
-            # Extract product information
-            product_name = _get_element_text(driver, ".product-title", wait)
-            product_price = _extract_price(driver, wait)
-            product_availability = _get_availability(driver, wait)
+            price_elem = page.query_selector(".product-price .price")
+            product_price = None
+            if price_elem:
+                price_text = price_elem.inner_text().strip()
+                price_clean = "".join(filter(lambda x: x.isdigit() or x == ".", price_text))
+                product_price = float(price_clean) if price_clean else None
+
+            availability_elem = page.query_selector(".product-availability, .availability")
+            product_availability = availability_elem.inner_text().strip() if availability_elem else "Unknown"
 
             if product_name and product_price:
                 return {
@@ -149,7 +100,7 @@ def _scrape_single_product(
                     "store": "telemart",
                 }
 
-        except TimeoutException:
+        except Exception:
             logger.warning("Product not found for article: %s", article)
             return None
 
@@ -158,59 +109,8 @@ def _scrape_single_product(
         return None
 
 
-def _get_element_text(
-    driver: webdriver.Chrome, selector: str, wait: WebDriverWait
-) -> Optional[str]:
-    """Get text content of an element by CSS selector."""
-    try:
-        element = wait.until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, selector))
-        )
-        return element.text.strip()
-    except TimeoutException:
-        return None
-
-
-def _extract_price(driver: webdriver.Chrome, wait: WebDriverWait) -> Optional[float]:
-    """Extract and parse product price."""
-    try:
-        price_element = wait.until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, ".product-price .price"))
-        )
-        price_text = price_element.text.strip()
-
-        # Remove currency symbols and spaces, extract numeric value
-        price_clean = "".join(filter(lambda x: x.isdigit() or x == ".", price_text))
-        return float(price_clean) if price_clean else None
-
-    except (TimeoutException, ValueError):
-        return None
-
-
-def _get_availability(driver: webdriver.Chrome, wait: WebDriverWait) -> str:
-    """Get product availability status."""
-    try:
-        availability_element = wait.until(
-            EC.presence_of_element_located(
-                (By.CSS_SELECTOR, ".product-availability, .availability")
-            )
-        )
-        return availability_element.text.strip()
-    except TimeoutException:
-        return "Unknown"
-
-
 @app.task
 def update_telemart_prices(articles: list) -> Dict[str, Any]:
-    """
-    Update prices for existing Telemart products.
-
-    Args:
-        articles (list): List of product articles to update
-
-    Returns:
-        Dict[str, Any]: Update results
-    """
     logger.info("Starting Telemart price update for %d articles", len(articles))
 
     try:
