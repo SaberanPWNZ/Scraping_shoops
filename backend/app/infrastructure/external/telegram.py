@@ -120,5 +120,31 @@ class TelegramService:
             await self.bot.session.close()
 
 
-# Global instance
+class TelegramNotifier:
+    def __init__(self):
+        self.bot_token = settings.TELEGRAM_BOT_TOKEN
+        self.admin_ids = settings.TELEGRAM_ADMIN_IDS
+    
+    def send_message(self, message: str) -> bool:
+        if not self.bot_token or not self.admin_ids:
+            logger.warning("Telegram not configured")
+            return False
+        
+        import requests
+        url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
+        
+        for admin_id in self.admin_ids:
+            try:
+                response = requests.post(url, json={
+                    "chat_id": admin_id,
+                    "text": message,
+                    "parse_mode": "HTML"
+                }, timeout=10)
+                response.raise_for_status()
+            except Exception as e:
+                logger.error(f"Failed to send message to {admin_id}: {e}")
+                return False
+        return True
+
+
 telegram_service = TelegramService()

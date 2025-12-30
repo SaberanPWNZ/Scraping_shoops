@@ -184,13 +184,12 @@ class TaskLog(Base):
 
 
 class SyncSchedule(Base):
-    """Schedules for syncing user catalogs"""
     __tablename__ = "checker_syncschedule"
     
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users_user.id", ondelete="CASCADE"), nullable=False)
     catalog_id = Column(Integer, ForeignKey("checker_userproductcatalog.id", ondelete="CASCADE"), nullable=False)
-    frequency = Column(String(20), default="daily", nullable=False)  # hourly, daily, weekly, monthly, manual
+    frequency = Column(String(20), default="daily", nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
     last_synced = Column(DateTime(timezone=True), nullable=True)
     next_sync = Column(DateTime(timezone=True), nullable=True)
@@ -198,7 +197,6 @@ class SyncSchedule(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
     
-    # Relationships
     user = relationship("User", back_populates="sync_schedules")
     catalog = relationship("UserProductCatalog", back_populates="sync_schedules")
     
@@ -208,3 +206,26 @@ class SyncSchedule(Base):
     
     def __repr__(self):
         return f"<SyncSchedule(id={self.id}, user_id={self.user_id}, catalog_id={self.catalog_id})>"
+
+
+class ArticleMapping(Base):
+    __tablename__ = "checker_articlemapping"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    partner_id = Column(Integer, ForeignKey("checker_partner.id", ondelete="CASCADE"), nullable=False)
+    partner_article = Column(String(100), nullable=False, index=True)
+    internal_article = Column(String(100), nullable=False, index=True)
+    brand = Column(String(100), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    
+    partner = relationship("Partner")
+    
+    __table_args__ = (
+        Index("idx_partner_article_mapping", "partner_id", "partner_article", unique=True),
+    )
+    
+    def __repr__(self):
+        return f"<ArticleMapping(partner_id={self.partner_id}, partner='{self.partner_article}', internal='{self.internal_article}')>"

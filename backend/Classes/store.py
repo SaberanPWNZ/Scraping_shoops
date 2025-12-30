@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from Classes.status import Status
 from app.core.config import settings
-from app.domain.models.partner import Partner, PartnerItem, PriceHistory
+from app.domain.models.partner import Partner, PartnerItem, PriceHistory, ArticleMapping
 from app.domain.models.item import Item, ItemPrice, ItemPartnerLink
 
 logger = logging.getLogger(__name__)
@@ -52,8 +52,19 @@ class BaseStore:
                 db.close()
                 return {}
             
+            mappings = db.execute(
+                select(ArticleMapping).where(
+                    ArticleMapping.partner_id == partner.id,
+                    ArticleMapping.is_active == True
+                )
+            ).scalars().all()
+            
+            self._article_mappings_cache = {
+                m.partner_article.upper(): m.internal_article.upper()
+                for m in mappings
+            }
             db.close()
-            return self._article_mappings_cache or {}
+            return self._article_mappings_cache
         except Exception as e:
             logger.error(f"Error fetching article mappings: {e}")
             return {}
