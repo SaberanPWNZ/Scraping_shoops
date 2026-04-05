@@ -1,5 +1,4 @@
-import requests
-from bs4 import BeautifulSoup
+from scrapling.fetchers import Fetcher
 
 from classes.status import Status
 from classes.store import BaseStore
@@ -7,30 +6,20 @@ from classes.store import BaseStore
 
 class ClickStore(BaseStore):
     def __init__(self, url):
-        super().__init__(
-            shop_url='https://click.ua/shop/search?q=wacom')
+        super().__init__(shop_url='https://click.ua/shop/search?q=wacom')
         self.item_list = []
-        self.bs = requests.get(url=url)
-        self.soup = BeautifulSoup(self.bs.text, 'lxml')
-
-        self.all_items = self.soup.find(class_='catalog__row')
+        page = Fetcher().get(url)
+        self.all_items = page.css('.catalog__row').first
 
     def generate_info(self, article_dict):
         try:
             item_dict = {}
+            for item in self.all_items.css('.product'):
+                price_elem = item.css('.product__price').first
+                price_b = price_elem.css('b.b').first if price_elem else None
+                name_elem = item.css('.product__title').first
+                status_elem = item.css('[class*="green"]').first
 
-            for item in self.all_items.find_all(class_='product'):
-                price_elem = item.find_next(class_="product__price")
-                price_b = price_elem.find('b', class_='b') if price_elem else None
-                name_elem = item.find_next(class_='product__title')
-                
-                status_elem = None
-                for elem in item.find_all(class_=True):
-                    classes = elem.get('class', [])
-                    if any('green' in c.lower() for c in classes):
-                        status_elem = elem
-                        break
-                
                 price = (
                     price_b.text.strip().split('₴')[0].strip().replace(' ', '')
                     if price_b else None
@@ -45,7 +34,7 @@ class ClickStore(BaseStore):
                     'name': name,
                     'price': price,
                     'article': article_dict.get(name),
-                    'status': status
+                    'status': status,
                 }
 
                 if name in item_dict:
@@ -55,8 +44,7 @@ class ClickStore(BaseStore):
                     item_dict[name] = card_item
 
             self.item_list = list(item_dict.values())
-
         except Exception as ex:
-            return f'{ex}'
+            return str(ex)
 
         return self.item_list

@@ -1,1 +1,39 @@
-import requestsfrom classes.status import Statusfrom classes.store import BaseStorefrom stores.itbox.itbox_info import ITBOX_HEADERSfrom classes.scraper_utils import get_article_from_title, clean_pricefrom bs4 import BeautifulSoupclass PortativStore(BaseStore):    def __init__(self, url):        super().__init__(            shop_url='https://portativ.ua/ua/catalogsearch/result/?q=wacom')        self.item_list = []        self.response = requests.get(url=url, headers=ITBOX_HEADERS)        self.soup = BeautifulSoup(self.response.text, 'lxml')        self.all_items = self.soup.find(class_='product-catalog catalog-mode-grid')    def generate_info(self):        try:            for item in self.all_items.find_all(class_='cataloglist-item-container catalog-product-card-grid'):                price = item.find_next(class_="price")                name = item.find_next(class_='cataloggrid-item-name-block')                status_elem = item.find_next(class_='availability in-stock')                if price is not None:                        price = price.text.strip().split('₴')[0].strip().replace(' ', '')                if name is not None:                    name = name.text.strip()                    card_item = {                        'name': name,                        'price': clean_price(price),                        'article': get_article_from_title(name),                        'status': Status.in_stock if status_elem else Status.not_in_stock                    }                    self.item_list.append(card_item)        except Exception as ex:            return f'{ex}'        return self.item_list
+from scrapling.fetchers import Fetcher
+
+from classes.status import Status
+from classes.store import BaseStore
+from stores.itbox.itbox_info import ITBOX_HEADERS
+from classes.scraper_utils import get_article_from_title, clean_price
+
+
+class PortativStore(BaseStore):
+    def __init__(self, url):
+        super().__init__(shop_url='https://portativ.ua/ua/catalogsearch/result/?q=wacom')
+        self.item_list = []
+        page = Fetcher().get(url, headers=ITBOX_HEADERS)
+        self.all_items = page.css('.product-catalog.catalog-mode-grid').first
+
+    def generate_info(self):
+        try:
+            for item in self.all_items.css('.cataloglist-item-container.catalog-product-card-grid'):
+                price_elem = item.css('.price').first
+                name_elem = item.css('.cataloggrid-item-name-block').first
+                status_elem = item.css('.availability.in-stock').first
+
+                price = (
+                    price_elem.text.strip().split('₴')[0].strip().replace(' ', '')
+                    if price_elem else None
+                )
+                name = name_elem.text.strip() if name_elem else None
+
+                if name:
+                    self.item_list.append({
+                        'name': name,
+                        'price': clean_price(price),
+                        'article': get_article_from_title(name),
+                        'status': Status.in_stock if status_elem else Status.not_in_stock,
+                    })
+        except Exception as ex:
+            return str(ex)
+
+        return self.item_list

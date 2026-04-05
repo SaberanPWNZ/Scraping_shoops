@@ -1,5 +1,4 @@
-import requests
-from bs4 import BeautifulSoup
+from scrapling.fetchers import Fetcher
 
 from classes.store import BaseStore
 from stores.itbox.itbox_info import ITBOX_HEADERS
@@ -8,43 +7,36 @@ from classes.scraper_utils import get_article_from_title
 
 class ItboxStore(BaseStore):
     def __init__(self, urls):
-        super().__init__(
-            shop_url='https://www.itbox.ua/ua/search/?Search=wacom')
+        super().__init__(shop_url='https://www.itbox.ua/ua/search/?Search=wacom')
         self.all_items = []
         self.urls = urls
         self.item_list = []
         for url in self.urls:
-            soup = self.get_soup(url)
-            catalog_content = soup.find('div', class_='products')
+            page = Fetcher().get(url, headers=ITBOX_HEADERS)
+            catalog_content = page.css('div.products').first
             if catalog_content:
                 self.all_items.append(catalog_content)
             else:
                 print(f'No filtered-items found on page: {url}')
 
-    def get_soup(self, url):
-        response = requests.get(url=url, headers=ITBOX_HEADERS)
-        response.raise_for_status()
-        return BeautifulSoup(response.text, 'lxml')
-
     def generate_info(self):
         for items in self.all_items:
             if items:
-                for item in items.find_all(class_='stuff left'):
-                    price = item.find_next(class_="stuff-price__digits")
-                    name = item.find_next('div', class_='stuff-desc').find('a', class_='to_product')
-                    article = get_article_from_title(name)
-                    if price is not None:
-                        price = price.text.strip().split('₴')[0].strip().replace(' ', '')
+                for item in items.css('.stuff.left'):
+                    price_elem = item.css('.stuff-price__digits').first
+                    name_elem = item.css('div.stuff-desc a.to_product').first
 
-                    if name is not None:
-                        name = name.text.strip().replace('(2021)', '')
+                    price = (
+                        price_elem.text.strip().split('₴')[0].strip().replace(' ', '')
+                        if price_elem else None
+                    )
+                    name = name_elem.text.strip().replace('(2021)', '') if name_elem else None
 
-                    card_item = {
+                    self.item_list.append({
                         'name': name,
                         'price': price,
-                        'article': get_article_from_title(name)
-                    }
-                    self.item_list.append(card_item)
+                        'article': get_article_from_title(name),
+                    })
 
         return self.item_list
 

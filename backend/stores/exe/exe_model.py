@@ -1,7 +1,8 @@
+from scrapling.fetchers import PlaywrightFetcher
+
 from classes.store import BaseStore
 from classes.status import Status
 from classes.scraper_utils import clean_price
-from playwright.sync_api import sync_playwright
 
 
 class ExeStore(BaseStore):
@@ -11,58 +12,38 @@ class ExeStore(BaseStore):
 
     def scrape_items(self):
         final_items_list = []
-
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            context = browser.new_context()
-            page = context.new_page()
-
+        for url in self.urls:
             try:
-                for url in self.urls:
-                    page.goto(url)
-
+                page = PlaywrightFetcher().fetch(url)
+                items = page.css('.product-list .product')
+                for item in items:
                     try:
-                        page.wait_for_selector('.product-list .product', timeout=30000)
-                    except Exception:
-                        continue
+                        name_elem = item.css('h5').first
+                        name = name_elem.text.strip().title() if name_elem else None
 
-                    items = page.query_selector_all('.product-list .product')
-                    if not items:
-                        continue
+                        status_elem = item.css('.stock.yes').first
+                        price_elem = item.css('.price.nowrap').first
+                        price = price_elem.text.strip() if price_elem else None
 
-                    for item in items:
-                        try:
-                            name_elem = item.query_selector('h5')
-                            name = name_elem.inner_text().strip().title() if name_elem else None
+                        article_elem = item.css('h5:nth-of-type(2)').first
+                        article = None
+                        if article_elem:
+                            article_text = article_elem.text.strip()
+                            article = article_text.split('Арт:')[-1].split('Код:')[0].strip()
+                            if article == 'PTH460KOB':
+                                article = article.replace('O', '0')
 
-                            status_elem = item.query_selector('.stock.yes')
-                            price_elem = item.query_selector('.price.nowrap')
-                            price = price_elem.inner_text().strip() if price_elem else None
-
-                            article_elem = item.query_selector('h5:nth-of-type(2)')
-                            article = None
-                            if article_elem:
-                                article_text = article_elem.inner_text().strip()
-                                article = article_text.split('Арт:')[-1].split('Код:')[0].strip()
-                                if article == 'PTH460KOB':
-                                    article = article.replace('O', '0')
-
-                            if name and price:
-                                card_item = {
-                                    'name': name,
-                                    'price': clean_price(price),
-                                    'article': article,
-                                    'status': Status.in_stock if status_elem else Status.not_in_stock
-                                }
-                                final_items_list.append(card_item)
-
-                        except Exception as e:
-                            print(f'Error processing item: {e}')
-
+                        if name and price:
+                            final_items_list.append({
+                                'name': name,
+                                'price': clean_price(price),
+                                'article': article,
+                                'status': Status.in_stock if status_elem else Status.not_in_stock,
+                            })
+                    except Exception as e:
+                        print(f'Error processing item: {e}')
             except Exception as e:
                 print(f'Error loading page: {e}')
-            finally:
-                browser.close()
 
         return final_items_list
 

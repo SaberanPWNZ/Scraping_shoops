@@ -1,5 +1,4 @@
-import requests
-from bs4 import BeautifulSoup
+from scrapling.fetchers import Fetcher
 
 from classes.status import Status
 from classes.store import BaseStore
@@ -9,42 +8,32 @@ from classes.scraper_utils import get_article_from_title
 
 class FoxtrotStore(BaseStore):
     def __init__(self, url):
-        super().__init__(
-            shop_url='https://www.foxtrot.com.ua/uk/shop/graficheskie_plansheti_wacom.html'
-
-        )
-        self.response = requests.get(url=url, timeout=10)
-        self.bs = BeautifulSoup(self.response.text, 'lxml')
-        self.all_items = self.bs.find(class_='listing').find(class_='listing__body-wrap image-switch')
+        super().__init__(shop_url='https://www.foxtrot.com.ua/uk/shop/graficheskie_plansheti_wacom.html')
+        page = Fetcher().get(url, timeout=10)
+        listing = page.css('.listing').first
+        self.all_items = listing.css('.listing__body-wrap.image-switch').first if listing else None
         self.item_list = []
 
     def generate_info(self, articles_dict):
         try:
             if self.all_items:
-                for item in self.all_items.find_all('article'):
-                    price = item.find_next('div', class_="card-price")
-                    name = item.find_next(class_='card__title')
-                    status_elem = item.find_next(class_='button card__buttons-row buy-button product-buy-button')
-                    if price is None or name is None:
+                for item in self.all_items.css('article'):
+                    price_elem = item.css('div.card-price').first
+                    name_elem = item.css('.card__title').first
+                    status_elem = item.css('.button.card__buttons-row.buy-button.product-buy-button').first
+                    if price_elem is None or name_elem is None:
                         continue
 
-                    price = price.text.strip().replace(" ", "").replace("₴", "")
-                    name = name.get('title')
+                    price = price_elem.text.strip().replace(' ', '').replace('₴', '')
+                    name = name_elem.attrib.get('title')
                     article_elem = articles_dict.get(name)
-                    if status_elem:
-                        status = Status.in_stock
-                    else:
-                        status = Status.not_in_stock
-                    card_item = {
+                    status = Status.in_stock if status_elem else Status.not_in_stock
+                    self.item_list.append({
                         'name': name,
                         'price': price,
                         'article': article_elem if article_elem else get_article_from_title(name),
-                        'status': status
-                        }
-                    self.item_list.append(card_item)
-            else:
-                print('self.all_items error.')
-
+                        'status': status,
+                    })
         except Exception as e:
             print(f'page error: {e}')
         return self.item_list

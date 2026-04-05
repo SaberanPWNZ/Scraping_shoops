@@ -1,7 +1,7 @@
 import logging
 from typing import Dict, Any, Optional
+from scrapling.fetchers import PlaywrightFetcher
 from app.tasks.worker import celery_app as app
-from playwright.sync_api import sync_playwright
 
 
 logger = logging.getLogger('scraper')
@@ -15,26 +15,18 @@ def scrape_telemart_products(self, articles: list) -> Dict[str, Any]:
         scraped_data = []
         errors = []
 
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            context = browser.new_context()
-            page = context.new_page()
-
+        for article in articles:
             try:
-                for article in articles:
-                    try:
-                        product_data = _scrape_single_product(page, article)
-                        if product_data:
-                            scraped_data.append(product_data)
-                            logger.info("Successfully scraped product: %s", article)
-                        else:
-                            errors.append(f"No data found for article: {article}")
-                    except Exception as e:
-                        error_msg = f"Error scraping article {article}: {str(e)}"
-                        logger.error(error_msg)
-                        errors.append(error_msg)
-            finally:
-                browser.close()
+                product_data = _scrape_single_product(article)
+                if product_data:
+                    scraped_data.append(product_data)
+                    logger.info('Successfully scraped product: %s', article)
+                else:
+                    errors.append(f'No data found for article: {article}')
+            except Exception as e:
+                error_msg = f'Error scraping article {article}: {str(e)}'
+                logger.error(error_msg)
+                errors.append(error_msg)
 
         result = {
             "scraped_count": len(scraped_data),
@@ -63,49 +55,43 @@ def scrape_telemart_products(self, articles: list) -> Dict[str, Any]:
         raise exc
 
 
-def _scrape_single_product(page, article: str) -> Optional[Dict[str, Any]]:
+def _scrape_single_product(article: str) -> Optional[Dict[str, Any]]:
     try:
-        search_url = f"https://telemart.ua/ua/search/?q={article}"
-        page.goto(search_url, timeout=30000)
+        search_url = f'https://telemart.ua/ua/search/?q={article}'
+        page = PlaywrightFetcher().fetch(search_url)
 
-        try:
-            page.wait_for_selector(".product-item .product-item__title a", timeout=10000)
-            product_link = page.query_selector(".product-item .product-item__title a")
-            if not product_link:
-                return None
-                
-            product_url = product_link.get_attribute("href")
-            page.goto(product_url, timeout=30000)
-
-            product_name = page.query_selector(".product-title")
-            product_name = product_name.inner_text().strip() if product_name else None
-
-            price_elem = page.query_selector(".product-price .price")
-            product_price = None
-            if price_elem:
-                price_text = price_elem.inner_text().strip()
-                price_clean = "".join(filter(lambda x: x.isdigit() or x == ".", price_text))
-                product_price = float(price_clean) if price_clean else None
-
-            availability_elem = page.query_selector(".product-availability, .availability")
-            product_availability = availability_elem.inner_text().strip() if availability_elem else "Unknown"
-
-            if product_name and product_price:
-                return {
-                    "article": article,
-                    "name": product_name,
-                    "price": product_price,
-                    "availability": product_availability,
-                    "url": product_url,
-                    "store": "telemart",
-                }
-
-        except Exception:
-            logger.warning("Product not found for article: %s", article)
+        product_link_elem = page.css('.product-item .product-item__title a').first
+        if not product_link_elem:
             return None
 
+        product_url = product_link_elem.attrib.get('href', '')
+        product_page = PlaywrightFetcher().fetch(product_url)
+
+        name_elem = product_page.css('.product-title').first
+        product_name = name_elem.text.strip() if name_elem else None
+
+        price_elem = product_page.css('.product-price .price').first
+        product_price = None
+        if price_elem:
+            price_clean = ''.join(filter(lambda x: x.isdigit() or x == '.', price_elem.text.strip()))
+            product_price = float(price_clean) if price_clean else None
+
+        avail_elem = product_page.css('.product-availability, .availability').first
+        product_availability = avail_elem.text.strip() if avail_elem else 'Unknown'
+
+        if product_name and product_price:
+            return {
+                'article': article,
+                'name': product_name,
+                'price': product_price,
+                'availability': product_availability,
+                'url': product_url,
+                'store': 'telemart',
+            }
+        return None
+
     except Exception as e:
-        logger.error("Error scraping product %s: %s", article, str(e))
+        logger.error('Error scraping product %s: %s', article, str(e))
         return None
 
 

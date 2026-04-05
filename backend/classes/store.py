@@ -3,8 +3,7 @@ import re
 from typing import List, Dict, Optional
 from datetime import datetime
 
-import requests
-from bs4 import BeautifulSoup
+from scrapling.fetchers import Fetcher
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -25,8 +24,14 @@ def get_sync_db():
 
 
 class BaseStore:
+    @staticmethod
+    def _cls_to_css(class_str: str, tag: str = '') -> str:
+        if not class_str:
+            return tag or '*'
+        classes = '.' + '.'.join(class_str.split())
+        return f'{tag}{classes}'
+
     def __init__(self, shop_url, headers=None, cookies=None):
-        self.soup = Scraper()
         self.url = shop_url
         self.headers = headers or {
             'User-Agent': settings.SCRAPING_USER_AGENT,
@@ -70,9 +75,7 @@ class BaseStore:
             return {}
 
     def get_soup(self, link):
-        response = requests.get(link, headers=self.headers, timeout=settings.SCRAPING_TIMEOUT)
-        response.raise_for_status()
-        return BeautifulSoup(response.text, 'lxml')
+        return Fetcher().get(link, headers=self.headers, timeout=settings.SCRAPING_TIMEOUT)
 
     def send_alert_notification(self):
         from app.infrastructure.external.telegram import TelegramNotifier
@@ -90,22 +93,17 @@ class BaseStore:
 
         for url in urls:
             try:
-                response = requests.get(url, headers=self.headers, timeout=settings.SCRAPING_TIMEOUT)
-                if response.status_code != 200:
-                    logger.warning(f"Error with {url}: {response.status_code}")
-                    continue
-
-                soup = BeautifulSoup(response.text, "html.parser")
-                self.all_items.extend(self.extract_items_by_locator(soup, container_locator, item_locator, tag))
+                page = Fetcher().get(url, headers=self.headers, timeout=settings.SCRAPING_TIMEOUT)
+                self.all_items.extend(self.extract_items_by_locator(page, container_locator, item_locator, tag))
             except Exception as e:
                 logger.error(f"Error loading items from {url}: {e}")
 
         return self.all_items
 
-    def extract_items_by_locator(self, soup, container_locator, item_locator, tag=None):
-        container = soup.find(tag, class_=container_locator)
-        if container:
-            return container.find_all(class_=item_locator)
+    def extract_items_by_locator(self, page, container_locator, item_locator, tag=None):
+        container = page.css(self._cls_to_css(container_locator, tag or '')).first
+        if container and item_locator:
+            return list(container.css(self._cls_to_css(item_locator)))
         return []
 
     def generate_info(self, title_locator, price_locator=None, status_locator=None):
@@ -114,23 +112,23 @@ class BaseStore:
 
         item_list = []
         for elem in self.all_items:
-            name_elem = elem.find(class_=title_locator)
+            name_elem = elem.css(self._cls_to_css(title_locator)).first
             if not name_elem:
                 continue
-                
-            name = name_elem.get_text(strip=True)
+
+            name = name_elem.text
             article = self._extract_article_from_title(name)
             price = None
             status = None
-            
+
             if price_locator:
-                price_element = elem.find(class_=price_locator)
+                price_element = elem.css(self._cls_to_css(price_locator)).first
                 if price_element:
-                    price = self._clean_price(price_element.get('data-price', '').strip())
+                    price = self._clean_price(price_element.attrib.get('data-price', '').strip())
 
             if status_locator:
-                status_element = elem.find(class_=status_locator)
-                status = status_element.get_text() if status_element else None
+                status_element = elem.css(self._cls_to_css(status_locator)).first
+                status = status_element.text if status_element else None
 
             card_item = {
                 'name': name,
@@ -216,24 +214,23 @@ class BaseStore:
 
         item_list = []
         for elem in self.all_items:
-            name_element = elem.find(class_=title_locator) if title_locator else None
-            name = name_element.get_text(strip=True) if name_element else None
+            name_element = elem.css(self._cls_to_css(title_locator)).first if title_locator else None
+            name = name_element.text if name_element else None
 
             article = article_extractor(name) if article_extractor and name else None
 
             price = None
             if price_extractor:
-                extracted_price = price_extractor(elem)
-                price = self._clean_price(extracted_price) if extracted_price else None
+                price = price_extractor(elem)
             elif price_locator:
-                price_element = elem.select_one(price_locator)
-                price = self._clean_price(price_element.get_text(strip=True)) if price_element else None
+                price_element = elem.css(self._cls_to_css(price_locator)).first
+                price = self._clean_price(price_element.text) if price_element else None
 
             status = None
             if status_extractor:
                 status = status_extractor(elem)
             elif status_locator:
-                status_element = elem.select_one(status_locator)
+                status_element = elem.css(self._cls_to_css(status_locator)).first
                 status = Status.not_in_stock if status_element else Status.in_stock
 
             item_list.append({
@@ -248,27 +245,27 @@ class BaseStore:
     def generate_info_with_many_links(self, links: list, products_link_locator: str, name_elem_locator: str,
                                       price_elem_locator: str, article_elem_locator: str):
         for link in links:
-            soup = self.get_soup(link)
-            product_items = soup.find_all(class_=products_link_locator)
+            page = self.get_soup(link)
+            product_items = page.css(self._cls_to_css(products_link_locator))
 
             for item in product_items:
                 try:
-                    name_elem = item.find(class_=name_elem_locator)
-                    price_elem = item.find(class_=price_elem_locator)
-                    article_elem = item.find(class_=article_elem_locator)
+                    name_elem = item.css(self._cls_to_css(name_elem_locator)).first
+                    price_elem = item.css(self._cls_to_css(price_elem_locator)).first
+                    article_elem = item.css(self._cls_to_css(article_elem_locator)).first
 
-                    price = price_elem.text.strip().split('₴')[0].strip().replace(' ', '') if price_elem else "0"
+                    raw_price = price_elem.text.strip().split('₴')[0].strip().replace(' ', '') if price_elem else '0'
                     article = article_elem.text.strip() if article_elem else None
 
                     card_item = {
-                        "name": name_elem.text.strip() if name_elem else "N/A",
-                        "price": price.split(',')[0],
-                        "article": article,
-                        "status": Status.in_stock
+                        'name': name_elem.text.strip() if name_elem else 'N/A',
+                        'price': raw_price.split(',')[0],
+                        'article': article,
+                        'status': Status.in_stock
                     }
                     self.items.append(card_item)
                 except Exception as ex:
-                    logger.error(f"Error processing {link}: {ex}")
+                    logger.error(f'Error processing {link}: {ex}')
 
         return self.items
 
@@ -443,54 +440,40 @@ class BaseStore:
         return cleaned if cleaned else None
 
     def extract_price(self, element, locator=None, tag=None, attribute=None):
-        if attribute and element.has_attr(attribute):
-            return self._clean_price(element[attribute])
+        if attribute:
+            val = element.attrib.get(attribute)
+            if val:
+                return self._clean_price(val)
         if tag and locator:
-            price_element = element.find(tag, class_=locator)
+            price_element = element.css(f'{tag}.{locator}').first
             if price_element:
-                return self._clean_price(price_element.get_text(strip=True))
+                return self._clean_price(price_element.text)
         return None
 
 
 class Scraper:
     def __init__(self):
-        self.response = None
-        self.soup = None
+        self._page = None
 
     def get(self, url, headers=None, cookies=None):
-        self.response = requests.get(url, headers=headers, cookies=cookies, timeout=settings.SCRAPING_TIMEOUT)
-        if not self.is_successful():
-            raise ValueError(f"Request error: {self.response.status_code}")
-        return self.response
+        self._page = Fetcher().get(url, headers=headers, timeout=settings.SCRAPING_TIMEOUT)
+        return self._page
 
-    def get_text(self):
-        self._check_response()
-        self.soup = BeautifulSoup(self.response.text, 'lxml')
-        return self.soup
+    def find_element(self, class_=None, **kwargs):
+        if not self._page:
+            raise ValueError('No request made. Call `get` first.')
+        selector = self._cls_to_css(class_) if class_ else '*'
+        return self._page.css(selector).first
 
-    def find_element(self, **kwargs):
-        self._check_soup()
-        return self.soup.find(**kwargs)
+    def find_all_elements(self, class_=None, **kwargs):
+        if not self._page:
+            raise ValueError('No request made. Call `get` first.')
+        selector = self._cls_to_css(class_) if class_ else '*'
+        return list(self._page.css(selector))
 
-    def find_all_elements(self, **kwargs):
-        self._check_soup()
-        return self.soup.find_all(**kwargs)
-
-    def find_next_element(self, **kwargs):
-        self._check_soup()
-        return self.soup.find_next(**kwargs)
-
-    def _get_status_code(self):
-        self._check_response()
-        return self.response.status_code
-
-    def is_successful(self):
-        return self._get_status_code() == 200
-
-    def _check_response(self):
-        if not self.response:
-            raise ValueError("No request made. Call `get` first.")
-
-    def _check_soup(self):
-        if not self.soup:
-            raise ValueError("HTML content not loaded. Call `get_text` first.")
+    @staticmethod
+    def _cls_to_css(class_str: str, tag: str = '') -> str:
+        if not class_str:
+            return tag or '*'
+        classes = '.' + '.'.join(class_str.split())
+        return f'{tag}{classes}'

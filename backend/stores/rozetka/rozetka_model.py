@@ -1,5 +1,6 @@
-from playwright.sync_api import sync_playwright
 import logging
+
+from scrapling.fetchers import PlaywrightFetcher
 
 from classes.status import Status
 from classes.store import BaseStore
@@ -16,51 +17,39 @@ class RozetkaStore(BaseStore):
         self.item_list = []
 
     def generate_info(self, url, articles_dict):
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+        page = PlaywrightFetcher().fetch(url)
+        items = page.css('.goods-tile')
+
+        if not items:
+            logger.warning('Товары не найдены на странице.')
+
+        for item in items:
             try:
-                page = browser.new_page()
-                page.goto(url)
+                title_elem = item.css('.product-link.goods-tile__heading').first
+                title_text = title_elem.text.strip() if title_elem else ''
+                article = articles_dict.get(title_text, '')
 
-                page.wait_for_selector('.goods-tile', timeout=5000)
-                items = page.locator('.goods-tile')
+                price_elem = item.css('.goods-tile__price-value').first
+                price_old_elem = item.css('.goods-tile__price--old').first
 
-                items_count = items.count()
-                if items_count == 0:
-                    logger.warning("Товары не найдены на странице.")
-                for i in range(items_count):
-                    try:
-                        item = items.nth(i)
+                status_elem = item.css('.goods-tile__availability').first
+                status = Status.in_stock
+                if status_elem and 'Немає в наявності' in status_elem.text:
+                    status = Status.not_in_stock
 
-                        title_element = item.locator('.product-link.goods-tile__heading')
-                        title_text = title_element.inner_text().strip()
-                        article = articles_dict.get(title_text, '')
+                price_raw = 'N/A'
+                if price_elem:
+                    price_raw = price_elem.text
+                elif price_old_elem:
+                    price_raw = price_old_elem.text
 
-                        price_new_elements = item.locator('.goods-tile__price-value')
-                        price_old_elements = item.locator('.goods-tile__price--old')
-
-                        status_elements = item.locator('.goods-tile__availability')
-                        status = Status.in_stock
-                        availability_text = status_elements.inner_text()
-                        if 'Немає в наявності' in availability_text:
-                            status = Status.not_in_stock
-
-                        price = 'N/A'
-                        if price_new_elements.count() > 0:
-                            price = price_new_elements.inner_text()
-                        elif price_old_elements.count() > 0:
-                            price = price_old_elements.inner_text()
-                        card_item = {
-                            'name': title_text,
-                            'price': clean_price(price) if price != 'N/A' else price,
-                            'article': article,
-                            'status': status
-                        }
-                        self.item_list.append(card_item)
-
-                    except Exception as e:
-                        logger.error(f'Ошибка при обработке элемента: {e}')
-            finally:
-                browser.close()
+                self.item_list.append({
+                    'name': title_text,
+                    'price': clean_price(price_raw) if price_raw != 'N/A' else price_raw,
+                    'article': article,
+                    'status': status,
+                })
+            except Exception as e:
+                logger.error(f'Ошибка при обработке элемента: {e}')
 
         return self.item_list
