@@ -1,4 +1,6 @@
 """Telegram notification service wrapper"""
+from typing import Optional
+
 from app.infrastructure.external.telegram import telegram_service
 
 
@@ -62,7 +64,3 @@ class TelegramNotificationService:
             f"Partner: {partner_name}"
         )
         
-        await self.telegram.send_to_admins(message)
-
-
-from typing import Optional
