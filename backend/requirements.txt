@@ -28,9 +28,9 @@ redis==5.0.1
 httpx==0.26.0
 requests==2.31.0
 beautifulsoup4==4.12.2
-lxml==5.1.0
-playwright==1.41.0
-scrapy==2.11.0
+lxml>=6.0.2
+playwright>=1.49.1
+scrapling>=0.3
 
 # Data Processing
 pandas==2.1.3

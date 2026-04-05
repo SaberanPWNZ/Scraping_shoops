@@ -1,0 +1,276 @@
+import json
+import re
+import logging
+from dataclasses import dataclass, field
+from typing import Optional
+
+import httpx
+from scrapling import Selector
+
+logger = logging.getLogger(__name__)
+
+_AVAILABILITY_MAP = {
+    'instock': 'in_stock',
+    'in_stock': 'in_stock',
+    'http://schema.org/instock': 'in_stock',
+    'https://schema.org/instock': 'in_stock',
+    'outofstock': 'out_of_stock',
+    'out_of_stock': 'out_of_stock',
+    'http://schema.org/outofstock': 'out_of_stock',
+    'https://schema.org/outofstock': 'out_of_stock',
+    'preorder': 'preorder',
+    'http://schema.org/preorder': 'preorder',
+    'https://schema.org/preorder': 'preorder',
+}
+
+_IN_STOCK_STRINGS = {'в наявності', 'доступно', 'є в наявності', 'in stock', 'disponible'}
+_OUT_OF_STOCK_STRINGS = {'немає', 'недоступно', 'out of stock', 'sold out', 'нет в наличии'}
+
+_DEFAULT_HEADERS = {
+    'User-Agent': (
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+    ),
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'uk-UA,uk;q=0.9,en;q=0.8',
+    'Accept-Encoding': 'gzip, deflate, br',
+}
+
+
+@dataclass
+class ScrapedProduct:
+    title: str
+    price: Optional[float] = None
+    rrp_price: Optional[float] = None
+    article: Optional[str] = None
+    ean: Optional[str] = None
+    availability: Optional[str] = None
+    image_url: Optional[str] = None
+    description: Optional[str] = None
+    raw_data: dict = field(default_factory=dict)
+
+
+def _clean_price(value) -> Optional[float]:
+    if value is None:
+        return None
+    try:
+        cleaned = re.sub(r'[^\d,.]', '', str(value)).replace(',', '.')
+        parts = cleaned.split('.')
+        if len(parts) > 2:
+            cleaned = ''.join(parts[:-1]) + '.' + parts[-1]
+        return float(cleaned) if cleaned else None
+    except (ValueError, TypeError):
+        return None
+
+
+def _normalize_availability(value: str) -> str:
+    low = value.lower().strip().rstrip('/')
+    short = low.split('/')[-1]
+    return _AVAILABILITY_MAP.get(short, _AVAILABILITY_MAP.get(low, 'unknown'))
+
+
+class ProductScraper:
+    def __init__(self, timeout: int = 30, max_retries: int = 2):
+        self._timeout = timeout
+        self._max_retries = max_retries
+
+    async def scrape(self, url: str) -> Optional[ScrapedProduct]:
+        html = await self._fetch(url)
+        if not html:
+            return None
+        return (
+            self._from_jsonld(html)
+            or self._from_meta(html)
+            or self._from_css(html)
+        )
+
+    async def _fetch(self, url: str) -> Optional[str]:
+        for attempt in range(self._max_retries):
+            try:
+                async with httpx.AsyncClient(
+                    timeout=self._timeout,
+                    headers=_DEFAULT_HEADERS,
+                    follow_redirects=True,
+                ) as client:
+                    response = await client.get(url)
+                    response.raise_for_status()
+                    return response.text
+            except httpx.HTTPError as e:
+                logger.warning(f"Fetch attempt {attempt + 1} failed for {url}: {e}")
+        return None
+
+    def _from_jsonld(self, html: str) -> Optional[ScrapedProduct]:
+        try:
+            page = Selector(html)
+            for script in page.css('script[type="application/ld+json"]'):
+                try:
+                    data = json.loads(script.text)
+                    candidates = data.get('@graph', [data]) if isinstance(data, dict) else data
+                    if not isinstance(candidates, list):
+                        candidates = [candidates]
+                    for item in candidates:
+                        if isinstance(item, dict) and item.get('@type') in ('Product', 'product'):
+                            product = self._parse_jsonld(item)
+                            if product:
+                                return product
+                except (json.JSONDecodeError, AttributeError):
+                    continue
+        except Exception as e:
+            logger.error(f"JSON-LD extraction failed: {e}")
+        return None
+
+    def _parse_jsonld(self, data: dict) -> Optional[ScrapedProduct]:
+        title = data.get('name') or ''
+        if not title:
+            return None
+
+        price = rrp_price = availability = None
+        offers = data.get('offers')
+        if isinstance(offers, list):
+            offers = offers[0] if offers else None
+        if isinstance(offers, dict):
+            price = _clean_price(offers.get('price'))
+            availability = _normalize_availability(offers.get('availability', ''))
+            high = _clean_price(offers.get('highPrice'))
+            if high and price and high > price:
+                rrp_price = high
+
+        image = data.get('image')
+        if isinstance(image, list):
+            image = image[0]
+        if isinstance(image, dict):
+            image = image.get('url') or image.get('@id')
+
+        ean = data.get('gtin') or data.get('gtin13') or data.get('gtin8')
+        article = data.get('sku') or data.get('mpn') or data.get('productID')
+
+        description = data.get('description', '')
+        if isinstance(description, list):
+            description = description[0] if description else ''
+
+        return ScrapedProduct(
+            title=str(title).strip(),
+            price=price,
+            rrp_price=rrp_price,
+            article=str(article).strip() if article else None,
+            ean=str(ean).strip() if ean else None,
+            availability=availability,
+            image_url=str(image) if image else None,
+            description=str(description)[:500] if description else None,
+            raw_data=data,
+        )
+
+    def _from_meta(self, html: str) -> Optional[ScrapedProduct]:
+        try:
+            page = Selector(html)
+
+            title_el = (
+                page.css('meta[property="og:title"]').first
+                or page.css('meta[name="title"]').first
+            )
+            title = title_el.attrib.get('content') if title_el else None
+            if not title:
+                h1 = page.css('h1').first
+                title = h1.text.strip() if h1 else None
+            if not title:
+                return None
+
+            price_el = (
+                page.css('meta[property="product:price:amount"]').first
+                or page.css('meta[property="og:price:amount"]').first
+            )
+            price = _clean_price(price_el.attrib.get('content')) if price_el else None
+
+            image_el = page.css('meta[property="og:image"]').first
+            image = image_el.attrib.get('content') if image_el else None
+
+            return ScrapedProduct(
+                title=title.strip(),
+                price=price,
+                image_url=image,
+                availability='unknown',
+                raw_data={'source': 'og_meta'},
+            )
+        except Exception as e:
+            logger.error(f"Meta extraction failed: {e}")
+        return None
+
+    def _from_css(self, html: str) -> Optional[ScrapedProduct]:
+        try:
+            page = Selector(html)
+
+            h1 = page.css('h1').first
+            if not h1:
+                return None
+            title = h1.text.strip()
+
+            price = None
+            for sel in (
+                '[itemprop="price"]',
+                '[class*="price"]',
+                '[data-price]',
+            ):
+                el = page.css(sel).first
+                if el:
+                    raw = (
+                        el.attrib.get('content')
+                        or el.attrib.get('data-price')
+                        or el.text
+                    )
+                    price = _clean_price(re.sub(r'[^\d,.]', '', raw or ''))
+                    if price:
+                        break
+
+            availability = 'unknown'
+            for sel in ('[itemprop="availability"]', '[class*="avail"]', '[class*="stock"]'):
+                el = page.css(sel).first
+                if el:
+                    low = (el.text or '').lower()
+                    if any(s in low for s in _IN_STOCK_STRINGS):
+                        availability = 'in_stock'
+                    elif any(s in low for s in _OUT_OF_STOCK_STRINGS):
+                        availability = 'out_of_stock'
+                    break
+
+            article = None
+            for sel in (
+                '[itemprop="sku"]',
+                '[class*="article"]',
+                '[class*="sku"]',
+                '[class*="code"]',
+            ):
+                el = page.css(sel).first
+                if el:
+                    text = re.sub(
+                        r'^(Артикул|SKU|Код|Article)[:：\s]+',
+                        '',
+                        el.text or '',
+                        flags=re.IGNORECASE,
+                    ).strip()
+                    if text and len(text) < 50:
+                        article = text
+                        break
+
+            image = None
+            og = page.css('meta[property="og:image"]').first
+            if og:
+                image = og.attrib.get('content')
+            if not image:
+                img = (
+                    page.css('[class*="product"] img').first
+                    or page.css('[class*="gallery"] img').first
+                )
+                if img:
+                    image = img.attrib.get('src')
+
+            return ScrapedProduct(
+                title=title,
+                price=price,
+                article=article,
+                availability=availability,
+                image_url=image,
+                raw_data={'source': 'css'},
+            )
+        except Exception as e:
+            logger.error(f"CSS extraction failed: {e}")
+        return None

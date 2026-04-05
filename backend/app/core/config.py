@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     
     TELEGRAM_BOT_TOKEN: str = CONFIG.get("TELEGRAM_BOT_TOKEN", "")
     TELEGRAM_ADMIN_IDS: List[int] = CONFIG.get("TELEGRAM_ADMIN_IDS", [])
-    CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3000"]
+    CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3002"]
     
     SCRAPING_TIMEOUT: int = 30
     SCRAPING_MAX_RETRIES: int = 3
