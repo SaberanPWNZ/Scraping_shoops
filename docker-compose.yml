@@ -51,12 +51,12 @@ services:
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
-      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:3002}
     volumes:
       - ./backend:/app
       - backend_media:/app/media
     ports:
-      - "8000:8000"
+      - "8002:8000"
     networks:
       - scraping_network
     depends_on:
@@ -94,9 +94,9 @@ services:
       dockerfile: Dockerfile
     container_name: scraping_frontend
     environment:
-      - VITE_API_URL=http://localhost:8000/api/v1
+      - VITE_API_URL=http://localhost:8002/api/v1
     ports:
-      - "3000:3000"
+      - "3002:3000"
     networks:
       - scraping_network
     depends_on:
