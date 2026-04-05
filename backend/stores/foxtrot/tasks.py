@@ -1,0 +1,36 @@
+import logging
+
+from app.tasks.worker import celery_app as app
+from stores.foxtrot.foxtrot_info import WACOM_URL, XP_PEN_URL, FOXTROT_ARTICLES_WACOM, FOXTROT_ARTICLES
+from stores.foxtrot.shop_model import FoxtrotStore
+
+
+logger = logging.getLogger('scraper')
+
+
+@app.task()
+def start_foxtrot_wacom():
+    try:
+        foxtrot = FoxtrotStore(url=WACOM_URL)
+        items = foxtrot.generate_info(articles_dict=FOXTROT_ARTICLES_WACOM)
+        if not items:
+            foxtrot.send_alert_notification()
+        logger.info(f"Scraping completed")
+        foxtrot.save_parsed_data(partner_name="Foxtrot", items=items, brand="WACOM")
+    except Exception as e:
+        logger.error("Помилка парсингу данних Foxtrot/WACOM: %s", str(e))
+
+
+@app.task()
+def start_foxtrot_xp_pen():
+    try:
+        foxtrot = FoxtrotStore(url=XP_PEN_URL)
+        items = foxtrot.generate_info(articles_dict=FOXTROT_ARTICLES)
+        if not items:
+            foxtrot.send_alert_notification()
+        logger.info(f"Scraping completed")
+        foxtrot.save_parsed_data(partner_name="Foxtrot", items=items, brand="XP-Pen")
+    except Exception as e:
+        logger.error("Помилка парсингу данних Foxtrot/XP-Pen: %s", str(e))
+
+

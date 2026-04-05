@@ -1,4 +1,5 @@
 from celery import Celery
+from celery.schedules import crontab
 from app.core.config import settings
 
 celery_app = Celery(
@@ -6,26 +7,26 @@ celery_app = Celery(
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
     include=[
-        "stores.Auchan.tasks",
-        "stores.Brain.tasks",
-        "stores.CAN.tasks",
-        "stores.Citrus.tasks",
-        "stores.Click.tasks",
-        "stores.Comfy.tasks",
-        "stores.Comtrading.tasks",
-        "stores.EXE.tasks",
-        "stores.F.tasks",
-        "stores.Foxtrot.tasks",
-        "stores.Itbox.tasks",
-        "stores.KTC.tasks",
-        "stores.Moyo.tasks",
-        "stores.MTA.tasks",
-        "stores.Portativ.tasks",
-        "stores.Rozetka.tasks",
-        "stores.Setevuha.tasks",
-        "stores.WO.tasks",
-        "stores.WacomStore.tasks",
-        "stores.Telemart.tasks",
+        "stores.auchan.tasks",
+        "stores.brain.tasks",
+        "stores.can.tasks",
+        "stores.citrus.tasks",
+        "stores.click.tasks",
+        "stores.comfy.tasks",
+        "stores.comtrading.tasks",
+        "stores.exe.tasks",
+        "stores.fotos.tasks",
+        "stores.foxtrot.tasks",
+        "stores.itbox.tasks",
+        "stores.ktc.tasks",
+        "stores.moyo.tasks",
+        "stores.mta.tasks",
+        "stores.portativ.tasks",
+        "stores.rozetka.tasks",
+        "stores.setevuha.tasks",
+        "stores.wo.tasks",
+        "stores.wacom_store.tasks",
+        "stores.telemart.tasks",
     ]
 )
 
@@ -44,10 +45,10 @@ celery_app.conf.update(
 celery_app.conf.beat_schedule = {
     "scrape-all-partners-morning": {
         "task": "app.tasks.worker.scrape_all_partners",
-        "schedule": 3600 * 8,
+        "schedule": crontab(hour=8, minute=0),
     },
     "scrape-all-partners-evening": {
         "task": "app.tasks.worker.scrape_all_partners",
-        "schedule": 3600 * 20,
+        "schedule": crontab(hour=20, minute=0),
     },
 }
