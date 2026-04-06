@@ -30,11 +30,11 @@ celery_app.conf.update(
 celery_app.conf.beat_schedule = {
     "refresh-all-tracked-urls": {
         "task": "app.tasks.worker.refresh_all_tracked_urls",
-        "schedule": crontab(hour="*/6", minute=0),
+        "schedule": crontab(minute="*/30"),
     },
     "sync-sheets-from-env": {
         "task": "app.tasks.worker.sync_sheets_from_env",
-        "schedule": crontab(minute=0),
+        "schedule": crontab(minute="*/10"),
     },
 }
 
@@ -195,6 +195,18 @@ def scrape_item_link(link_id: int):
     asyncio.run(_async_scrape_item_link(link_id))
 
 
+async def _send_telegram_message(text: str) -> None:
+    if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_CHAT_ID:
+        return
+    import httpx as _httpx
+    url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
+    try:
+        async with _httpx.AsyncClient(timeout=10) as client:
+            await client.post(url, json={"chat_id": settings.TELEGRAM_CHAT_ID, "text": text, "parse_mode": "HTML"})
+    except Exception as e:
+        logger.warning("Telegram notification failed: %s", e)
+
+
 async def _async_scrape_item_link(link_id: int) -> None:
     from sqlalchemy import select
     from decimal import Decimal
@@ -247,6 +259,22 @@ async def _async_scrape_item_link(link_id: int) -> None:
 
         await db.commit()
         logger.info("scrape_item_link done: link_id=%s price=%s available=%s", link_id, price_val, is_available)
+
+        if price_val is not None:
+            from app.domain.models.item import Item
+            from app.domain.models.partner import Partner
+            item = await db.get(Item, link.item_id)
+            if item and item.rrp_price and price_val < item.rrp_price:
+                partner = await db.get(Partner, link.partner_id)
+                partner_name = partner.name if partner else str(link.partner_id)
+                msg = (
+                    f"⚠️ <b>Ціна нижче РРЦ</b>\n"
+                    f"Товар: {item.name}\n"
+                    f"Партнер: {partner_name}\n"
+                    f"Ціна: {price_val} ₴ (РРЦ: {item.rrp_price} ₴)\n"
+                    f"URL: {link.partner_url}"
+                )
+                await _send_telegram_message(msg)
 
 
 @celery_app.task(name="app.tasks.worker.sync_sheets_from_env")

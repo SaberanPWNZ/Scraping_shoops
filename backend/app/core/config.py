@@ -28,6 +28,7 @@ class Settings(BaseSettings):
 
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_ADMIN_IDS: List[int] = []
+    TELEGRAM_CHAT_ID: str = ""
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3002"]
 
     SCRAPING_TIMEOUT: int = 30

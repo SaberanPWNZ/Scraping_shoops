@@ -28,6 +28,8 @@ class ItemListOut(BaseModel):
     rrp_price: Optional[float] = None
     status: Optional[str] = None
     any_available: Optional[bool] = None
+    partner_link_count: int = 0
+    device_type: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -59,6 +61,7 @@ class ItemDetailOut(BaseModel):
     status: Optional[str] = None
     ean: Optional[str] = None
     warranty: Optional[str] = None
+    device_type: Optional[str] = None
     partner_prices: List[PartnerPriceOut]
 
     class Config:
@@ -74,7 +77,7 @@ async def list_items(
 ):
     result = await db.execute(
         select(Item)
-        .options(selectinload(Item.prices))
+        .options(selectinload(Item.prices), selectinload(Item.partner_links))
         .order_by(Item.name)
         .offset(skip)
         .limit(limit)
@@ -93,7 +96,11 @@ async def list_items(
             existing = seen_articles[key]
             has_prices = bool(item.prices)
             existing_has_prices = bool(existing.prices)
+            has_status = bool(item.status)
+            existing_has_status = bool(existing.status)
             if has_prices and not existing_has_prices:
+                seen_articles[key] = item
+            elif has_prices == existing_has_prices and has_status and not existing_has_status:
                 seen_articles[key] = item
 
     return [
@@ -106,6 +113,8 @@ async def list_items(
             rrp_price=float(item.rrp_price) if item.rrp_price else None,
             status=item.status,
             any_available=any(p.is_available for p in item.prices) if item.prices else None,
+            partner_link_count=len([l for l in item.partner_links if l.is_active]),
+            device_type=item.device_type,
         )
         for item in seen_articles.values()
     ]
@@ -121,7 +130,7 @@ async def search_items(
     from sqlalchemy import or_
     result = await db.execute(
         select(Item)
-        .options(selectinload(Item.prices))
+        .options(selectinload(Item.prices), selectinload(Item.partner_links))
         .where(or_(Item.name.ilike(f"%{name}%"), Item.article.ilike(f"%{name}%")))
         .limit(limit)
     )
@@ -135,7 +144,10 @@ async def search_items(
         if key not in seen_articles:
             seen_articles[key] = item
         else:
-            if bool(item.prices) and not bool(seen_articles[key].prices):
+            existing = seen_articles[key]
+            if bool(item.prices) and not bool(existing.prices):
+                seen_articles[key] = item
+            elif bool(item.prices) == bool(existing.prices) and item.status and not existing.status:
                 seen_articles[key] = item
     return [
         ItemListOut(
@@ -147,6 +159,8 @@ async def search_items(
             rrp_price=float(item.rrp_price) if item.rrp_price else None,
             status=item.status,
             any_available=any(p.is_available for p in item.prices) if item.prices else None,
+            partner_link_count=len([l for l in item.partner_links if l.is_active]),
+            device_type=item.device_type,
         )
         for item in seen_articles.values()
     ]
@@ -230,6 +244,7 @@ async def get_item(
         status=item.status,
         ean=item.ean,
         warranty=item.warranty,
+        device_type=item.device_type,
         partner_prices=partner_prices,
     )
 

@@ -19,6 +19,7 @@ class ItemBase(BaseModel):
     status: Optional[str] = None
     ean: Optional[str] = None
     warranty: Optional[str] = None
+    device_type: Optional[str] = None
 
 
 class ItemCreate(ItemBase):
@@ -40,6 +41,7 @@ class ItemUpdate(BaseModel):
     status: Optional[str] = None
     ean: Optional[str] = None
     warranty: Optional[str] = None
+    device_type: Optional[str] = None
 
 
 class ItemInDB(ItemBase):

@@ -75,6 +75,12 @@ class ProductScraper:
         self._max_retries = max_retries
 
     async def scrape(self, url: str) -> Optional[ScrapedProduct]:
+        if 'exe.ua' in url:
+            html = await self._fetch_with_impersonation(url)
+            if html:
+                result = self._from_exe_canvas(html)
+                if result:
+                    return result
         html = await self._fetch(url)
         if not html:
             return None
@@ -83,6 +89,16 @@ class ProductScraper:
             or self._from_css(html)
             or self._from_meta(html)
         )
+
+    async def _fetch_with_impersonation(self, url: str) -> Optional[str]:
+        try:
+            from curl_cffi.requests import AsyncSession
+            async with AsyncSession() as session:
+                response = await session.get(url, impersonate='chrome110', timeout=self._timeout)
+                return response.text
+        except Exception as e:
+            logger.warning(f"Impersonated fetch failed for {url}: {e}")
+        return None
 
     async def _fetch(self, url: str) -> Optional[str]:
         for attempt in range(self._max_retries):
@@ -98,6 +114,68 @@ class ProductScraper:
             except httpx.HTTPError as e:
                 logger.warning(f"Fetch attempt {attempt + 1} failed for {url}: {e}")
         return None
+
+    def _from_exe_canvas(self, html: str) -> Optional[ScrapedProduct]:
+        try:
+            import io as _io
+            import ddddocr
+            import PIL.Image
+
+            blocks = re.findall(r'const data = (\[\[.*?\]\])\s*;', html, re.DOTALL)
+            if not blocks:
+                return None
+
+            data = json.loads(blocks[0])
+            height = len(data)
+            width = len(data[0]) if height > 0 else 0
+            if not width or not height:
+                return None
+
+            img = PIL.Image.new('RGB', (width, height))
+            pixels = img.load()
+            for y in range(height):
+                for x in range(width):
+                    pixels[x, y] = tuple(data[y][x])
+
+            img = img.resize((width * 3, height * 3), PIL.Image.LANCZOS)
+            buf = _io.BytesIO()
+            img.save(buf, format='PNG')
+
+            ocr = ddddocr.DdddOcr(show_ad=False)
+            text = ocr.classification(buf.getvalue())
+            digits = re.sub(r'\D', '', text or '')
+            if len(digits) >= 2:
+                digits = digits[:-1]
+            price = float(digits) if digits else None
+        except Exception as e:
+            logger.error(f"exe.ua canvas extraction failed: {e}")
+            return None
+
+        try:
+            page = Selector(html)
+            h1 = page.css('h1').first
+            title = h1.text.strip() if h1 else ''
+            if not title:
+                og = page.css('meta[property="og:title"]').first
+                title = (og.attrib.get('content') or '') if og else ''
+
+            availability = 'unknown'
+            avail_el = page.css('[itemprop="availability"]').first
+            if avail_el:
+                val = (avail_el.attrib.get('href') or avail_el.attrib.get('content') or avail_el.text or '').strip()
+                if val:
+                    availability = _normalize_availability(val)
+        except Exception as e:
+            logger.error(f"exe.ua page parse failed: {e}")
+            title = ''
+            availability = 'unknown'
+
+        return ScrapedProduct(
+            title=title or 'exe.ua product',
+            price=price,
+            availability=availability,
+            raw_data={'source': 'exe_canvas'},
+        )
 
     def _from_jsonld(self, html: str) -> Optional[ScrapedProduct]:
         try:
