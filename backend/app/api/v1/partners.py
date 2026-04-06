@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -7,8 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.domain.models.item import Item, ItemPartnerLink
+from app.core.dependencies import get_current_user
+from app.domain.models.item import Item, ItemPartnerLink, ScrapingTask
 from app.domain.models.partner import Partner, PartnerItem
+from app.domain.models.user import User
 
 router = APIRouter()
 
@@ -252,7 +255,11 @@ async def create_link(
 
 
 @router.post("/{partner_id}/scrape", status_code=status.HTTP_202_ACCEPTED)
-async def scrape_partner_links(partner_id: int, db: AsyncSession = Depends(get_db)):
+async def scrape_partner_links(
+    partner_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     partner = await db.get(Partner, partner_id)
     if not partner:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
@@ -266,4 +273,14 @@ async def scrape_partner_links(partner_id: int, db: AsyncSession = Depends(get_d
     from app.tasks.worker import scrape_item_link
     for link in links:
         scrape_item_link.delay(link.id)
+    task = ScrapingTask(
+        name=f"Оновити ціни партнера: {partner.name}",
+        url=f"partner/{partner_id}",
+        status="completed",
+        created_by_id=current_user.id,
+        items_found=len(links),
+        completed_at=datetime.now(timezone.utc),
+    )
+    db.add(task)
+    await db.commit()
     return {"queued": len(links)}

@@ -1,15 +1,15 @@
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import select, exists, func
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.domain.models.item import Item, ItemPrice, ItemPartnerLink
+from app.domain.models.item import Item, ItemPrice, ItemPartnerLink, ScrapingTask
 from app.domain.models.partner import Partner
 from app.domain.models.user import User
 from app.domain.schemas.item import ItemResponse, ItemCreate, ItemUpdate
@@ -80,6 +80,22 @@ async def list_items(
         .limit(limit)
     )
     items = result.scalars().all()
+
+    seen_articles: dict[str, Item] = {}
+    for item in items:
+        key = (item.article or "").strip().upper()
+        if not key:
+            seen_articles[f"__id_{item.id}"] = item
+            continue
+        if key not in seen_articles:
+            seen_articles[key] = item
+        else:
+            existing = seen_articles[key]
+            has_prices = bool(item.prices)
+            existing_has_prices = bool(existing.prices)
+            if has_prices and not existing_has_prices:
+                seen_articles[key] = item
+
     return [
         ItemListOut(
             id=item.id,
@@ -91,7 +107,7 @@ async def list_items(
             status=item.status,
             any_available=any(p.is_available for p in item.prices) if item.prices else None,
         )
-        for item in items
+        for item in seen_articles.values()
     ]
 
 
@@ -110,6 +126,17 @@ async def search_items(
         .limit(limit)
     )
     items = result.scalars().all()
+    seen_articles: dict[str, Item] = {}
+    for item in items:
+        key = (item.article or "").strip().upper()
+        if not key:
+            seen_articles[f"__id_{item.id}"] = item
+            continue
+        if key not in seen_articles:
+            seen_articles[key] = item
+        else:
+            if bool(item.prices) and not bool(seen_articles[key].prices):
+                seen_articles[key] = item
     return [
         ItemListOut(
             id=item.id,
@@ -121,7 +148,7 @@ async def search_items(
             status=item.status,
             any_available=any(p.is_available for p in item.prices) if item.prices else None,
         )
-        for item in items
+        for item in seen_articles.values()
     ]
 
 
@@ -208,7 +235,10 @@ async def get_item(
 
 
 @router.post("/scrape-all", status_code=status.HTTP_202_ACCEPTED)
-async def scrape_all_items(db: AsyncSession = Depends(get_db)):
+async def scrape_all_items(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     result = await db.execute(
         select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True)
     )
@@ -216,6 +246,16 @@ async def scrape_all_items(db: AsyncSession = Depends(get_db)):
     from app.tasks.worker import scrape_item_link
     for link_id in link_ids:
         scrape_item_link.delay(link_id)
+    task = ScrapingTask(
+        name="Оновити всі ціни партнерів",
+        url="all-links",
+        status="completed",
+        created_by_id=current_user.id,
+        items_found=len(link_ids),
+        completed_at=datetime.now(timezone.utc),
+    )
+    db.add(task)
+    await db.commit()
     return {"queued": len(link_ids)}
 
 
@@ -242,6 +282,17 @@ async def scrape_item_links(
     from app.tasks.worker import scrape_item_link
     for link in links:
         scrape_item_link.delay(link.id)
+
+    task = ScrapingTask(
+        name=f"Оновити ціни: {item.name}",
+        url=f"item/{item_id}",
+        status="completed",
+        created_by_id=current_user.id,
+        items_found=len(links),
+        completed_at=datetime.now(timezone.utc),
+    )
+    db.add(task)
+    await db.commit()
 
     return {"queued": len(links)}
 

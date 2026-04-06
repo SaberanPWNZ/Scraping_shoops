@@ -108,8 +108,9 @@
         </thead>
         <tbody class="divide-y divide-gray-100">
           {#each $itemsStore.items as item (item.id)}
-            {@const available = item.any_available === true}
-            {@const noData = item.any_available === null}
+            {@const sheetAvail = item.status?.toLowerCase() ?? ''}
+            {@const available = sheetAvail.includes('наявн') || sheetAvail.includes('в наявн')}
+            {@const noData = !item.status}
             <tr
               class="hover:bg-gray-50 transition-colors cursor-pointer {available ? 'border-l-2 border-green-400' : noData ? 'border-l-2 border-transparent' : 'border-l-2 border-red-200'}"
               on:click={() => window.location.href = `/items/${item.id}`}
@@ -130,11 +131,11 @@
                   <span class="text-gray-300 text-xs">—</span>
                 {:else if available}
                   <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                    В наявності
+                    {item.status}
                   </span>
                 {:else}
                   <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-50 text-red-600">
-                    Немає
+                    {item.status}
                   </span>
                 {/if}
               </td>

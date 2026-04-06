@@ -84,9 +84,9 @@
 
   function allUpdated(): boolean {
     if (!item || !pollingStartedAt) return false;
-    return item.partner_prices
-      .filter(pp => pp.partner_url)
-      .every(pp => pp.last_checked && new Date(pp.last_checked) >= pollingStartedAt!);
+    const linked = item.partner_prices.filter(pp => pp.partner_url);
+    if (linked.length === 0) return true;
+    return linked.every(pp => pp.last_checked && new Date(pp.last_checked) >= pollingStartedAt!);
   }
 
   async function handleScrape() {
@@ -119,6 +119,7 @@
       linkUrl = '';
       linkArticle = '';
       await loadItem();
+      await handleScrape();
     } catch (e: any) {
       linkError = e.response?.data?.detail || 'Failed to add link';
     }

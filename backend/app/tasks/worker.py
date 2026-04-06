@@ -228,18 +228,22 @@ async def _async_scrape_item_link(link_id: int) -> None:
         )
         existing_price = result.scalar_one_or_none()
 
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc)
+
         if existing_price:
             if price_val is not None:
                 existing_price.price = price_val
             existing_price.is_available = is_available
+            existing_price.last_checked = now
         else:
-            if price_val is not None:
-                db.add(ItemPrice(
-                    item_id=link.item_id,
-                    partner_id=link.partner_id,
-                    price=price_val,
-                    is_available=is_available,
-                ))
+            db.add(ItemPrice(
+                item_id=link.item_id,
+                partner_id=link.partner_id,
+                price=price_val or Decimal("0"),
+                is_available=is_available,
+                last_checked=now,
+            ))
 
         await db.commit()
         logger.info("scrape_item_link done: link_id=%s price=%s available=%s", link_id, price_val, is_available)

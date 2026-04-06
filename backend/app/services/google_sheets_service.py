@@ -125,6 +125,8 @@ class GoogleSheetsService:
                         existing.image_url = data["image_url"]
                     if data["warranty"]:
                         existing.warranty = data["warranty"]
+                    if data["availability"]:
+                        existing.status = data["availability"]
                     updated += 1
                     items_updated.append({"article": data["article"], "name": data["name"]})
                 else:
@@ -139,6 +141,7 @@ class GoogleSheetsService:
                         image_url=data["image_url"],
                         original_url=data["original_url"] or None,
                         warranty=data["warranty"],
+                        status=data["availability"] or None,
                     )
                     self.db.add(item)
                     created += 1
