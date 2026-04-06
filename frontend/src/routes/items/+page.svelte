@@ -220,12 +220,11 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
-          {#each displayItems as item, index (item.id)}
+          {#each displayItems as item (item.id)}
             {@const sheetAvail = (item.status ?? '').toLowerCase()}
             {@const available = sheetAvail.includes('наявн') || sheetAvail.includes('в наявн')}
             <tr
               class="hover:bg-gray-50 transition-colors cursor-pointer
-                {index === 0 ? 'ring-2 ring-inset ring-green-400' : ''}
                 {available ? 'border-l-2 border-green-400' : item.status ? 'border-l-2 border-red-200' : 'border-l-2 border-transparent'}"
               on:click={() => window.location.href = `/items/${item.id}`}
             >

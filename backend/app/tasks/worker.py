@@ -192,7 +192,10 @@ async def _async_refresh_all() -> None:
 
 @celery_app.task(name="app.tasks.worker.scrape_item_link")
 def scrape_item_link(link_id: int):
-    asyncio.run(_async_scrape_item_link(link_id))
+    try:
+        asyncio.run(_async_scrape_item_link(link_id))
+    except Exception as exc:
+        logger.error("scrape_item_link task failed for link_id=%s: %s", link_id, exc)
 
 
 async def _send_telegram_message(text: str) -> None:
@@ -205,6 +208,48 @@ async def _send_telegram_message(text: str) -> None:
             await client.post(url, json={"chat_id": settings.TELEGRAM_CHAT_ID, "text": text, "parse_mode": "HTML"})
     except Exception as e:
         logger.warning("Telegram notification failed: %s", e)
+
+
+async def _send_telegram_to(chat_id: str, text: str) -> None:
+    if not settings.TELEGRAM_BOT_TOKEN or not chat_id:
+        return
+    import httpx as _httpx
+    api_url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
+    try:
+        async with _httpx.AsyncClient(timeout=10) as client:
+            await client.post(api_url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
+    except Exception as e:
+        logger.warning("Telegram DM to %s failed: %s", chat_id, e)
+
+
+async def _notify_admins_error(text: str) -> None:
+    if not settings.TELEGRAM_BOT_TOKEN:
+        return
+    from sqlalchemy import select
+    from app.core.database import AsyncSessionLocal
+    from app.domain.models.user import User
+
+    chat_ids: set[str] = set()
+    for uid in settings.TELEGRAM_ADMIN_IDS:
+        chat_ids.add(str(uid))
+
+    try:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                select(User.telegram_id).where(
+                    User.is_active == True,
+                    User.telegram_id.isnot(None),
+                    (User.is_staff == True) | (User.is_superuser == True),
+                )
+            )
+            for (tid,) in result.all():
+                if tid:
+                    chat_ids.add(str(tid))
+    except Exception as e:
+        logger.warning("Failed to load admin telegram ids: %s", e)
+
+    for cid in chat_ids:
+        await _send_telegram_to(cid, text)
 
 
 async def _async_scrape_item_link(link_id: int) -> None:
@@ -224,12 +269,34 @@ async def _async_scrape_item_link(link_id: int) -> None:
             timeout=settings.SCRAPING_TIMEOUT,
             max_retries=settings.SCRAPING_MAX_RETRIES,
         )
-        scraped = await scraper.scrape(link.partner_url)
+        try:
+            scraped = await scraper.scrape(link.partner_url)
+        except Exception as exc:
+            logger.error("scrape_item_link: exception for link_id=%s url=%s: %s", link_id, link.partner_url, exc)
+            await _notify_admins_error(
+                f"❌ <b>Помилка парсингу</b>\n"
+                f"URL: {link.partner_url}\n"
+                f"Помилка: {exc}"
+            )
+            return
+
         if not scraped:
             logger.warning("scrape_item_link: no data for link_id=%s url=%s", link_id, link.partner_url)
+            await _notify_admins_error(
+                f"⚠️ <b>Дані не оновились</b>\n"
+                f"URL: {link.partner_url}\n"
+                f"Парсер не повернув даних"
+            )
             return
 
         price_val = Decimal(str(scraped.price)) if scraped.price is not None else None
+        if price_val is None:
+            await _notify_admins_error(
+                f"⚠️ <b>Ціна не знайдена</b>\n"
+                f"URL: {link.partner_url}\n"
+                f"Товар знайдено, але ціна відсутня"
+            )
+
         is_available = (scraped.availability or "").startswith("in_stock") or scraped.availability == "in_stock"
 
         result = await db.execute(

@@ -25,6 +25,32 @@
   let linkSaving = false;
   let linkError = '';
 
+  const DEVICE_TYPES = [
+    'Ноутбук', 'Планшет', 'Смартфон', 'Монітор', 'Принтер',
+    'МФУ', 'Сканер', 'Проектор', 'Навушники', 'Колонка',
+    'Клавіатура', 'Мишка', 'Веб-камера', 'Роутер', 'Жорсткий диск',
+    'SSD', 'Флешка', 'Картридж', 'Тонер', 'Інше',
+  ];
+
+  let deviceType = '';
+  let deviceTypeSaving = false;
+  let deviceTypeSaved = false;
+
+  $: if (item) deviceType = item.device_type ?? '';
+
+  async function saveDeviceType() {
+    if (!item) return;
+    deviceTypeSaving = true;
+    deviceTypeSaved = false;
+    try {
+      await itemsApi.update(itemId, { device_type: deviceType || null });
+      item = { ...item, device_type: deviceType || null };
+      deviceTypeSaved = true;
+      setTimeout(() => deviceTypeSaved = false, 2000);
+    } catch {}
+    deviceTypeSaving = false;
+  }
+
   let showNewPartner = false;
   let newPartnerName = '';
   let newPartnerSite = '';
@@ -230,6 +256,35 @@
               </span>
             </div>
           {/if}
+          <div class="col-span-2">
+            <span class="text-gray-500 block mb-1">Device type:</span>
+            <div class="flex items-center gap-2">
+              <select
+                bind:value={deviceType}
+                class="flex-1 px-2 py-1 rounded border border-gray-200 text-sm text-gray-800 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              >
+                <option value="">— not set —</option>
+                {#each DEVICE_TYPES as t}
+                  <option value={t}>{t}</option>
+                {/each}
+              </select>
+              <input
+                type="text"
+                bind:value={deviceType}
+                placeholder="or type custom..."
+                class="w-40 px-2 py-1 rounded border border-gray-200 text-sm text-gray-800 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              />
+              <button
+                on:click={saveDeviceType}
+                disabled={deviceTypeSaving}
+                class="px-3 py-1 rounded text-xs font-medium
+                  {deviceTypeSaved ? 'bg-green-100 text-green-700' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}
+                  disabled:opacity-50 transition-colors"
+              >
+                {deviceTypeSaving ? '...' : deviceTypeSaved ? '✓ Saved' : 'Save'}
+              </button>
+            </div>
+          </div>
         </div>
 
         {#if item.description}
