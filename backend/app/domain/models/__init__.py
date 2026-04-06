@@ -7,10 +7,9 @@ from app.domain.models.partner import (
     PriceHistory,
     ProductURL,
     ProductData,
-    UserProductCatalog,
     URLMatch,
     TaskLog,
-    SyncSchedule,
+    ArticleMapping,
 )
 
 __all__ = [
@@ -24,8 +23,7 @@ __all__ = [
     "PriceHistory",
     "ProductURL",
     "ProductData",
-    "UserProductCatalog",
     "URLMatch",
     "TaskLog",
-    "SyncSchedule",
+    "ArticleMapping",
 ]

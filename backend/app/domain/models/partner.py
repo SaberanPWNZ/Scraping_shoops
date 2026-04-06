@@ -114,26 +114,6 @@ class ProductData(Base):
         return f"<ProductData(id={self.id}, title='{self.title}')>"
 
 
-class UserProductCatalog(Base):
-    """User's internal product catalog"""
-    __tablename__ = "checker_userproductcatalog"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users_user.id", ondelete="CASCADE"), nullable=False)
-    name = Column(String(255), nullable=False)
-    description = Column(Text, nullable=True)
-    is_active = Column(Boolean, default=True, nullable=False)
-    
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
-    
-    # Relationships
-    user = relationship("User", back_populates="product_catalogs")
-    sync_schedules = relationship("SyncSchedule", back_populates="catalog", cascade="all, delete-orphan")
-    
-    def __repr__(self):
-        return f"<UserProductCatalog(id={self.id}, name='{self.name}')>"
-
 
 class URLMatch(Base):
     """Matches between ProductURL and internal catalog items"""
@@ -182,30 +162,6 @@ class TaskLog(Base):
     def __repr__(self):
         return f"<TaskLog(id={self.id}, task_type='{self.task_type}', status='{self.status}')>"
 
-
-class SyncSchedule(Base):
-    __tablename__ = "checker_syncschedule"
-    
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users_user.id", ondelete="CASCADE"), nullable=False)
-    catalog_id = Column(Integer, ForeignKey("checker_userproductcatalog.id", ondelete="CASCADE"), nullable=False)
-    frequency = Column(String(20), default="daily", nullable=False)
-    is_active = Column(Boolean, default=True, nullable=False)
-    last_synced = Column(DateTime(timezone=True), nullable=True)
-    next_sync = Column(DateTime(timezone=True), nullable=True)
-    
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
-    
-    user = relationship("User", back_populates="sync_schedules")
-    catalog = relationship("UserProductCatalog", back_populates="sync_schedules")
-    
-    __table_args__ = (
-        Index("idx_user_catalog", "user_id", "catalog_id", unique=True),
-    )
-    
-    def __repr__(self):
-        return f"<SyncSchedule(id={self.id}, user_id={self.user_id}, catalog_id={self.catalog_id})>"
 
 
 class ArticleMapping(Base):

@@ -1,0 +1,161 @@
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.dependencies import get_current_user
+from app.domain.models.item import ScrapingTask
+from app.domain.models.user import User
+
+router = APIRouter()
+
+
+class TaskOut(BaseModel):
+    id: int
+    name: str
+    url: str
+    status: str
+    items_found: int
+    error_message: Optional[str] = None
+    details_json: Optional[dict] = None
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class TaskCreate(BaseModel):
+    name: str
+    url: str = ""
+
+
+class ImportSheetsIn(BaseModel):
+    sheet_id: str = ""
+    sheet_name: str = ""
+
+
+class ImportResult(BaseModel):
+    task_id: int
+    total_rows: int
+    created: int
+    updated: int
+    skipped: int
+    errors: List[str]
+
+
+@router.get("/", response_model=List[TaskOut])
+async def list_tasks(
+    skip: int = 0,
+    limit: int = 50,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(ScrapingTask)
+        .where(ScrapingTask.created_by_id == current_user.id)
+        .order_by(ScrapingTask.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+    )
+    return list(result.scalars().all())
+
+
+@router.get("/{task_id}", response_model=TaskOut)
+async def get_task(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    task = await db.get(ScrapingTask, task_id)
+    if not task or task.created_by_id != current_user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
+    return task
+
+
+@router.post("/import-sheets", response_model=ImportResult)
+async def import_from_sheets(
+    body: ImportSheetsIn,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    task = ScrapingTask(
+        name="Import from Google Sheets",
+        url=body.sheet_id or "config",
+        status="running",
+        created_by_id=current_user.id,
+    )
+    db.add(task)
+    await db.flush()
+
+    try:
+        from app.services.google_sheets_service import GoogleSheetsService
+        service = GoogleSheetsService(db)
+        result = await service.import_items(
+            sheet_id=body.sheet_id,
+            sheet_name=body.sheet_name,
+        )
+
+        task.status = "completed"
+        task.items_found = result["created"] + result["updated"]
+        task.completed_at = datetime.now(timezone.utc)
+        task.details_json = {
+            "items_created": result["items_created"],
+            "items_updated": result["items_updated"],
+            "items_skipped": result["items_skipped"],
+            "errors": result["errors"],
+        }
+        await db.commit()
+
+        return ImportResult(
+            task_id=task.id,
+            total_rows=result["total_rows"],
+            created=result["created"],
+            updated=result["updated"],
+            skipped=result["skipped"],
+            errors=result["errors"],
+        )
+    except Exception as e:
+        task.status = "failed"
+        task.error_message = str(e)[:500]
+        task.completed_at = datetime.now(timezone.utc)
+        await db.commit()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
+
+
+@router.post("/scrape-all", response_model=TaskOut)
+async def scrape_all_tracked(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    task = ScrapingTask(
+        name="Scrape all tracked URLs",
+        url="all",
+        status="running",
+        created_by_id=current_user.id,
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+
+    from app.tasks.worker import refresh_all_tracked_urls
+    refresh_all_tracked_urls.delay()
+
+    return task
+
+
+@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_task(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    task = await db.get(ScrapingTask, task_id)
+    if not task or task.created_by_id != current_user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
+    await db.delete(task)
+    await db.commit()

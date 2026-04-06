@@ -27,9 +27,7 @@ class User(Base):
     
     # Relationships
     product_urls = relationship("ProductURL", back_populates="user", cascade="all, delete-orphan")
-    product_catalogs = relationship("UserProductCatalog", back_populates="user", cascade="all, delete-orphan")
     confirmed_matches = relationship("URLMatch", foreign_keys="URLMatch.confirmed_by_id", back_populates="confirmed_by_user")
-    sync_schedules = relationship("SyncSchedule", back_populates="user", cascade="all, delete-orphan")
     scraping_tasks = relationship("ScrapingTask", back_populates="created_by_user", cascade="all, delete-orphan")
     
     def __repr__(self):

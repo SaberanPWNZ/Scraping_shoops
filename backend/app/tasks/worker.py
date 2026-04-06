@@ -32,6 +32,10 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.worker.refresh_all_tracked_urls",
         "schedule": crontab(hour="*/6", minute=0),
     },
+    "sync-sheets-from-env": {
+        "task": "app.tasks.worker.sync_sheets_from_env",
+        "schedule": crontab(minute=0),
+    },
 }
 
 
@@ -161,6 +165,7 @@ async def _async_refresh_all() -> None:
     from sqlalchemy import select
 
     from app.core.database import AsyncSessionLocal
+    from app.domain.models.item import ItemPartnerLink
     from app.domain.models.partner import ProductData, ProductURL, URLMatch
 
     async with AsyncSessionLocal() as db:
@@ -173,6 +178,107 @@ async def _async_refresh_all() -> None:
         )
         url_ids = [row[0] for row in result.all()]
 
+        link_result = await db.execute(
+            select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True)
+        )
+        link_ids = [row[0] for row in link_result.all()]
+
     for url_id in url_ids:
         scrape_product_url.delay(url_id)
 
+    for link_id in link_ids:
+        scrape_item_link.delay(link_id)
+
+
+@celery_app.task(name="app.tasks.worker.scrape_item_link")
+def scrape_item_link(link_id: int):
+    asyncio.run(_async_scrape_item_link(link_id))
+
+
+async def _async_scrape_item_link(link_id: int) -> None:
+    from sqlalchemy import select
+    from decimal import Decimal
+
+    from app.core.database import AsyncSessionLocal
+    from app.domain.models.item import ItemPartnerLink, ItemPrice
+    from app.services.scraping.product_scraper import ProductScraper
+
+    async with AsyncSessionLocal() as db:
+        link = await db.get(ItemPartnerLink, link_id)
+        if not link or not link.is_active:
+            return
+
+        scraper = ProductScraper(
+            timeout=settings.SCRAPING_TIMEOUT,
+            max_retries=settings.SCRAPING_MAX_RETRIES,
+        )
+        scraped = await scraper.scrape(link.partner_url)
+        if not scraped:
+            logger.warning("scrape_item_link: no data for link_id=%s url=%s", link_id, link.partner_url)
+            return
+
+        price_val = Decimal(str(scraped.price)) if scraped.price is not None else None
+        is_available = (scraped.availability or "").startswith("in_stock") or scraped.availability == "in_stock"
+
+        result = await db.execute(
+            select(ItemPrice).where(
+                ItemPrice.item_id == link.item_id,
+                ItemPrice.partner_id == link.partner_id,
+            )
+        )
+        existing_price = result.scalar_one_or_none()
+
+        if existing_price:
+            if price_val is not None:
+                existing_price.price = price_val
+            existing_price.is_available = is_available
+        else:
+            if price_val is not None:
+                db.add(ItemPrice(
+                    item_id=link.item_id,
+                    partner_id=link.partner_id,
+                    price=price_val,
+                    is_available=is_available,
+                ))
+
+        await db.commit()
+        logger.info("scrape_item_link done: link_id=%s price=%s available=%s", link_id, price_val, is_available)
+
+
+@celery_app.task(name="app.tasks.worker.sync_sheets_from_env")
+def sync_sheets_from_env():
+    if not settings.GOOGLE_SHEET_ID:
+        logger.info("GOOGLE_SHEET_ID not configured, skipping sheets sync")
+        return
+    asyncio.run(_async_sync_sheets())
+
+
+async def _async_sync_sheets() -> None:
+    from app.core.database import AsyncSessionLocal
+    from app.services.google_sheets_service import GoogleSheetsService
+
+    sheet_names = [
+        s.strip()
+        for s in (settings.GOOGLE_SHEET_NAMES or settings.GOOGLE_SHEET_NAME or "").split(",")
+        if s.strip()
+    ] or [""]
+
+    async with AsyncSessionLocal() as db:
+        service = GoogleSheetsService(db)
+        for sheet_name in sheet_names:
+            try:
+                result = await service.import_items(
+                    sheet_id=settings.GOOGLE_SHEET_ID,
+                    sheet_name=sheet_name,
+                )
+                await db.commit()
+                logger.info(
+                    "Sheets sync complete [%s]: created=%s updated=%s skipped=%s errors=%s",
+                    sheet_name or "default",
+                    result["created"],
+                    result["updated"],
+                    result["skipped"],
+                    len(result["errors"]),
+                )
+            except Exception as exc:
+                logger.error("Sheets sync failed for sheet=%s: %s", sheet_name or "default", exc)

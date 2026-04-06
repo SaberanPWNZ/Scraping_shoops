@@ -1,12 +1,14 @@
+import re
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.domain.models.partner import Partner
+from app.domain.models.item import Item, ItemPartnerLink
+from app.domain.models.partner import Partner, PartnerItem
 
 router = APIRouter()
 
@@ -17,14 +19,251 @@ class PartnerOut(BaseModel):
     slug: str
     web_site: Optional[str] = None
     is_active: bool
+    logo_url: Optional[str] = None
+
+    @classmethod
+    def from_orm_with_logo(cls, partner: "Partner") -> "PartnerOut":
+        domain = ""
+        if partner.web_site:
+            import re as _re
+            m = _re.search(r"https?://([^/]+)", partner.web_site)
+            domain = m.group(1) if m else ""
+        logo = f"https://www.google.com/s2/favicons?domain={domain}&sz=64" if domain else None
+        return cls(
+            id=partner.id,
+            name=partner.name,
+            slug=partner.slug,
+            web_site=partner.web_site,
+            is_active=partner.is_active,
+            logo_url=logo,
+        )
 
     class Config:
         from_attributes = True
 
 
+class PartnerCreate(BaseModel):
+    name: str
+    web_site: Optional[str] = None
+
+
+class PartnerUpdate(BaseModel):
+    name: Optional[str] = None
+    web_site: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class PartnerItemOut(BaseModel):
+    id: int
+    article: str
+    price: Optional[float] = None
+    status: Optional[str] = None
+    availability: Optional[str] = None
+    item_id: Optional[int] = None
+    item_name: Optional[str] = None
+    item_rrp_price: Optional[float] = None
+
+
+class PartnerDetailOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    web_site: Optional[str] = None
+    is_active: bool
+    items: List[PartnerItemOut]
+
+
+class LinkCreate(BaseModel):
+    item_id: int
+    partner_url: str
+    partner_article: Optional[str] = None
+
+
+class LinkOut(BaseModel):
+    id: int
+    item_id: int
+    partner_id: int
+    partner_url: str
+    partner_article: Optional[str] = None
+    is_active: bool
+
+    class Config:
+        from_attributes = True
+
+
+def _slugify(name: str) -> str:
+    slug = name.lower().strip()
+    slug = re.sub(r"[^\w\s-]", "", slug)
+    slug = re.sub(r"[\s_-]+", "-", slug)
+    return slug
+
+
 @router.get("/", response_model=List[PartnerOut])
 async def list_partners(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Partner).where(Partner.is_active == True).order_by(Partner.name)
+    result = await db.execute(select(Partner).order_by(Partner.name))
+    return [PartnerOut.from_orm_with_logo(p) for p in result.scalars().all()]
+
+
+@router.post("/", response_model=PartnerOut, status_code=status.HTTP_201_CREATED)
+async def create_partner(body: PartnerCreate, db: AsyncSession = Depends(get_db)):
+    slug = _slugify(body.name)
+    existing = await db.execute(select(Partner).where(Partner.slug == slug))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Partner with this name already exists")
+    partner = Partner(name=body.name, web_site=body.web_site, slug=slug)
+    db.add(partner)
+    await db.commit()
+    await db.refresh(partner)
+    return PartnerOut.from_orm_with_logo(partner)
+
+
+@router.delete("/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_link(link_id: int, db: AsyncSession = Depends(get_db)):
+    link = await db.get(ItemPartnerLink, link_id)
+    if not link:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Link not found")
+    await db.delete(link)
+    await db.commit()
+
+
+@router.get("/{slug}", response_model=PartnerDetailOut)
+async def get_partner(slug: str, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Partner).where(Partner.slug == slug))
+    partner = result.scalar_one_or_none()
+    if not partner:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
+
+    pi_result = await db.execute(
+        select(PartnerItem)
+        .where(PartnerItem.partner_id == partner.id)
+        .order_by(PartnerItem.updated_at.desc())
     )
-    return list(result.scalars().all())
+    partner_items = pi_result.scalars().all()
+
+    items_out = []
+    for pi in partner_items:
+        link_result = await db.execute(
+            select(ItemPartnerLink)
+            .where(
+                ItemPartnerLink.partner_id == partner.id,
+                ItemPartnerLink.partner_article == pi.article,
+                ItemPartnerLink.is_active == True,
+            )
+            .limit(1)
+        )
+        link = link_result.scalar_one_or_none()
+
+        item_id = None
+        item_name = None
+        item_rrp = None
+        if link:
+            item = await db.get(Item, link.item_id)
+            if item:
+                item_id = item.id
+                item_name = item.name
+                item_rrp = float(item.rrp_price) if item.rrp_price else None
+
+        items_out.append(
+            PartnerItemOut(
+                id=pi.id,
+                article=pi.article,
+                price=float(pi.price) if pi.price else None,
+                status=pi.status,
+                availability=pi.availability,
+                item_id=item_id,
+                item_name=item_name,
+                item_rrp_price=item_rrp,
+            )
+        )
+
+    return PartnerDetailOut(
+        id=partner.id,
+        name=partner.name,
+        slug=partner.slug,
+        web_site=partner.web_site,
+        is_active=partner.is_active,
+        items=items_out,
+    )
+
+
+@router.put("/{partner_id}", response_model=PartnerOut)
+async def update_partner(
+    partner_id: int, body: PartnerUpdate, db: AsyncSession = Depends(get_db)
+):
+    partner = await db.get(Partner, partner_id)
+    if not partner:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
+    if body.name is not None:
+        partner.name = body.name
+        partner.slug = _slugify(body.name)
+    if body.web_site is not None:
+        partner.web_site = body.web_site
+    if body.is_active is not None:
+        partner.is_active = body.is_active
+    await db.commit()
+    await db.refresh(partner)
+    return PartnerOut.from_orm_with_logo(partner)
+
+
+@router.delete("/{partner_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_partner(partner_id: int, db: AsyncSession = Depends(get_db)):
+    partner = await db.get(Partner, partner_id)
+    if not partner:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
+    await db.delete(partner)
+    await db.commit()
+
+
+@router.post("/{partner_id}/links", response_model=LinkOut, status_code=status.HTTP_201_CREATED)
+async def create_link(
+    partner_id: int, body: LinkCreate, db: AsyncSession = Depends(get_db)
+):
+    partner = await db.get(Partner, partner_id)
+    if not partner:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
+    item = await db.get(Item, body.item_id)
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+
+    existing = await db.execute(
+        select(ItemPartnerLink).where(
+            ItemPartnerLink.item_id == body.item_id,
+            ItemPartnerLink.partner_id == partner_id,
+            ItemPartnerLink.partner_url == body.partner_url,
+        )
+    )
+    if existing.scalar_one_or_none():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Link already exists")
+
+    link = ItemPartnerLink(
+        item_id=body.item_id,
+        partner_id=partner_id,
+        partner_url=body.partner_url,
+        partner_article=body.partner_article or item.article,
+    )
+    db.add(link)
+    await db.commit()
+    await db.refresh(link)
+
+    from app.tasks.worker import scrape_item_link
+    scrape_item_link.delay(link.id)
+
+    return link
+
+
+@router.post("/{partner_id}/scrape", status_code=status.HTTP_202_ACCEPTED)
+async def scrape_partner_links(partner_id: int, db: AsyncSession = Depends(get_db)):
+    partner = await db.get(Partner, partner_id)
+    if not partner:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
+    result = await db.execute(
+        select(ItemPartnerLink).where(
+            ItemPartnerLink.partner_id == partner_id,
+            ItemPartnerLink.is_active == True,
+        )
+    )
+    links = result.scalars().all()
+    from app.tasks.worker import scrape_item_link
+    for link in links:
+        scrape_item_link.delay(link.id)
+    return {"queued": len(links)}

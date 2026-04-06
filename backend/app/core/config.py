@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     SCRAPING_TIMEOUT: int = 30
     SCRAPING_MAX_RETRIES: int = 3
     SCRAPING_USER_AGENT: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+
+    GOOGLE_SHEET_ID: str = ""
+    GOOGLE_SHEET_NAME: str = ""
+    GOOGLE_SHEET_NAMES: str = ""
     
     @property
     def DATABASE_URL(self) -> str:

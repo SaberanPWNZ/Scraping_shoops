@@ -203,32 +203,4 @@ class TaskLogResponse(TaskLogInDB):
     pass
 
 
-# SyncSchedule schemas
-class SyncScheduleBase(BaseModel):
-    """Base sync schedule schema"""
-    frequency: str = "daily"
-    is_active: bool = True
 
-
-class SyncScheduleCreate(SyncScheduleBase):
-    """Sync schedule creation schema"""
-    catalog_id: int
-
-
-class SyncScheduleInDB(SyncScheduleBase):
-    """Sync schedule in database schema"""
-    id: int
-    user_id: int
-    catalog_id: int
-    last_synced: Optional[datetime] = None
-    next_sync: Optional[datetime] = None
-    created_at: datetime
-    updated_at: datetime
-    
-    class Config:
-        from_attributes = True
-
-
-class SyncScheduleResponse(SyncScheduleInDB):
-    """Sync schedule response schema"""
-    pass

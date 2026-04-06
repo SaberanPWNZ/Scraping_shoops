@@ -1,0 +1,163 @@
+import csv
+import io
+import logging
+from typing import List, Dict, Optional
+from decimal import Decimal, InvalidOperation
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.domain.models.item import Item
+
+logger = logging.getLogger(__name__)
+
+_ARTICLE_COL = "ГРАФІЧНІ ПЛАНШЕТИ WACOM        "
+
+
+class GoogleSheetsService:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    @staticmethod
+    def build_csv_url(sheet_id: str, sheet_name: str = "") -> str:
+        url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv"
+        if sheet_name:
+            url += f"&sheet={sheet_name}"
+        return url
+
+    async def fetch_sheet_data(self, sheet_id: str, sheet_name: str = "") -> List[Dict[str, str]]:
+        url = self.build_csv_url(sheet_id, sheet_name)
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+
+        reader = csv.DictReader(io.StringIO(response.text))
+        return [row for row in reader]
+
+    @staticmethod
+    def _parse_price(value: str) -> Optional[Decimal]:
+        if not value:
+            return None
+        cleaned = value.replace("\xa0", "").replace(" ", "").replace(",", ".").strip()
+        try:
+            return Decimal(cleaned)
+        except (InvalidOperation, ValueError):
+            return None
+
+    @staticmethod
+    def _get(row: Dict[str, str], *keys: str) -> str:
+        for key in keys:
+            val = row.get(key, "").strip()
+            if val:
+                return val
+        return ""
+
+    def _extract(self, row: Dict[str, str]) -> Optional[Dict]:
+        headers = list(row.keys())
+        article_key = next((k for k in headers if "WACOM" in k.upper() or k == _ARTICLE_COL), headers[0] if headers else "")
+        name_key = headers[1] if len(headers) > 1 else ""
+
+        article = row.get(article_key, "").strip()
+        name = row.get(name_key, "").strip()
+
+        if not article or not name:
+            return None
+
+        return {
+            "article": article,
+            "name": name,
+            "availability": self._get(row, "НАЯВНІСТЬ", "availability", "Availability"),
+            "rrp_price": self._parse_price(self._get(row, "RRP(грн)", "RRP", "rrp_price", "price")),
+            "warranty": self._get(row, "Гар, місяців", "warranty", "Warranty") or None,
+            "ean": self._get(row, "EAN Продукту", "EAN", "ean") or None,
+            "brand": self._get(row, "brand", "Brand") or "Wacom",
+            "category": self._get(row, "category", "Category") or None,
+            "image_url": self._get(row, "image_url", "Image") or None,
+            "original_url": self._get(row, "url", "URL") or None,
+            "description": self._get(row, "description", "Description") or None,
+        }
+
+    async def import_items(self, sheet_id: str = "", sheet_name: str = "") -> Dict:
+        sheet_id = sheet_id or settings.GOOGLE_SHEET_ID
+        sheet_name = sheet_name or settings.GOOGLE_SHEET_NAME
+
+        if not sheet_id:
+            raise ValueError("Google Sheet ID is not configured")
+
+        rows = await self.fetch_sheet_data(sheet_id, sheet_name)
+
+        created = 0
+        updated = 0
+        skipped = 0
+        errors: List[str] = []
+
+        items_created: list = []
+        items_updated: list = []
+        items_skipped: list = []
+
+        for i, row in enumerate(rows, start=2):
+            try:
+                data = self._extract(row)
+                if data is None:
+                    skipped += 1
+                    continue
+
+                result = await self.db.execute(
+                    select(Item).where(Item.article == data["article"])
+                )
+                existing = result.scalars().first()
+
+                if existing:
+                    existing.name = data["name"]
+                    if data["rrp_price"] is not None:
+                        existing.rrp_price = data["rrp_price"]
+                    if data["brand"]:
+                        existing.brand = data["brand"]
+                    if data["category"]:
+                        existing.category = data["category"]
+                    if data["ean"]:
+                        existing.ean = data["ean"]
+                    if data["description"]:
+                        existing.description = data["description"]
+                    if data["image_url"]:
+                        existing.image_url = data["image_url"]
+                    if data["warranty"]:
+                        existing.warranty = data["warranty"]
+                    updated += 1
+                    items_updated.append({"article": data["article"], "name": data["name"]})
+                else:
+                    item = Item(
+                        name=data["name"],
+                        article=data["article"],
+                        rrp_price=data["rrp_price"],
+                        brand=data["brand"],
+                        category=data["category"],
+                        ean=data["ean"],
+                        description=data["description"],
+                        image_url=data["image_url"],
+                        original_url=data["original_url"] or None,
+                        warranty=data["warranty"],
+                    )
+                    self.db.add(item)
+                    created += 1
+                    items_created.append({"article": data["article"], "name": data["name"]})
+
+            except Exception as e:
+                errors.append(f"Row {i}: {str(e)}")
+                skipped += 1
+                items_skipped.append({"row": i, "error": str(e)})
+
+        await self.db.commit()
+
+        return {
+            "total_rows": len(rows),
+            "created": created,
+            "updated": updated,
+            "skipped": skipped,
+            "errors": errors[:20],
+            "items_created": items_created,
+            "items_updated": items_updated,
+            "items_skipped": items_skipped,
+        }

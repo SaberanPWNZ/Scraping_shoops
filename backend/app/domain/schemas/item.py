@@ -9,8 +9,8 @@ class ItemBase(BaseModel):
     """Base item schema"""
     name: str = Field(..., max_length=255)
     description: Optional[str] = None
-    original_url: HttpUrl
-    image_url: Optional[HttpUrl] = None
+    original_url: Optional[str] = None
+    image_url: Optional[str] = None
     category: Optional[str] = None
     brand: Optional[str] = None
     model: Optional[str] = None
@@ -30,8 +30,8 @@ class ItemUpdate(BaseModel):
     """Item update schema"""
     name: Optional[str] = None
     description: Optional[str] = None
-    original_url: Optional[HttpUrl] = None
-    image_url: Optional[HttpUrl] = None
+    original_url: Optional[str] = None
+    image_url: Optional[str] = None
     category: Optional[str] = None
     brand: Optional[str] = None
     model: Optional[str] = None

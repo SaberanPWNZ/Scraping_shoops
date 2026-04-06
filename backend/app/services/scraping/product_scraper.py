@@ -24,7 +24,7 @@ _AVAILABILITY_MAP = {
 }
 
 _IN_STOCK_STRINGS = {'в наявності', 'доступно', 'є в наявності', 'in stock', 'disponible'}
-_OUT_OF_STOCK_STRINGS = {'немає', 'недоступно', 'out of stock', 'sold out', 'нет в наличии'}
+_OUT_OF_STOCK_STRINGS = {'немає', 'недоступно', 'out of stock', 'sold out', 'нет в наличии', 'закінчився', 'відсутній', 'немає в наявності', 'нет в наличии'}
 
 _DEFAULT_HEADERS = {
     'User-Agent': (
@@ -33,7 +33,6 @@ _DEFAULT_HEADERS = {
     ),
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'uk-UA,uk;q=0.9,en;q=0.8',
-    'Accept-Encoding': 'gzip, deflate, br',
 }
 
 
@@ -54,7 +53,7 @@ def _clean_price(value) -> Optional[float]:
     if value is None:
         return None
     try:
-        cleaned = re.sub(r'[^\d,.]', '', str(value)).replace(',', '.')
+        cleaned = re.sub(r'[^\d,.]', '', str(value)).replace(',', '.').strip('.')
         parts = cleaned.split('.')
         if len(parts) > 2:
             cleaned = ''.join(parts[:-1]) + '.' + parts[-1]
@@ -80,8 +79,8 @@ class ProductScraper:
             return None
         return (
             self._from_jsonld(html)
-            or self._from_meta(html)
             or self._from_css(html)
+            or self._from_meta(html)
         )
 
     async def _fetch(self, url: str) -> Optional[str]:
@@ -130,6 +129,12 @@ class ProductScraper:
             offers = offers[0] if offers else None
         if isinstance(offers, dict):
             price = _clean_price(offers.get('price'))
+            if price is None:
+                specs = offers.get('priceSpecification', [])
+                if isinstance(specs, list) and specs:
+                    price = _clean_price(specs[0].get('price'))
+                elif isinstance(specs, dict):
+                    price = _clean_price(specs.get('price'))
             availability = _normalize_availability(offers.get('availability', ''))
             high = _clean_price(offers.get('highPrice'))
             if high and price and high > price:
@@ -200,15 +205,22 @@ class ProductScraper:
             page = Selector(html)
 
             h1 = page.css('h1').first
-            if not h1:
+            title = h1.text.strip() if h1 else None
+            if not title:
+                og = page.css('meta[property="og:title"]').first
+                if og:
+                    raw = og.attrib.get('content', '') or ''
+                    raw = re.sub(r'\s+купити\s+в\s+магазині.*', '', raw, flags=re.IGNORECASE)
+                    title = re.sub(r'^купити\s+', '', raw, flags=re.IGNORECASE).strip()
+            if not title:
                 return None
-            title = h1.text.strip()
 
             price = None
             for sel in (
                 '[itemprop="price"]',
-                '[class*="price"]',
+                '.product-price',
                 '[data-price]',
+                '[class*="price"]',
             ):
                 el = page.css(sel).first
                 if el:
@@ -222,15 +234,41 @@ class ProductScraper:
                         break
 
             availability = 'unknown'
-            for sel in ('[itemprop="availability"]', '[class*="avail"]', '[class*="stock"]'):
-                el = page.css(sel).first
-                if el:
-                    low = (el.text or '').lower()
-                    if any(s in low for s in _IN_STOCK_STRINGS):
+
+            el = page.css('[itemprop="availability"]').first
+            if el:
+                val = (el.attrib.get('href') or el.attrib.get('content') or el.text or '').strip()
+                if val:
+                    availability = _normalize_availability(val)
+
+            if availability == 'unknown':
+                for sel in ('[class*="in-stock"]', '[class*="instock"]', '[class*="product-in-stock"]'):
+                    if page.css(sel).first:
                         availability = 'in_stock'
-                    elif any(s in low for s in _OUT_OF_STOCK_STRINGS):
-                        availability = 'out_of_stock'
-                    break
+                        break
+
+            if availability == 'unknown':
+                for sel in ('[class*="avail"]', '[class*="stock"]'):
+                    for el in page.css(sel):
+                        parent_cls = (el.parent.attrib.get('class', '') if el.parent else '').lower()
+                        if any(p in parent_cls for p in ('image', 'thumbnail', 'card', 'related', 'suggest')):
+                            continue
+                        low = (el.text or '').lower().strip()
+                        if low:
+                            if any(s in low for s in _IN_STOCK_STRINGS):
+                                availability = 'in_stock'
+                            elif any(s in low for s in _OUT_OF_STOCK_STRINGS):
+                                availability = 'out_of_stock'
+                            break
+                    if availability != 'unknown':
+                        break
+
+            if availability == 'unknown':
+                for el in page.css('button'):
+                    txt = (el.text or '').lower()
+                    if any(w in txt for w in ('купити', 'купить', 'add to cart', 'в кошик', 'замовити')):
+                        availability = 'in_stock'
+                        break
 
             article = None
             for sel in (

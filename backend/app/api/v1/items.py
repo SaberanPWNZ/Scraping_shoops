@@ -1,7 +1,16 @@
-"""Item endpoints"""
-from typing import List
-from fastapi import APIRouter, Depends, Query
+from typing import List, Optional
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Query, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy import select, exists, func
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.domain.models.item import Item, ItemPrice, ItemPartnerLink
+from app.domain.models.partner import Partner
 from app.domain.models.user import User
 from app.domain.schemas.item import ItemResponse, ItemCreate, ItemUpdate
 from app.services.item_service import ItemService
@@ -10,50 +19,240 @@ from app.api.deps import get_item_service
 router = APIRouter()
 
 
-@router.get("/", response_model=List[ItemResponse])
+class ItemListOut(BaseModel):
+    id: int
+    name: str
+    article: Optional[str] = None
+    brand: Optional[str] = None
+    ean: Optional[str] = None
+    rrp_price: Optional[float] = None
+    status: Optional[str] = None
+    any_available: Optional[bool] = None
+
+    class Config:
+        from_attributes = True
+
+
+class PartnerPriceOut(BaseModel):
+    link_id: Optional[int] = None
+    partner_id: int
+    partner_name: str
+    partner_slug: str
+    price: Optional[float] = None
+    is_available: bool = False
+    partner_url: Optional[str] = None
+    partner_article: Optional[str] = None
+    last_checked: Optional[datetime] = None
+
+
+class ItemDetailOut(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    original_url: Optional[str] = None
+    image_url: Optional[str] = None
+    category: Optional[str] = None
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    article: Optional[str] = None
+    rrp_price: Optional[float] = None
+    status: Optional[str] = None
+    ean: Optional[str] = None
+    warranty: Optional[str] = None
+    partner_prices: List[PartnerPriceOut]
+
+    class Config:
+        from_attributes = True
+
+
+@router.get("/", response_model=List[ItemListOut])
 async def list_items(
     skip: int = 0,
     limit: int = 100,
     current_user: User = Depends(get_current_user),
-    item_service: ItemService = Depends(get_item_service)
+    db: AsyncSession = Depends(get_db),
 ):
-    """List all items"""
-    items = await item_service.list_items(skip=skip, limit=limit)
-    return items
+    result = await db.execute(
+        select(Item)
+        .options(selectinload(Item.prices))
+        .order_by(Item.name)
+        .offset(skip)
+        .limit(limit)
+    )
+    items = result.scalars().all()
+    return [
+        ItemListOut(
+            id=item.id,
+            name=item.name,
+            article=item.article,
+            brand=item.brand,
+            ean=item.ean,
+            rrp_price=float(item.rrp_price) if item.rrp_price else None,
+            status=item.status,
+            any_available=any(p.is_available for p in item.prices) if item.prices else None,
+        )
+        for item in items
+    ]
 
 
-@router.get("/search", response_model=List[ItemResponse])
+@router.get("/search", response_model=List[ItemListOut])
 async def search_items(
-    name: str = Query(..., min_length=2),
-    limit: int = 10,
+    name: str = Query(..., min_length=1),
+    limit: int = 100,
     current_user: User = Depends(get_current_user),
-    item_service: ItemService = Depends(get_item_service)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Search items by name"""
-    items = await item_service.search_items(name, limit=limit)
-    return items
+    from sqlalchemy import or_
+    result = await db.execute(
+        select(Item)
+        .options(selectinload(Item.prices))
+        .where(or_(Item.name.ilike(f"%{name}%"), Item.article.ilike(f"%{name}%")))
+        .limit(limit)
+    )
+    items = result.scalars().all()
+    return [
+        ItemListOut(
+            id=item.id,
+            name=item.name,
+            article=item.article,
+            brand=item.brand,
+            ean=item.ean,
+            rrp_price=float(item.rrp_price) if item.rrp_price else None,
+            status=item.status,
+            any_available=any(p.is_available for p in item.prices) if item.prices else None,
+        )
+        for item in items
+    ]
 
 
-@router.get("/{item_id}", response_model=ItemResponse)
+@router.get("/{item_id}", response_model=ItemDetailOut)
 async def get_item(
     item_id: int,
     current_user: User = Depends(get_current_user),
-    item_service: ItemService = Depends(get_item_service)
+    db: AsyncSession = Depends(get_db),
 ):
-    """Get item by ID"""
-    item = await item_service.get_item(item_id)
-    return item
+    item = await db.get(Item, item_id)
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+
+    prices_result = await db.execute(
+        select(ItemPrice).where(ItemPrice.item_id == item_id)
+    )
+    item_prices = prices_result.scalars().all()
+
+    links_result = await db.execute(
+        select(ItemPartnerLink).where(
+            ItemPartnerLink.item_id == item_id,
+            ItemPartnerLink.is_active == True,
+        )
+    )
+    links = {link.partner_id: link for link in links_result.scalars().all()}
+
+    prices_by_partner = {ip.partner_id: ip for ip in item_prices}
+
+    seen_partner_ids = set()
+    partner_prices = []
+
+    for link in links.values():
+        partner = await db.get(Partner, link.partner_id)
+        if not partner:
+            continue
+        ip = prices_by_partner.get(link.partner_id)
+        seen_partner_ids.add(link.partner_id)
+        partner_prices.append(PartnerPriceOut(
+            link_id=link.id,
+            partner_id=partner.id,
+            partner_name=partner.name,
+            partner_slug=partner.slug,
+            price=float(ip.price) if ip and ip.price else None,
+            is_available=ip.is_available if ip else False,
+            partner_url=link.partner_url,
+            partner_article=link.partner_article,
+            last_checked=ip.last_checked if ip else None,
+        ))
+
+    for ip in item_prices:
+        if ip.partner_id in seen_partner_ids:
+            continue
+        partner = await db.get(Partner, ip.partner_id)
+        if not partner:
+            continue
+        partner_prices.append(PartnerPriceOut(
+            link_id=None,
+            partner_id=partner.id,
+            partner_name=partner.name,
+            partner_slug=partner.slug,
+            price=float(ip.price) if ip.price else None,
+            is_available=ip.is_available,
+            partner_url=None,
+            partner_article=None,
+            last_checked=ip.last_checked,
+        ))
+
+    return ItemDetailOut(
+        id=item.id,
+        name=item.name,
+        description=item.description,
+        original_url=item.original_url,
+        image_url=item.image_url,
+        category=item.category,
+        brand=item.brand,
+        model=item.model,
+        article=item.article,
+        rrp_price=float(item.rrp_price) if item.rrp_price else None,
+        status=item.status,
+        ean=item.ean,
+        warranty=item.warranty,
+        partner_prices=partner_prices,
+    )
+
+
+@router.post("/scrape-all", status_code=status.HTTP_202_ACCEPTED)
+async def scrape_all_items(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True)
+    )
+    link_ids = [row[0] for row in result.all()]
+    from app.tasks.worker import scrape_item_link
+    for link_id in link_ids:
+        scrape_item_link.delay(link_id)
+    return {"queued": len(link_ids)}
+
+
+@router.post("/{item_id}/scrape", status_code=status.HTTP_202_ACCEPTED)
+async def scrape_item_links(
+    item_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    item = await db.get(Item, item_id)
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+
+    result = await db.execute(
+        select(ItemPartnerLink).where(
+            ItemPartnerLink.item_id == item_id,
+            ItemPartnerLink.is_active == True,
+        )
+    )
+    links = result.scalars().all()
+    if not links:
+        return {"queued": 0}
+
+    from app.tasks.worker import scrape_item_link
+    for link in links:
+        scrape_item_link.delay(link.id)
+
+    return {"queued": len(links)}
 
 
 @router.post("/", response_model=ItemResponse)
 async def create_item(
     item_data: ItemCreate,
     current_user: User = Depends(get_current_user),
-    item_service: ItemService = Depends(get_item_service)
+    item_service: ItemService = Depends(get_item_service),
 ):
-    """Create a new item"""
-    item = await item_service.create_item(item_data)
-    return item
+    return await item_service.create_item(item_data)
 
 
 @router.put("/{item_id}", response_model=ItemResponse)
@@ -61,19 +260,15 @@ async def update_item(
     item_id: int,
     item_data: ItemUpdate,
     current_user: User = Depends(get_current_user),
-    item_service: ItemService = Depends(get_item_service)
+    item_service: ItemService = Depends(get_item_service),
 ):
-    """Update an item"""
-    item = await item_service.update_item(item_id, item_data)
-    return item
+    return await item_service.update_item(item_id, item_data)
 
 
 @router.delete("/{item_id}", status_code=204)
 async def delete_item(
     item_id: int,
     current_user: User = Depends(get_current_user),
-    item_service: ItemService = Depends(get_item_service)
+    item_service: ItemService = Depends(get_item_service),
 ):
-    """Delete an item"""
     await item_service.delete_item(item_id)
-    return None

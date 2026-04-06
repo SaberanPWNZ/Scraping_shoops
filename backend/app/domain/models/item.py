@@ -1,5 +1,5 @@
 """Item models"""
-from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, ForeignKey, Index, func
+from sqlalchemy import Column, Integer, String, Numeric, Boolean, DateTime, Text, ForeignKey, Index, func, JSON
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -95,6 +95,7 @@ class ScrapingTask(Base):
     created_by_id = Column(Integer, ForeignKey("users_user.id", ondelete="CASCADE"), nullable=False)
     items_found = Column(Integer, default=0, nullable=False)
     error_message = Column(Text, nullable=True)
+    details_json = Column(JSON, nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     completed_at = Column(DateTime(timezone=True), nullable=True)

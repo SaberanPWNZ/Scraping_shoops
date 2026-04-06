@@ -30,10 +30,11 @@ class ItemRepository(BaseRepository[Item]):
         return result.scalar_one_or_none()
     
     async def search_by_name(self, name: str, limit: int = 10) -> List[Item]:
-        """Search items by name"""
+        """Search items by name or article"""
+        from sqlalchemy import or_
         result = await self.db.execute(
             select(Item)
-            .where(Item.name.ilike(f"%{name}%"))
+            .where(or_(Item.name.ilike(f"%{name}%"), Item.article.ilike(f"%{name}%")))
             .limit(limit)
         )
         return list(result.scalars().all())
