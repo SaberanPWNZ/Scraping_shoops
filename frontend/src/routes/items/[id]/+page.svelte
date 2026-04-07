@@ -32,9 +32,7 @@
   let deviceTypeSaving = false;
   let deviceTypeSaved = false;
 
-  let imageUrl = '';
-  let imageUrlSaving = false;
-  let imageUrlSaved = false;
+
 
   async function loadDeviceTypes() {
     try {
@@ -63,18 +61,7 @@
     deviceTypeSaving = false;
   }
 
-  async function saveImageUrl() {
-    if (!item) return;
-    imageUrlSaving = true;
-    imageUrlSaved = false;
-    try {
-      await itemsApi.update(itemId, { image_url: imageUrl.trim() || null });
-      item = { ...item, image_url: imageUrl.trim() || null };
-      imageUrlSaved = true;
-      setTimeout(() => imageUrlSaved = false, 2000);
-    } catch {}
-    imageUrlSaving = false;
-  }
+
 
   let showNewPartner = false;
   let newPartnerName = '';
@@ -105,7 +92,7 @@
       const res = await itemsApi.get(itemId);
       item = res.data;
       deviceType = res.data.device_type ?? '';
-      imageUrl = res.data.image_url ?? '';
+
     } catch (e: any) {
       error = e.response?.data?.detail || 'Failed to load item';
     }
@@ -328,27 +315,6 @@
         {#if item.description}
           <p class="mt-4 text-sm text-slate-400">{item.description}</p>
         {/if}
-
-        <div class="mt-4">
-          <span class="text-slate-400 block mb-1 text-sm">Фото (URL):</span>
-          <div class="flex items-center gap-2">
-            <input
-              type="text"
-              bind:value={imageUrl}
-              placeholder="https://..."
-              class="flex-1 px-2 py-1 rounded border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
-            />
-            <button
-              on:click={saveImageUrl}
-              disabled={imageUrlSaving}
-              class="px-3 py-1 rounded text-xs font-medium
-                {imageUrlSaved ? 'bg-emerald-900/60 text-emerald-300' : 'bg-violet-600 hover:bg-violet-700 text-white'}
-                disabled:opacity-50 transition-colors"
-            >
-              {imageUrlSaving ? '...' : imageUrlSaved ? '✓ Збережено' : 'Зберегти'}
-            </button>
-          </div>
-        </div>
     </div>
 
     <div class="mb-6">

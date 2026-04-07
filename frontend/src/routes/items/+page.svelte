@@ -197,33 +197,33 @@
         <thead class="bg-slate-800">
           <tr>
             <th
-              class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-36 cursor-pointer hover:text-slate-200 select-none"
+              class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-36 cursor-pointer hover:text-slate-200 select-none"
               on:click={() => toggleSort('article')}
             >
               Article {sortField === 'article' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
             </th>
             <th
-              class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none"
+              class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none"
               on:click={() => toggleSort('name')}
             >
               Name {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
             </th>
             <th
-              class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-28 cursor-pointer hover:text-slate-200 select-none"
+              class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-28 cursor-pointer hover:text-slate-200 select-none"
               on:click={() => toggleSort('brand')}
             >
               Brand {sortField === 'brand' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
             </th>
-            <th class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-28">Type</th>
-            <th class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-24">EAN</th>
+            <th class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-28">Type</th>
+            <th class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-24">EAN</th>
             <th
-              class="px-4 py-3 text-right text-xs font-medium text-slate-400 uppercase tracking-wider w-32 cursor-pointer hover:text-slate-200 select-none"
+              class="px-4 py-2 text-right text-xs font-medium text-slate-400 uppercase tracking-wider w-32 cursor-pointer hover:text-slate-200 select-none"
               on:click={() => toggleSort('rrp_price')}
             >
               RRP {sortField === 'rrp_price' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
             </th>
-            <th class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-36">Status</th>
-            <th class="px-4 py-3 text-center text-xs font-medium text-slate-400 uppercase tracking-wider w-20">Links</th>
+            <th class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-36">Status</th>
+            <th class="px-4 py-2 text-center text-xs font-medium text-slate-400 uppercase tracking-wider w-20">Links</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800">
@@ -235,19 +235,19 @@
                 {available ? 'border-l-2 border-green-400' : item.status ? 'border-l-2 border-red-400' : 'border-l-2 border-transparent'}"
               on:click={() => window.location.href = `/items/${item.id}`}
             >
-              <td class="px-4 py-3 font-mono text-xs text-slate-400">{item.article ?? '—'}</td>
-              <td class="px-4 py-3 text-sm font-medium text-slate-100">{item.name}</td>
-              <td class="px-4 py-3 text-sm text-slate-400">{item.brand ?? '—'}</td>
-              <td class="px-4 py-3 text-xs text-slate-500">{item.device_type ?? '—'}</td>
-              <td class="px-4 py-3 font-mono text-xs text-slate-500">{item.ean ?? '—'}</td>
-              <td class="px-4 py-3 text-right text-sm font-semibold text-slate-200">
+              <td class="px-4 py-1.5 font-mono text-xs text-slate-400">{item.article ?? '—'}</td>
+              <td class="px-4 py-1.5 text-sm font-medium text-slate-100">{item.name}</td>
+              <td class="px-4 py-1.5 text-sm text-slate-400">{item.brand ?? '—'}</td>
+              <td class="px-4 py-1.5 text-xs text-slate-500">{item.device_type ?? '—'}</td>
+              <td class="px-4 py-1.5 font-mono text-xs text-slate-500">{item.ean ?? '—'}</td>
+              <td class="px-4 py-1.5 text-right text-sm font-semibold text-slate-200">
                 {#if item.rrp_price}
                   {item.rrp_price.toLocaleString('uk-UA')} ₴
                 {:else}
                   <span class="text-slate-600">—</span>
                 {/if}
               </td>
-              <td class="px-4 py-3 text-sm">
+              <td class="px-4 py-1.5 text-sm">
                 {#if !item.status}
                   <span class="text-slate-600 text-xs">—</span>
                 {:else if available}
@@ -260,7 +260,7 @@
                   </span>
                 {/if}
               </td>
-              <td class="px-4 py-3 text-center">
+              <td class="px-4 py-1.5 text-center">
                 {#if item.partner_link_count > 0}
                   <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold bg-violet-900/60 text-violet-300">
                     {item.partner_link_count}
