@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     GOOGLE_SHEET_ID: str = ""
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""
+    GOOGLE_SHEET_GIDS: str = ""
     
     @property
     def DATABASE_URL(self) -> str:

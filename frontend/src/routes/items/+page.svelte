@@ -130,13 +130,13 @@
   <title>Items - Scraping Shops</title>
 </svelte:head>
 
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+<div class="px-3 lg:px-5 py-8">
   <div class="flex justify-between items-center mb-6">
-    <h1 class="text-2xl font-bold text-gray-900">Items <span class="text-base font-normal text-gray-400 ml-2">{displayItems.length}</span></h1>
+    <h1 class="text-2xl font-bold text-slate-100">Items <span class="text-base font-normal text-slate-500 ml-2">{displayItems.length}</span></h1>
     <button
       on:click={handleScrapeAll}
       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium
-        {scraping ? 'bg-blue-50 text-blue-600 border border-blue-200' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}
+        {scraping ? 'bg-slate-700 text-violet-300 border border-slate-600' : 'bg-violet-600 hover:bg-violet-700 text-white'}
         transition-colors"
     >
       <svg class="w-4 h-4 {scraping ? 'animate-spin' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -161,7 +161,7 @@
     </div>
     <select
       bind:value={filterBrand}
-      class="px-3 py-2 rounded-md border border-gray-200 text-sm text-gray-700 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400"
+      class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
       <option value="">All brands</option>
       {#each brands as brand}
@@ -170,7 +170,7 @@
     </select>
     <select
       bind:value={filterAvail}
-      class="px-3 py-2 rounded-md border border-gray-200 text-sm text-gray-700 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400"
+      class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
       <option value="all">All statuses</option>
       <option value="available">In stock</option>
@@ -179,87 +179,87 @@
   </div>
 
   {#if $itemsStore.loading}
-    <p class="text-center text-gray-500 py-16">Loading...</p>
+    <p class="text-center text-slate-400 py-16">Loading...</p>
   {:else if $itemsStore.error}
-    <p class="text-center text-red-500 py-16">{$itemsStore.error}</p>
+    <p class="text-center text-red-400 py-16">{$itemsStore.error}</p>
   {:else if displayItems.length === 0}
-    <p class="text-center text-gray-400 py-16">No items found</p>
+    <p class="text-center text-slate-500 py-16">No items found</p>
   {:else}
-    <div class="bg-white rounded-lg border border-gray-200 overflow-hidden">
-      <table class="min-w-full divide-y divide-gray-100">
-        <thead class="bg-gray-50">
+    <div class="bg-slate-900 rounded-lg border border-slate-700 overflow-hidden">
+      <table class="min-w-full divide-y divide-slate-800">
+        <thead class="bg-slate-800">
           <tr>
             <th
-              class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-36 cursor-pointer hover:text-gray-700 select-none"
+              class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-36 cursor-pointer hover:text-slate-200 select-none"
               on:click={() => toggleSort('article')}
             >
               Article {sortField === 'article' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
             </th>
             <th
-              class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:text-gray-700 select-none"
+              class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none"
               on:click={() => toggleSort('name')}
             >
               Name {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
             </th>
             <th
-              class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-28 cursor-pointer hover:text-gray-700 select-none"
+              class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-28 cursor-pointer hover:text-slate-200 select-none"
               on:click={() => toggleSort('brand')}
             >
               Brand {sortField === 'brand' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
             </th>
-            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-28">Type</th>
-            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-24">EAN</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-28">Type</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-24">EAN</th>
             <th
-              class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider w-32 cursor-pointer hover:text-gray-700 select-none"
+              class="px-4 py-3 text-right text-xs font-medium text-slate-400 uppercase tracking-wider w-32 cursor-pointer hover:text-slate-200 select-none"
               on:click={() => toggleSort('rrp_price')}
             >
               RRP {sortField === 'rrp_price' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
             </th>
-            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-36">Status</th>
-            <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider w-20">Links</th>
+            <th class="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-36">Status</th>
+            <th class="px-4 py-3 text-center text-xs font-medium text-slate-400 uppercase tracking-wider w-20">Links</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-100">
+        <tbody class="divide-y divide-slate-800">
           {#each displayItems as item (item.id)}
             {@const sheetAvail = (item.status ?? '').toLowerCase()}
             {@const available = sheetAvail.includes('наявн') || sheetAvail.includes('в наявн')}
             <tr
-              class="hover:bg-gray-50 transition-colors cursor-pointer
-                {available ? 'border-l-2 border-green-400' : item.status ? 'border-l-2 border-red-200' : 'border-l-2 border-transparent'}"
+              class="hover:bg-slate-800 transition-colors cursor-pointer
+                {available ? 'border-l-2 border-green-400' : item.status ? 'border-l-2 border-red-400' : 'border-l-2 border-transparent'}"
               on:click={() => window.location.href = `/items/${item.id}`}
             >
-              <td class="px-4 py-3 font-mono text-xs text-gray-500">{item.article ?? '—'}</td>
-              <td class="px-4 py-3 text-sm font-medium text-gray-900">{item.name}</td>
-              <td class="px-4 py-3 text-sm text-gray-500">{item.brand ?? '—'}</td>
-              <td class="px-4 py-3 text-xs text-gray-400">{item.device_type ?? '—'}</td>
-              <td class="px-4 py-3 font-mono text-xs text-gray-400">{item.ean ?? '—'}</td>
-              <td class="px-4 py-3 text-right text-sm font-semibold text-gray-800">
+              <td class="px-4 py-3 font-mono text-xs text-slate-400">{item.article ?? '—'}</td>
+              <td class="px-4 py-3 text-sm font-medium text-slate-100">{item.name}</td>
+              <td class="px-4 py-3 text-sm text-slate-400">{item.brand ?? '—'}</td>
+              <td class="px-4 py-3 text-xs text-slate-500">{item.device_type ?? '—'}</td>
+              <td class="px-4 py-3 font-mono text-xs text-slate-500">{item.ean ?? '—'}</td>
+              <td class="px-4 py-3 text-right text-sm font-semibold text-slate-200">
                 {#if item.rrp_price}
                   {item.rrp_price.toLocaleString('uk-UA')} ₴
                 {:else}
-                  <span class="text-gray-300">—</span>
+                  <span class="text-slate-600">—</span>
                 {/if}
               </td>
               <td class="px-4 py-3 text-sm">
                 {#if !item.status}
-                  <span class="text-gray-300 text-xs">—</span>
+                  <span class="text-slate-600 text-xs">—</span>
                 {:else if available}
-                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-900/60 text-emerald-300">
                     {item.status}
                   </span>
                 {:else}
-                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-50 text-red-600">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-900/40 text-red-400">
                     {item.status}
                   </span>
                 {/if}
               </td>
               <td class="px-4 py-3 text-center">
                 {#if item.partner_link_count > 0}
-                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold bg-violet-900/60 text-violet-300">
                     {item.partner_link_count}
                   </span>
                 {:else}
-                  <span class="text-gray-200 text-xs">—</span>
+                  <span class="text-slate-700 text-xs">—</span>
                 {/if}
               </td>
             </tr>

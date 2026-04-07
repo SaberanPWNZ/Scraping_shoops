@@ -94,32 +94,66 @@ async def import_from_sheets(
 
     try:
         from app.services.google_sheets_service import GoogleSheetsService
+        from app.core.config import settings as _settings
+
         service = GoogleSheetsService(db)
-        result = await service.import_items(
-            sheet_id=body.sheet_id,
-            sheet_name=body.sheet_name,
-        )
+
+        sheet_id = body.sheet_id or _settings.GOOGLE_SHEET_ID
+        if body.sheet_name:
+            sheet_names = [s.strip() for s in body.sheet_name.split(",") if s.strip()]
+        else:
+            sheet_names = [
+                s.strip()
+                for s in (_settings.GOOGLE_SHEET_NAMES or _settings.GOOGLE_SHEET_NAME or "").split(",")
+                if s.strip()
+            ] or [""]
+
+        gids = [s.strip() for s in (_settings.GOOGLE_SHEET_GIDS or "").split(",") if s.strip()]
+        pairs = [(name, gids[i] if i < len(gids) else "") for i, name in enumerate(sheet_names)]
+
+        aggregated: dict = {
+            "total_rows": 0,
+            "created": 0,
+            "updated": 0,
+            "skipped": 0,
+            "errors": [],
+            "items_created": [],
+            "items_updated": [],
+            "items_skipped": [],
+        }
+
+        for sheet_name, gid in pairs:
+            result = await service.import_items(sheet_id=sheet_id, sheet_name=sheet_name, gid=gid)
+            aggregated["total_rows"] += result["total_rows"]
+            aggregated["created"] += result["created"]
+            aggregated["updated"] += result["updated"]
+            aggregated["skipped"] += result["skipped"]
+            aggregated["errors"].extend(result["errors"])
+            aggregated["items_created"].extend(result["items_created"])
+            aggregated["items_updated"].extend(result["items_updated"])
+            aggregated["items_skipped"].extend(result["items_skipped"])
 
         task.status = "completed"
-        task.items_found = result["created"] + result["updated"]
+        task.items_found = aggregated["created"] + aggregated["updated"]
         task.completed_at = datetime.now(timezone.utc)
         task.details_json = {
-            "items_created": result["items_created"],
-            "items_updated": result["items_updated"],
-            "items_skipped": result["items_skipped"],
-            "errors": result["errors"],
+            "items_created": aggregated["items_created"],
+            "items_updated": aggregated["items_updated"],
+            "items_skipped": aggregated["items_skipped"],
+            "errors": aggregated["errors"][:20],
         }
         await db.commit()
 
         return ImportResult(
             task_id=task.id,
-            total_rows=result["total_rows"],
-            created=result["created"],
-            updated=result["updated"],
-            skipped=result["skipped"],
-            errors=result["errors"],
+            total_rows=aggregated["total_rows"],
+            created=aggregated["created"],
+            updated=aggregated["updated"],
+            skipped=aggregated["skipped"],
+            errors=aggregated["errors"][:20],
         )
     except Exception as e:
+        await db.rollback()
         task.status = "failed"
         task.error_message = str(e)[:500]
         task.completed_at = datetime.now(timezone.utc)

@@ -120,6 +120,18 @@ async def list_items(
     ]
 
 
+@router.get("/device-types", response_model=List[str])
+async def list_device_types(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from sqlalchemy import distinct
+    result = await db.execute(
+        select(distinct(Item.device_type)).where(Item.device_type.isnot(None)).order_by(Item.device_type)
+    )
+    return [row[0] for row in result.all()]
+
+
 @router.get("/search", response_model=List[ItemListOut])
 async def search_items(
     name: str = Query(..., min_length=1),

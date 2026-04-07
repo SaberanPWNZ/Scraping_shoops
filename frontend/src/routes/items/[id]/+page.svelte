@@ -25,30 +25,60 @@
   let linkSaving = false;
   let linkError = '';
 
-  const DEVICE_TYPES = [
-    'Ноутбук', 'Планшет', 'Смартфон', 'Монітор', 'Принтер',
-    'МФУ', 'Сканер', 'Проектор', 'Навушники', 'Колонка',
-    'Клавіатура', 'Мишка', 'Веб-камера', 'Роутер', 'Жорсткий диск',
-    'SSD', 'Флешка', 'Картридж', 'Тонер', 'Інше',
-  ];
-
+  let deviceTypes: string[] = [];
   let deviceType = '';
+  let newDeviceType = '';
+  let showNewDeviceType = false;
   let deviceTypeSaving = false;
   let deviceTypeSaved = false;
 
-  $: if (item) deviceType = item.device_type ?? '';
+  let imageUrl = '';
+  let imageUrlSaving = false;
+  let imageUrlSaved = false;
+
+  $: if (item) {
+    deviceType = item.device_type ?? '';
+    imageUrl = item.image_url ?? '';
+  }
+
+  async function loadDeviceTypes() {
+    try {
+      const res = await itemsApi.deviceTypes();
+      deviceTypes = res.data;
+    } catch {}
+  }
 
   async function saveDeviceType() {
     if (!item) return;
+    const val = showNewDeviceType ? newDeviceType.trim() : deviceType;
     deviceTypeSaving = true;
     deviceTypeSaved = false;
     try {
-      await itemsApi.update(itemId, { device_type: deviceType || null });
-      item = { ...item, device_type: deviceType || null };
+      await itemsApi.update(itemId, { device_type: val || null });
+      item = { ...item, device_type: val || null };
+      deviceType = val;
+      if (val && showNewDeviceType && !deviceTypes.includes(val)) {
+        deviceTypes = [...deviceTypes, val].sort();
+      }
+      showNewDeviceType = false;
+      newDeviceType = '';
       deviceTypeSaved = true;
       setTimeout(() => deviceTypeSaved = false, 2000);
     } catch {}
     deviceTypeSaving = false;
+  }
+
+  async function saveImageUrl() {
+    if (!item) return;
+    imageUrlSaving = true;
+    imageUrlSaved = false;
+    try {
+      await itemsApi.update(itemId, { image_url: imageUrl.trim() || null });
+      item = { ...item, image_url: imageUrl.trim() || null };
+      imageUrlSaved = true;
+      setTimeout(() => imageUrlSaved = false, 2000);
+    } catch {}
+    imageUrlSaving = false;
   }
 
   let showNewPartner = false;
@@ -68,7 +98,7 @@
     : new Set<number | null>();
 
   onMount(async () => {
-    await Promise.all([loadItem(), loadPartners()]);
+    await Promise.all([loadItem(), loadPartners(), loadDeviceTypes()]);
   });
 
   onDestroy(() => stopPolling());
@@ -185,18 +215,18 @@
   <title>{item?.name || 'Item'} - Scraping Shops</title>
 </svelte:head>
 
-<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+<div class="px-3 lg:px-5 py-8">
   <div class="mb-6">
-    <a href="/items" class="text-sm text-gray-500 hover:text-primary-600">← Back to Items</a>
+    <a href="/items" class="text-sm text-slate-400 hover:text-violet-400">← Back to Items</a>
   </div>
 
   {#if loading}
     <Card>
-      <p class="text-center text-gray-500 py-8">Loading item...</p>
+      <p class="text-center text-slate-400 py-8">Loading item...</p>
     </Card>
   {:else if error}
     <Card>
-      <p class="text-center text-red-500 py-8">{error}</p>
+      <p class="text-center text-red-400 py-8">{error}</p>
     </Card>
   {:else if item}
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -205,101 +235,148 @@
           <img
             src={item.image_url}
             alt={item.name}
-            class="w-full rounded-lg shadow-sm border border-gray-200"
+            class="w-full rounded-lg border border-slate-700"
           />
         {:else}
-          <div class="w-full h-48 bg-gray-100 rounded-lg flex items-center justify-center text-gray-400">
+          <div class="w-full h-48 bg-slate-800 rounded-lg flex items-center justify-center text-slate-500">
             No image
           </div>
         {/if}
       </div>
 
       <div class="md:col-span-2">
-        <h1 class="text-2xl font-bold text-gray-900 mb-4">{item.name}</h1>
+        <h1 class="text-2xl font-bold text-slate-100 mb-4">{item.name}</h1>
 
         <div class="grid grid-cols-2 gap-4 text-sm">
           {#if item.article}
             <div>
-              <span class="text-gray-500">Article:</span>
+              <span class="text-slate-400">Article:</span>
               <span class="font-mono font-medium ml-2">{item.article}</span>
             </div>
           {/if}
           {#if item.brand}
             <div>
-              <span class="text-gray-500">Brand:</span>
+              <span class="text-slate-400">Brand:</span>
               <span class="font-medium ml-2">{item.brand}</span>
             </div>
           {/if}
           {#if item.category}
             <div>
-              <span class="text-gray-500">Category:</span>
+              <span class="text-slate-400">Category:</span>
               <span class="font-medium ml-2">{item.category}</span>
             </div>
           {/if}
           {#if item.ean}
             <div>
-              <span class="text-gray-500">EAN:</span>
+              <span class="text-slate-400">EAN:</span>
               <span class="font-mono font-medium ml-2">{item.ean}</span>
             </div>
           {/if}
           {#if item.warranty}
             <div>
-              <span class="text-gray-500">Warranty:</span>
+              <span class="text-slate-400">Warranty:</span>
               <span class="font-medium ml-2">{item.warranty}</span>
             </div>
           {/if}
           {#if item.rrp_price}
             <div>
-              <span class="text-gray-500">RRP:</span>
-              <span class="text-xl font-bold text-primary-600 ml-2">
+              <span class="text-slate-400">RRP:</span>
+              <span class="text-xl font-bold text-violet-400 ml-2">
                 {item.rrp_price.toLocaleString('uk-UA')} ₴
               </span>
             </div>
           {/if}
           <div class="col-span-2">
-            <span class="text-gray-500 block mb-1">Device type:</span>
-            <div class="flex items-center gap-2">
-              <select
-                bind:value={deviceType}
-                class="flex-1 px-2 py-1 rounded border border-gray-200 text-sm text-gray-800 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400"
-              >
-                <option value="">— not set —</option>
-                {#each DEVICE_TYPES as t}
-                  <option value={t}>{t}</option>
-                {/each}
-              </select>
-              <input
-                type="text"
-                bind:value={deviceType}
-                placeholder="or type custom..."
-                class="w-40 px-2 py-1 rounded border border-gray-200 text-sm text-gray-800 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400"
-              />
-              <button
-                on:click={saveDeviceType}
-                disabled={deviceTypeSaving}
-                class="px-3 py-1 rounded text-xs font-medium
-                  {deviceTypeSaved ? 'bg-green-100 text-green-700' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}
-                  disabled:opacity-50 transition-colors"
-              >
-                {deviceTypeSaving ? '...' : deviceTypeSaved ? '✓ Saved' : 'Save'}
-              </button>
-            </div>
+            <span class="text-slate-400 block mb-1">Тип пристрою:</span>
+            {#if showNewDeviceType}
+              <div class="flex items-center gap-2">
+                <input
+                  type="text"
+                  bind:value={newDeviceType}
+                  placeholder="Введіть новий тип..."
+                  class="flex-1 px-2 py-1 rounded border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                />
+                <button
+                  on:click={saveDeviceType}
+                  disabled={deviceTypeSaving || !newDeviceType.trim()}
+                  class="px-3 py-1 rounded text-xs font-medium
+                    {deviceTypeSaved ? 'bg-emerald-900/60 text-emerald-300' : 'bg-violet-600 hover:bg-violet-700 text-white'}
+                    disabled:opacity-50 transition-colors"
+                >
+                  {deviceTypeSaving ? '...' : 'Зберегти'}
+                </button>
+                <button
+                  on:click={() => { showNewDeviceType = false; newDeviceType = ''; }}
+                  class="px-3 py-1 rounded text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
+                >
+                  Скасувати
+                </button>
+              </div>
+            {:else}
+              <div class="flex items-center gap-2">
+                <select
+                  bind:value={deviceType}
+                  class="flex-1 px-2 py-1 rounded border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                >
+                  <option value="">— не вказано —</option>
+                  {#each deviceTypes as t}
+                    <option value={t}>{t}</option>
+                  {/each}
+                </select>
+                <button
+                  on:click={saveDeviceType}
+                  disabled={deviceTypeSaving}
+                  class="px-3 py-1 rounded text-xs font-medium
+                    {deviceTypeSaved ? 'bg-emerald-900/60 text-emerald-300' : 'bg-violet-600 hover:bg-violet-700 text-white'}
+                    disabled:opacity-50 transition-colors"
+                >
+                  {deviceTypeSaving ? '...' : deviceTypeSaved ? '✓ Збережено' : 'Зберегти'}
+                </button>
+                <button
+                  on:click={() => { showNewDeviceType = true; }}
+                  class="px-3 py-1 rounded text-xs font-medium border border-slate-700 text-slate-400 hover:bg-slate-800 transition-colors"
+                >
+                  + Новий
+                </button>
+              </div>
+            {/if}
           </div>
         </div>
 
         {#if item.description}
-          <p class="mt-4 text-sm text-gray-600">{item.description}</p>
+          <p class="mt-4 text-sm text-slate-400">{item.description}</p>
         {/if}
+
+        <div class="mt-4">
+          <span class="text-slate-400 block mb-1 text-sm">Фото (URL):</span>
+          <div class="flex items-center gap-2">
+            <input
+              type="text"
+              bind:value={imageUrl}
+              placeholder="https://..."
+              class="flex-1 px-2 py-1 rounded border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+            />
+            <button
+              on:click={saveImageUrl}
+              disabled={imageUrlSaving}
+              class="px-3 py-1 rounded text-xs font-medium
+                {imageUrlSaved ? 'bg-emerald-900/60 text-emerald-300' : 'bg-violet-600 hover:bg-violet-700 text-white'}
+                disabled:opacity-50 transition-colors"
+            >
+              {imageUrlSaving ? '...' : imageUrlSaved ? '✓ Збережено' : 'Зберегти'}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
     <div class="mb-6">
       <div class="flex items-center justify-between mb-3">
-        <h2 class="text-base font-semibold text-gray-900">Partner Prices ({item.partner_prices.length})</h2>
+        <h2 class="text-base font-semibold text-slate-100">Partner Prices ({item.partner_prices.length})</h2>
         <div class="flex items-center gap-3">
           {#if polling}
-            <span class="text-xs text-blue-500 flex items-center gap-1">
-              <span class="inline-block w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping"></span>
+            <span class="text-xs text-violet-400 flex items-center gap-1">
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-violet-400 animate-ping"></span>
               Оновлення...
             </span>
           {/if}
@@ -307,7 +384,7 @@
             on:click={handleScrape}
             disabled={!polling && item.partner_prices.filter(p => p.partner_url).length === 0}
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
-              {polling ? 'bg-blue-50 text-blue-600 hover:bg-blue-100' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}
+              {polling ? 'bg-slate-700 text-violet-300 hover:bg-slate-600' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'}
               disabled:opacity-40 transition-colors"
           >
             <svg class="w-3.5 h-3.5 {polling ? 'animate-spin' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -319,12 +396,12 @@
       </div>
 
       {#if item.partner_prices.length === 0}
-        <p class="text-center text-gray-500 py-6 bg-white rounded-lg border border-gray-200">No partner prices available</p>
+        <p class="text-center text-slate-400 py-6 bg-slate-900 rounded-lg border border-slate-700">No partner prices available</p>
       {:else}
-        <div class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <div class="bg-slate-900 rounded-lg border border-slate-700 overflow-hidden">
           <table class="w-full text-sm">
-            <thead class="bg-gray-50">
-              <tr class="border-b border-gray-100 text-left text-gray-500">
+            <thead class="bg-slate-800">
+              <tr class="border-b border-slate-700 text-left text-slate-400">
                 <th class="px-4 py-3 font-medium">Partner</th>
                 <th class="px-4 py-3 font-medium">Article</th>
                 <th class="px-4 py-3 font-medium text-right">Price</th>
@@ -335,21 +412,21 @@
                 <th class="px-4 py-3 font-medium"></th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-gray-50">
+            <tbody class="divide-y divide-slate-800">
               {#each item.partner_prices as pp}
                 {@const partner = partners.find(p => p.id === pp.partner_id)}
                 {@const diff = pp.price && item.rrp_price ? pp.price - item.rrp_price : null}
                 {@const stale = polling && staleIds.has(pp.link_id)}
-                <tr class="hover:bg-gray-50 transition-colors {stale ? 'animate-pulse bg-blue-50/40' : ''}">
+                <tr class="hover:bg-slate-800 transition-colors {stale ? 'animate-pulse bg-violet-900/10' : ''}">
                   <td class="px-4 py-3">
-                    <a href="/partners/{pp.partner_slug}" class="flex items-center gap-2 font-medium text-primary-600 hover:underline">
+                    <a href="/partners/{pp.partner_slug}" class="flex items-center gap-2 font-medium text-violet-400 hover:underline">
                       {#if partner?.logo_url}
                         <img src={partner.logo_url} alt="" class="w-4 h-4 rounded-sm object-contain" />
                       {/if}
                       {pp.partner_name}
                     </a>
                   </td>
-                  <td class="px-4 py-3 font-mono text-sm text-gray-600">{pp.partner_article || '—'}</td>
+                  <td class="px-4 py-3 font-mono text-sm text-slate-400">{pp.partner_article || '—'}</td>
                   <td class="px-4 py-3 text-right font-semibold
                     {diff !== null && diff < 0 ? 'text-red-600' : diff !== null && diff > 0 ? 'text-yellow-600' : 'text-green-600'}">
                     {pp.price !== null ? `${pp.price.toLocaleString('uk-UA')} ₴` : '—'}
@@ -365,16 +442,16 @@
                   </td>
                   <td class="px-4 py-3">
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
-                      {pp.is_available ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+                      {pp.is_available ? 'bg-emerald-900/60 text-emerald-300' : 'bg-red-900/40 text-red-400'}">
                       {pp.is_available ? 'Yes' : 'No'}
                     </span>
                   </td>
-                  <td class="px-4 py-3 text-xs text-gray-400">
+                  <td class="px-4 py-3 text-xs text-slate-400">
                     {pp.last_checked ? new Date(pp.last_checked).toLocaleString('uk-UA') : '—'}
                   </td>
                   <td class="px-4 py-3">
                     {#if pp.partner_url}
-                      <a href={pp.partner_url} target="_blank" rel="noopener noreferrer" class="text-xs text-gray-400 hover:text-gray-600">
+                      <a href={pp.partner_url} target="_blank" rel="noopener noreferrer" class="text-xs text-slate-500 hover:text-violet-400">
                         Open →
                       </a>
                     {/if}
@@ -403,7 +480,7 @@
         <div class="flex gap-2">
           <select
             bind:value={linkPartnerId}
-            class="flex-1 border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+            class="flex-1 border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500"
           >
             <option value="">Select partner...</option>
             {#each partners as p (p.id)}
@@ -415,17 +492,17 @@
           <button
             type="button"
             on:click={() => { showNewPartner = !showNewPartner; newPartnerError = ''; }}
-            class="shrink-0 px-3 py-2 rounded-md text-sm font-medium border border-gray-300 text-gray-600 hover:bg-gray-50 transition-colors"
+            class="shrink-0 px-3 py-2 rounded-md text-sm font-medium border border-slate-700 text-slate-400 hover:bg-slate-800 transition-colors"
             title="Create new partner"
           >+ New</button>
         </div>
 
         {#if showNewPartner}
-          <div class="bg-gray-50 rounded-lg p-3 space-y-2 border border-gray-200">
+          <div class="bg-slate-800 rounded-lg p-3 space-y-2 border border-slate-700">
             <Input bind:value={newPartnerName} placeholder="Partner name *" />
             <Input bind:value={newPartnerSite} placeholder="Website (e.g. https://ktc.ua)" />
             {#if newPartnerError}
-              <p class="text-xs text-red-600">{newPartnerError}</p>
+              <p class="text-xs text-red-400">{newPartnerError}</p>
             {/if}
             <div class="flex gap-2">
               <Button on:click={handleCreatePartner} disabled={newPartnerSaving || !newPartnerName.trim()} fullWidth>
@@ -443,7 +520,7 @@
         <Input bind:value={linkUrl} placeholder="Product URL on partner site *" />
         <Input bind:value={linkArticle} placeholder="Partner article (optional)" />
         {#if linkError}
-          <p class="text-sm text-red-600">{linkError}</p>
+          <p class="text-sm text-red-400">{linkError}</p>
         {/if}
         <Button
           on:click={handleAddLink}

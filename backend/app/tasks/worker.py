@@ -55,7 +55,10 @@ def scrape_product_url(self, product_url_id: int):
 
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")
 def refresh_all_tracked_urls():
-    asyncio.run(_async_refresh_all())
+    try:
+        asyncio.run(_async_refresh_all())
+    except Exception as exc:
+        logger.error("refresh_all_tracked_urls failed: %s", exc)
 
 
 async def _async_scrape(product_url_id: int) -> None:
@@ -84,6 +87,9 @@ async def _async_scrape(product_url_id: int) -> None:
         scraped = await scraper.scrape(url_obj.url)
         if not scraped:
             logger.warning(f"Scraping produced no data for URL {url_obj.url}")
+            await _notify_admins_error(
+                f"\u26a0\ufe0f <b>\u0414\u0430\u043d\u0456 \u043d\u0435 \u043e\u043d\u043e\u0432\u0438\u043b\u0438\u0441\u044c (ProductURL)</b>\nURL: {url_obj.url}"
+            )
             return
 
         pd_result = await db.execute(
@@ -120,7 +126,11 @@ async def _async_scrape(product_url_id: int) -> None:
                 await _sync_partner_price(db, product_data, url_obj.url, scraped)
 
         url_obj.is_processed = True
-        await db.commit()
+        try:
+            await db.commit()
+        except Exception as exc:
+            logger.error("_async_scrape commit failed for product_url_id=%s: %s", product_url_id, exc)
+            raise
 
 
 async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
@@ -168,26 +178,33 @@ async def _async_refresh_all() -> None:
     from app.domain.models.item import ItemPartnerLink
     from app.domain.models.partner import ProductData, ProductURL, URLMatch
 
-    async with AsyncSessionLocal() as db:
-        result = await db.execute(
-            select(ProductURL.id)
-            .join(ProductData, ProductData.product_url_id == ProductURL.id)
-            .join(URLMatch, URLMatch.product_data_id == ProductData.id)
-            .where(URLMatch.is_confirmed == True)
-            .distinct()
-        )
-        url_ids = [row[0] for row in result.all()]
+    try:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                select(ProductURL.id)
+                .join(ProductData, ProductData.product_url_id == ProductURL.id)
+                .join(URLMatch, URLMatch.product_data_id == ProductData.id)
+                .where(URLMatch.is_confirmed == True)
+                .distinct()
+            )
+            url_ids = [row[0] for row in result.all()]
 
-        link_result = await db.execute(
-            select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True)
-        )
-        link_ids = [row[0] for row in link_result.all()]
+            link_result = await db.execute(
+                select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True)
+            )
+            link_ids = [row[0] for row in link_result.all()]
+    except Exception as exc:
+        logger.error("_async_refresh_all: DB query failed: %s", exc)
+        await _notify_admins_error(f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {exc}")
+        return
 
     for url_id in url_ids:
         scrape_product_url.delay(url_id)
 
     for link_id in link_ids:
         scrape_item_link.delay(link_id)
+
+    logger.info("_async_refresh_all: queued %s product URLs + %s partner links", len(url_ids), len(link_ids))
 
 
 @celery_app.task(name="app.tasks.worker.scrape_item_link")
@@ -362,13 +379,25 @@ async def _async_sync_sheets() -> None:
         if s.strip()
     ] or [""]
 
+    gids = [
+        s.strip()
+        for s in (settings.GOOGLE_SHEET_GIDS or "").split(",")
+        if s.strip()
+    ]
+
+    pairs = [
+        (name, gids[i] if i < len(gids) else "")
+        for i, name in enumerate(sheet_names)
+    ]
+
     async with AsyncSessionLocal() as db:
         service = GoogleSheetsService(db)
-        for sheet_name in sheet_names:
+        for sheet_name, gid in pairs:
             try:
                 result = await service.import_items(
                     sheet_id=settings.GOOGLE_SHEET_ID,
                     sheet_name=sheet_name,
+                    gid=gid,
                 )
                 await db.commit()
                 logger.info(

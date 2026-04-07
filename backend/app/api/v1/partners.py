@@ -26,12 +26,15 @@ class PartnerOut(BaseModel):
 
     @classmethod
     def from_orm_with_logo(cls, partner: "Partner") -> "PartnerOut":
-        domain = ""
-        if partner.web_site:
+        if partner.logo and partner.logo.startswith('http'):
+            logo = partner.logo
+        elif partner.web_site:
             import re as _re
             m = _re.search(r"https?://([^/]+)", partner.web_site)
             domain = m.group(1) if m else ""
-        logo = f"https://www.google.com/s2/favicons?domain={domain}&sz=64" if domain else None
+            logo = f"https://www.google.com/s2/favicons?domain={domain}&sz=64" if domain else None
+        else:
+            logo = None
         return cls(
             id=partner.id,
             name=partner.name,
@@ -54,6 +57,7 @@ class PartnerUpdate(BaseModel):
     name: Optional[str] = None
     web_site: Optional[str] = None
     is_active: Optional[bool] = None
+    logo_url: Optional[str] = None
 
 
 class PartnerItemOut(BaseModel):
@@ -203,6 +207,8 @@ async def update_partner(
         partner.web_site = body.web_site
     if body.is_active is not None:
         partner.is_active = body.is_active
+    if body.logo_url is not None:
+        partner.logo = body.logo_url[:500] if body.logo_url else None
     await db.commit()
     await db.refresh(partner)
     return PartnerOut.from_orm_with_logo(partner)

@@ -52,6 +52,7 @@ services:
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://localhost:3002}
       - GOOGLE_SHEET_ID=${GOOGLE_SHEET_ID:-}
       - GOOGLE_SHEET_NAME=${GOOGLE_SHEET_NAME:-}
+      - GOOGLE_SHEET_GIDS=${GOOGLE_SHEET_GIDS:-}
     volumes:
       - ./backend:/app
       - backend_media:/app/media
@@ -81,6 +82,7 @@ services:
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
       - GOOGLE_SHEET_ID=${GOOGLE_SHEET_ID:-}
       - GOOGLE_SHEET_NAME=${GOOGLE_SHEET_NAME:-}
+      - GOOGLE_SHEET_GIDS=${GOOGLE_SHEET_GIDS:-}
     volumes:
       - ./backend:/app
     networks:

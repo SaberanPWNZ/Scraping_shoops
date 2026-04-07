@@ -11,7 +11,7 @@ class Item(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    original_url = Column(String(500), nullable=False)
+    original_url = Column(String(500), nullable=True)
     image_url = Column(String(500), nullable=True)
     category = Column(String(100), nullable=True)
     brand = Column(String(100), nullable=True)
