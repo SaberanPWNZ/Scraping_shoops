@@ -78,7 +78,22 @@ class ProductScraper:
         if 'exe.ua' in url:
             html = await self._fetch_with_impersonation(url)
             if html:
-                result = self._from_exe_canvas(html)
+                result = (
+                    self._from_exe_canvas(html)
+                    or self._from_jsonld(html)
+                    or self._from_css(html)
+                    or self._from_meta(html)
+                )
+                if result:
+                    return result
+        if 'wo.ua' in url:
+            html = await self._fetch_with_impersonation(url)
+            if html:
+                result = (
+                    self._from_jsonld(html)
+                    or self._from_css(html)
+                    or self._from_meta(html)
+                )
                 if result:
                     return result
         html = await self._fetch(url)
