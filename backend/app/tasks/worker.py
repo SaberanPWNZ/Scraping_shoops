@@ -216,13 +216,16 @@ def scrape_item_link(link_id: int):
 
 
 async def _send_telegram_message(text: str) -> None:
-    if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_CHAT_ID:
+    if not settings.TELEGRAM_BOT_TOKEN:
+        return
+    chat_id = settings.TELEGRAM_CHAT_ID or (str(settings.TELEGRAM_ADMIN_IDS[0]) if settings.TELEGRAM_ADMIN_IDS else None)
+    if not chat_id:
         return
     import httpx as _httpx
     url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
     try:
         async with _httpx.AsyncClient(timeout=10) as client:
-            await client.post(url, json={"chat_id": settings.TELEGRAM_CHAT_ID, "text": text, "parse_mode": "HTML"})
+            await client.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
     except Exception as e:
         logger.warning("Telegram notification failed: %s", e)
 
