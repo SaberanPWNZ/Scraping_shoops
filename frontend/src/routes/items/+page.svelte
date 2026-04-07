@@ -24,6 +24,9 @@
   let filterAvail: FilterAvail = 'all';
   let filterBrand = '';
 
+  let currentPage = 1;
+  const PAGE_SIZE = 50;
+
   $: brands = [...new Set($itemsStore.items.map(i => i.brand).filter(Boolean) as string[])].sort();
 
   $: displayItems = (() => {
@@ -52,6 +55,10 @@
     });
     return items;
   })();
+
+  $: { filterBrand; filterAvail; sortField; sortDir; searchQuery; currentPage = 1; }
+  $: pagedItems = displayItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  $: totalPages = Math.ceil(displayItems.length / PAGE_SIZE);
 
   function toggleSort(field: SortField) {
     if (sortField === field) {
@@ -220,7 +227,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800">
-          {#each displayItems as item (item.id)}
+          {#each pagedItems as item (item.id)}
             {@const sheetAvail = (item.status ?? '').toLowerCase()}
             {@const available = sheetAvail.includes('наявн') || sheetAvail.includes('в наявн')}
             <tr
@@ -267,5 +274,42 @@
         </tbody>
       </table>
     </div>
+
+    {#if totalPages > 1}
+      <div class="flex items-center justify-between mt-4 px-1">
+        <span class="text-xs text-slate-500">
+          {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, displayItems.length)} з {displayItems.length}
+        </span>
+        <div class="flex items-center gap-1">
+          <button
+            on:click={() => currentPage = 1}
+            disabled={currentPage === 1}
+            class="px-2 py-1 rounded text-xs text-slate-400 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-default transition-colors"
+          >«</button>
+          <button
+            on:click={() => currentPage--}
+            disabled={currentPage === 1}
+            class="px-2 py-1 rounded text-xs text-slate-400 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-default transition-colors"
+          >‹</button>
+          {#each Array.from({length: totalPages}, (_, i) => i + 1).filter(p => Math.abs(p - currentPage) <= 2) as p}
+            <button
+              on:click={() => currentPage = p}
+              class="px-2.5 py-1 rounded text-xs font-medium transition-colors
+                {p === currentPage ? 'bg-violet-600 text-white' : 'text-slate-400 hover:bg-slate-700'}"
+            >{p}</button>
+          {/each}
+          <button
+            on:click={() => currentPage++}
+            disabled={currentPage === totalPages}
+            class="px-2 py-1 rounded text-xs text-slate-400 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-default transition-colors"
+          >›</button>
+          <button
+            on:click={() => currentPage = totalPages}
+            disabled={currentPage === totalPages}
+            class="px-2 py-1 rounded text-xs text-slate-400 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-default transition-colors"
+          >»</button>
+        </div>
+      </div>
+    {/if}
   {/if}
 </div>

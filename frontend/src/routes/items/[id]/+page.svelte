@@ -36,11 +36,6 @@
   let imageUrlSaving = false;
   let imageUrlSaved = false;
 
-  $: if (item) {
-    deviceType = item.device_type ?? '';
-    imageUrl = item.image_url ?? '';
-  }
-
   async function loadDeviceTypes() {
     try {
       const res = await itemsApi.deviceTypes();
@@ -109,6 +104,8 @@
     try {
       const res = await itemsApi.get(itemId);
       item = res.data;
+      deviceType = res.data.device_type ?? '';
+      imageUrl = res.data.image_url ?? '';
     } catch (e: any) {
       error = e.response?.data?.detail || 'Failed to load item';
     }
@@ -229,23 +226,8 @@
       <p class="text-center text-red-400 py-8">{error}</p>
     </Card>
   {:else if item}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-      <div class="md:col-span-1">
-        {#if item.image_url}
-          <img
-            src={item.image_url}
-            alt={item.name}
-            class="w-full rounded-lg border border-slate-700"
-          />
-        {:else}
-          <div class="w-full h-48 bg-slate-800 rounded-lg flex items-center justify-center text-slate-500">
-            No image
-          </div>
-        {/if}
-      </div>
-
-      <div class="md:col-span-2">
-        <h1 class="text-2xl font-bold text-slate-100 mb-4">{item.name}</h1>
+    <div class="mb-8">
+      <h1 class="text-2xl font-bold text-slate-100 mb-4">{item.name}</h1>
 
         <div class="grid grid-cols-2 gap-4 text-sm">
           {#if item.article}
@@ -367,7 +349,6 @@
             </button>
           </div>
         </div>
-      </div>
     </div>
 
     <div class="mb-6">
