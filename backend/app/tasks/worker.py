@@ -324,6 +324,9 @@ async def _async_scrape_item_link(link_id: int) -> None:
         )
         existing_price = result.scalar_one_or_none()
 
+        old_price = existing_price.price if existing_price else None
+        old_available = existing_price.is_available if existing_price else None
+
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc)
 
@@ -344,21 +347,44 @@ async def _async_scrape_item_link(link_id: int) -> None:
         await db.commit()
         logger.info("scrape_item_link done: link_id=%s price=%s available=%s", link_id, price_val, is_available)
 
-        if price_val is not None:
-            from app.domain.models.item import Item
-            from app.domain.models.partner import Partner
-            item = await db.get(Item, link.item_id)
-            if item and item.rrp_price and price_val < item.rrp_price:
-                partner = await db.get(Partner, link.partner_id)
-                partner_name = partner.name if partner else str(link.partner_id)
-                msg = (
-                    f"⚠️ <b>Ціна нижче РРЦ</b>\n"
-                    f"Товар: {item.name}\n"
-                    f"Партнер: {partner_name}\n"
-                    f"Ціна: {price_val} ₴ (РРЦ: {item.rrp_price} ₴)\n"
-                    f"URL: {link.partner_url}"
-                )
-                await _send_telegram_message(msg)
+        from app.domain.models.item import Item
+        from app.domain.models.partner import Partner
+        item = await db.get(Item, link.item_id)
+        partner = await db.get(Partner, link.partner_id)
+        partner_name = partner.name if partner else str(link.partner_id)
+        item_name = item.name if item else str(link.item_id)
+
+        if old_price is not None and price_val is not None and old_price != price_val:
+            msg = (
+                f"💰 <b>Зміна ціни</b>\n"
+                f"Товар: {item_name}\n"
+                f"Партнер: {partner_name}\n"
+                f"Ціна: {old_price} ₴ → {price_val} ₴\n"
+                f"URL: {link.partner_url}"
+            )
+            await _send_telegram_message(msg)
+
+        if old_available is not None and old_available != is_available:
+            old_str = 'є в наявності' if old_available else 'відсутній'
+            new_str = 'є в наявності' if is_available else 'відсутній'
+            msg = (
+                f"📦 <b>Зміна наявності</b>\n"
+                f"Товар: {item_name}\n"
+                f"Партнер: {partner_name}\n"
+                f"Статус: {old_str} → {new_str}\n"
+                f"URL: {link.partner_url}"
+            )
+            await _send_telegram_message(msg)
+
+        if price_val is not None and item and item.rrp_price and price_val < item.rrp_price:
+            msg = (
+                f"⚠️ <b>Ціна нижче РРЦ</b>\n"
+                f"Товар: {item_name}\n"
+                f"Партнер: {partner_name}\n"
+                f"Ціна: {price_val} ₴ (РРЦ: {item.rrp_price} ₴)\n"
+                f"URL: {link.partner_url}"
+            )
+            await _send_telegram_message(msg)
 
 
 @celery_app.task(name="app.tasks.worker.sync_sheets_from_env")
