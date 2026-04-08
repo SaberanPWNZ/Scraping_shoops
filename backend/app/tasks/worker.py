@@ -30,7 +30,7 @@ celery_app.conf.update(
 celery_app.conf.beat_schedule = {
     "refresh-all-tracked-urls": {
         "task": "app.tasks.worker.refresh_all_tracked_urls",
-        "schedule": crontab(minute="*/30"),
+        "schedule": crontab(minute=0),
     },
     "sync-sheets-from-env": {
         "task": "app.tasks.worker.sync_sheets_from_env",
