@@ -357,35 +357,43 @@ async def _async_scrape_item_link(link_id: int) -> None:
         partner_name = partner.name if partner else str(link.partner_id)
         item_name = item.name if item else str(link.item_id)
 
+        link_html = f'<a href="{link.partner_url}">перейти</a>'
+
         if old_price is not None and price_val is not None and old_price != price_val:
+            direction = "📈" if price_val > old_price else "📉"
             msg = (
-                f"💰 <b>Зміна ціни</b>\n"
-                f"Товар: {item_name}\n"
+                f"💰 <b>Зміна ціни</b> {direction}\n"
+                f"{item_name}\n"
+                f"{link.partner_article}\n"
                 f"Партнер: {partner_name}\n"
                 f"Ціна: {old_price} ₴ → {price_val} ₴\n"
-                f"URL: {link.partner_url}"
+                f"{link_html}"
             )
             await _send_telegram_message(msg)
 
         if old_available is not None and old_available != is_available:
+            old_circle = "🟢" if old_available else "🔴"
+            new_circle = "🟢" if is_available else "🔴"
             old_str = 'є в наявності' if old_available else 'відсутній'
             new_str = 'є в наявності' if is_available else 'відсутній'
             msg = (
                 f"📦 <b>Зміна наявності</b>\n"
-                f"Товар: {item_name}\n"
+                f"{item_name}\n"
+                f"{link.partner_article}\n"
                 f"Партнер: {partner_name}\n"
-                f"Статус: {old_str} → {new_str}\n"
-                f"URL: {link.partner_url}"
+                f"Статус: {old_circle} {old_str} → {new_circle} {new_str}\n"
+                f"{link_html}"
             )
             await _send_telegram_message(msg)
 
         if price_val is not None and item and item.rrp_price and price_val < item.rrp_price:
             msg = (
                 f"⚠️ <b>Ціна нижче РРЦ</b>\n"
-                f"Товар: {item_name}\n"
+                f"{item_name}\n"
+                f"{link.partner_article}\n"
                 f"Партнер: {partner_name}\n"
                 f"Ціна: {price_val} ₴ (РРЦ: {item.rrp_price} ₴)\n"
-                f"URL: {link.partner_url}"
+                f"{link_html}"
             )
             await _send_telegram_message(msg)
 
