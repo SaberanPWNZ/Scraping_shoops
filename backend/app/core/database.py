@@ -1,20 +1,24 @@
 """Database connection and session management"""
+import os
+from contextlib import asynccontextmanager
 from typing import AsyncGenerator
+
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import declarative_base
+from sqlalchemy.pool import NullPool
+
 from app.core.config import settings
 
-# Create async engine
+_is_celery = os.environ.get("CELERY_WORKER_RUNNING") == "true"
+
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,
     future=True,
-    pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    **({} if _is_celery else {"pool_pre_ping": True, "pool_size": 10, "max_overflow": 20}),
+    **({"poolclass": NullPool} if _is_celery else {}),
 )
 
-# Create async session factory
 AsyncSessionLocal = async_sessionmaker(
     engine,
     class_=AsyncSession,
