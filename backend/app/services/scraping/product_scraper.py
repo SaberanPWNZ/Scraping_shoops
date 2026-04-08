@@ -313,14 +313,39 @@ class ProductScraper:
             price = _clean_price(offers.get('price'))
             if price is None:
                 specs = offers.get('priceSpecification', [])
+                if isinstance(specs, dict):
+                    specs = [specs]
                 if isinstance(specs, list) and specs:
-                    price = _clean_price(specs[0].get('price'))
-                elif isinstance(specs, dict):
-                    price = _clean_price(specs.get('price'))
+                    _LIST_PRICE_TYPES = {
+                        'https://schema.org/listprice',
+                        'https://schema.org/msrp',
+                        'listprice',
+                        'msrp',
+                    }
+                    sale_price = None
+                    list_price = None
+                    for spec in specs:
+                        if not isinstance(spec, dict):
+                            continue
+                        pt = (spec.get('priceType') or '').lower().rstrip('/')
+                        p = _clean_price(spec.get('price'))
+                        if pt in _LIST_PRICE_TYPES:
+                            if list_price is None:
+                                list_price = p
+                        else:
+                            if sale_price is None:
+                                sale_price = p
+                    if sale_price is not None:
+                        price = sale_price
+                        if list_price and list_price > sale_price:
+                            rrp_price = list_price
+                    elif list_price is not None:
+                        price = list_price
             availability = _normalize_availability(offers.get('availability', ''))
-            high = _clean_price(offers.get('highPrice'))
-            if high and price and high > price:
-                rrp_price = high
+            if rrp_price is None:
+                high = _clean_price(offers.get('highPrice'))
+                if high and price and high > price:
+                    rrp_price = high
 
         image = data.get('image')
         if isinstance(image, list):
@@ -400,6 +425,11 @@ class ProductScraper:
             price = None
             for sel in (
                 '[itemprop="price"]',
+                '[class*="price-new"]',
+                '[class*="price_new"]',
+                '[class*="special-price"]',
+                '[class*="sale-price"]',
+                '[class*="discount-price"]',
                 '.product-price',
                 '[data-price]',
                 '[class*="price"]',
