@@ -358,15 +358,25 @@ async def _async_scrape_item_link(link_id: int) -> None:
         item_name = item.name if item else str(link.item_id)
 
         link_html = f'<a href="{link.partner_url}">перейти</a>'
+        rrp = item.rrp_price if item else None
 
         if old_price is not None and price_val is not None and old_price != price_val:
             direction = "📈" if price_val > old_price else "📉"
+            if rrp:
+                if price_val < rrp:
+                    rrp_line = f"\n🔴 Нижче РРЦ ({rrp} ₴)"
+                elif price_val == rrp:
+                    rrp_line = f"\n🟡 Рівно РРЦ ({rrp} ₴)"
+                else:
+                    rrp_line = f"\n🟢 Вище РРЦ ({rrp} ₴)"
+            else:
+                rrp_line = ""
             msg = (
                 f"💰 <b>Зміна ціни</b> {direction}\n"
                 f"{item_name}\n"
                 f"{link.partner_article}\n"
                 f"Партнер: {partner_name}\n"
-                f"Ціна: {old_price} ₴ → {price_val} ₴\n"
+                f"Ціна: {old_price} ₴ → {price_val} ₴{rrp_line}\n"
                 f"{link_html}"
             )
             await _send_telegram_message(msg)
@@ -386,16 +396,32 @@ async def _async_scrape_item_link(link_id: int) -> None:
             )
             await _send_telegram_message(msg)
 
-        if price_val is not None and item and item.rrp_price and price_val < item.rrp_price:
-            msg = (
-                f"⚠️ <b>Ціна нижче РРЦ</b>\n"
-                f"{item_name}\n"
-                f"{link.partner_article}\n"
-                f"Партнер: {partner_name}\n"
-                f"Ціна: {price_val} ₴ (РРЦ: {item.rrp_price} ₴)\n"
-                f"{link_html}"
-            )
-            await _send_telegram_message(msg)
+        if price_val is not None and rrp is not None:
+            old_was_above = old_price is None or old_price >= rrp
+            now_below = price_val < rrp
+            old_was_below = old_price is not None and old_price < rrp
+            now_above = price_val >= rrp
+
+            if old_was_above and now_below:
+                msg = (
+                    f"🔴 <b>Ціна опустилась нижче РРЦ</b>\n"
+                    f"{item_name}\n"
+                    f"{link.partner_article}\n"
+                    f"Партнер: {partner_name}\n"
+                    f"Ціна: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
+                    f"{link_html}"
+                )
+                await _send_telegram_message(msg)
+            elif old_was_below and now_above:
+                msg = (
+                    f"🟢 <b>Ціна повернулась вище РРЦ</b>\n"
+                    f"{item_name}\n"
+                    f"{link.partner_article}\n"
+                    f"Партнер: {partner_name}\n"
+                    f"Ціна: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
+                    f"{link_html}"
+                )
+                await _send_telegram_message(msg)
 
 
 @celery_app.task(name="app.tasks.worker.sync_sheets_from_env")
