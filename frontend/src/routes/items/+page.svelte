@@ -32,13 +32,6 @@
   let colWidths = { ...COL_DEFAULTS };
   let resizing: { col: keyof typeof colWidths; startX: number; startW: number } | null = null;
 
-  function onResizeStart(col: keyof typeof colWidths, e: MouseEvent) {
-    const th = (e.currentTarget as HTMLElement).closest('th') as HTMLElement;
-    resizing = { col, startX: e.clientX, startW: th.offsetWidth };
-    e.preventDefault();
-    e.stopPropagation();
-  }
-
   function onResizeMove(e: MouseEvent) {
     if (!resizing) return;
     const delta = e.clientX - resizing.startX;
@@ -261,40 +254,40 @@
               on:click={() => toggleSort('article')}
             >
               Article {sortField === 'article' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('article', e)} />
+              <span use:resizeHandle={'article'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th
               class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group overflow-hidden text-ellipsis whitespace-nowrap"
               on:click={() => toggleSort('name')}
             >
               Name {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('name', e)} />
+              <span use:resizeHandle={'name'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th
               class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group overflow-hidden whitespace-nowrap"
               on:click={() => toggleSort('brand')}
             >
               Brand {sortField === 'brand' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('brand', e)} />
+              <span use:resizeHandle={'brand'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
               Type
-              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('type', e)} />
+              <span use:resizeHandle={'type'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
               EAN
-              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('ean', e)} />
+              <span use:resizeHandle={'ean'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th
               class="px-2 py-1.5 text-right text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group overflow-hidden whitespace-nowrap"
               on:click={() => toggleSort('rrp_price')}
             >
               RRP {sortField === 'rrp_price' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('rrp', e)} />
+              <span use:resizeHandle={'rrp'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
               Status
-              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('status', e)} />
+              <span use:resizeHandle={'status'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th class="px-2 py-1.5 text-center text-xs font-medium text-slate-400 uppercase tracking-wider overflow-hidden whitespace-nowrap">Links</th>
           </tr>
