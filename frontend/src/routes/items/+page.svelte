@@ -23,11 +23,46 @@
   let sortDir: SortDir = 'asc';
   let filterAvail: FilterAvail = 'all';
   let filterBrand = '';
+  let filterDeviceType = '';
 
   let currentPage = 1;
   const PAGE_SIZE = 50;
 
+  const COL_DEFAULTS = { article: 132, name: 300, brand: 108, type: 104, ean: 92, rrp: 120, status: 136, links: 72 };
+  let colWidths = { ...COL_DEFAULTS };
+  let resizing: { col: keyof typeof colWidths; startX: number; startW: number } | null = null;
+
+  function onResizeStart(col: keyof typeof colWidths, e: MouseEvent) {
+    const th = (e.currentTarget as HTMLElement).closest('th') as HTMLElement;
+    resizing = { col, startX: e.clientX, startW: th.offsetWidth };
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function onResizeMove(e: MouseEvent) {
+    if (!resizing) return;
+    const delta = e.clientX - resizing.startX;
+    colWidths[resizing.col] = Math.max(50, resizing.startW + delta);
+    colWidths = { ...colWidths };
+  }
+
+  function onResizeEnd() {
+    resizing = null;
+  }
+
+  function resizeHandle(node: HTMLElement, col: keyof typeof colWidths) {
+    function onmousedown(e: MouseEvent) {
+      const th = node.closest('th') as HTMLElement;
+      resizing = { col, startX: e.clientX, startW: th.offsetWidth };
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    node.addEventListener('mousedown', onmousedown);
+    return { destroy() { node.removeEventListener('mousedown', onmousedown); } };
+  }
+
   $: brands = [...new Set($itemsStore.items.map(i => i.brand).filter(Boolean) as string[])].sort();
+  $: deviceTypes = [...new Set($itemsStore.items.map(i => i.device_type).filter(Boolean) as string[])].sort();
 
   $: displayItems = (() => {
     let items = [...$itemsStore.items];
@@ -43,6 +78,7 @@
       });
     }
     if (filterBrand) items = items.filter(i => i.brand === filterBrand);
+    if (filterDeviceType) items = items.filter(i => i.device_type === filterDeviceType);
     items.sort((a, b) => {
       let av: string | number | null = a[sortField];
       let bv: string | number | null = b[sortField];
@@ -56,7 +92,7 @@
     return items;
   })();
 
-  $: { filterBrand; filterAvail; sortField; sortDir; searchQuery; currentPage = 1; }
+  $: { filterBrand; filterAvail; filterDeviceType; sortField; sortDir; searchQuery; currentPage = 1; }
   $: pagedItems = displayItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   $: totalPages = Math.ceil(displayItems.length / PAGE_SIZE);
 
@@ -133,6 +169,8 @@
   }
 </script>
 
+<svelte:window on:mousemove={onResizeMove} on:mouseup={onResizeEnd} />
+
 <svelte:head>
   <title>Items - Scraping Shops</title>
 </svelte:head>
@@ -176,6 +214,15 @@
       {/each}
     </select>
     <select
+      bind:value={filterDeviceType}
+      class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+    >
+      <option value="">All types</option>
+      {#each deviceTypes as dt}
+        <option value={dt}>{dt}</option>
+      {/each}
+    </select>
+    <select
       bind:value={filterAvail}
       class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
@@ -192,38 +239,64 @@
   {:else if displayItems.length === 0}
     <p class="text-center text-slate-500 py-16">No items found</p>
   {:else}
-    <div class="bg-slate-900 rounded-lg border border-slate-700 overflow-hidden">
-      <table class="min-w-full divide-y divide-slate-800">
+    <div class="bg-slate-900 rounded-lg border border-slate-700 overflow-x-auto">
+      <table
+        class="w-full divide-y divide-slate-800"
+        style="table-layout: fixed;"
+      >
+        <colgroup>
+          <col style="width: {colWidths.article}px" />
+          <col style="width: {colWidths.name}px; min-width: 120px" />
+          <col style="width: {colWidths.brand}px" />
+          <col style="width: {colWidths.type}px" />
+          <col style="width: {colWidths.ean}px" />
+          <col style="width: {colWidths.rrp}px" />
+          <col style="width: {colWidths.status}px" />
+          <col style="width: {colWidths.links}px" />
+        </colgroup>
         <thead class="bg-slate-800">
           <tr>
             <th
-              class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-36 cursor-pointer hover:text-slate-200 select-none"
+              class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group"
               on:click={() => toggleSort('article')}
             >
               Article {sortField === 'article' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('article', e)} />
             </th>
             <th
-              class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none"
+              class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group overflow-hidden text-ellipsis whitespace-nowrap"
               on:click={() => toggleSort('name')}
             >
               Name {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('name', e)} />
             </th>
             <th
-              class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-28 cursor-pointer hover:text-slate-200 select-none"
+              class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group overflow-hidden whitespace-nowrap"
               on:click={() => toggleSort('brand')}
             >
               Brand {sortField === 'brand' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('brand', e)} />
             </th>
-            <th class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-28">Type</th>
-            <th class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-24">EAN</th>
+            <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
+              Type
+              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('type', e)} />
+            </th>
+            <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
+              EAN
+              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('ean', e)} />
+            </th>
             <th
-              class="px-4 py-2 text-right text-xs font-medium text-slate-400 uppercase tracking-wider w-32 cursor-pointer hover:text-slate-200 select-none"
+              class="px-2 py-1.5 text-right text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group overflow-hidden whitespace-nowrap"
               on:click={() => toggleSort('rrp_price')}
             >
               RRP {sortField === 'rrp_price' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('rrp', e)} />
             </th>
-            <th class="px-4 py-2 text-left text-xs font-medium text-slate-400 uppercase tracking-wider w-36">Status</th>
-            <th class="px-4 py-2 text-center text-xs font-medium text-slate-400 uppercase tracking-wider w-20">Links</th>
+            <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
+              Status
+              <span role="separator" aria-orientation="vertical" class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600" on:mousedown={(e) => onResizeStart('status', e)} />
+            </th>
+            <th class="px-2 py-1.5 text-center text-xs font-medium text-slate-400 uppercase tracking-wider overflow-hidden whitespace-nowrap">Links</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800">
@@ -235,34 +308,34 @@
                 {available ? 'border-l-2 border-green-400' : item.status ? 'border-l-2 border-red-400' : 'border-l-2 border-transparent'}"
               on:click={() => window.location.href = `/items/${item.id}`}
             >
-              <td class="px-4 py-1.5 font-mono text-xs text-slate-400">{item.article ?? '—'}</td>
-              <td class="px-4 py-1.5 text-sm font-medium text-slate-100">{item.name}</td>
-              <td class="px-4 py-1.5 text-sm text-slate-400">{item.brand ?? '—'}</td>
-              <td class="px-4 py-1.5 text-xs text-slate-500">{item.device_type ?? '—'}</td>
-              <td class="px-4 py-1.5 font-mono text-xs text-slate-500">{item.ean ?? '—'}</td>
-              <td class="px-4 py-1.5 text-right text-sm font-semibold text-slate-200">
+              <td class="px-2 py-1 font-mono text-xs text-slate-400 overflow-hidden text-ellipsis whitespace-nowrap">{item.article ?? '—'}</td>
+              <td class="px-2 py-1 text-xs font-medium text-slate-100 overflow-hidden text-ellipsis whitespace-nowrap">{item.name}</td>
+              <td class="px-2 py-1 text-xs text-slate-400 overflow-hidden text-ellipsis whitespace-nowrap">{item.brand ?? '—'}</td>
+              <td class="px-2 py-1 text-xs text-slate-500 overflow-hidden text-ellipsis whitespace-nowrap">{item.device_type ?? '—'}</td>
+              <td class="px-2 py-1 font-mono text-xs text-slate-500 overflow-hidden text-ellipsis whitespace-nowrap">{item.ean ?? '—'}</td>
+              <td class="px-2 py-1 text-right text-xs font-semibold text-slate-200 overflow-hidden whitespace-nowrap">
                 {#if item.rrp_price}
                   {item.rrp_price.toLocaleString('uk-UA')} ₴
                 {:else}
                   <span class="text-slate-600">—</span>
                 {/if}
               </td>
-              <td class="px-4 py-1.5 text-sm">
+              <td class="px-2 py-1 text-xs overflow-hidden">
                 {#if !item.status}
                   <span class="text-slate-600 text-xs">—</span>
                 {:else if available}
-                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-900/60 text-emerald-300">
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-emerald-900/60 text-emerald-300 whitespace-nowrap">
                     {item.status}
                   </span>
                 {:else}
-                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-900/40 text-red-400">
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-red-900/40 text-red-400 whitespace-nowrap">
                     {item.status}
                   </span>
                 {/if}
               </td>
-              <td class="px-4 py-1.5 text-center">
+              <td class="px-2 py-1 text-center">
                 {#if item.partner_link_count > 0}
-                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold bg-violet-900/60 text-violet-300">
+                  <span class="inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-semibold bg-violet-900/60 text-violet-300">
                     {item.partner_link_count}
                   </span>
                 {:else}
