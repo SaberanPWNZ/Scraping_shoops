@@ -1,8 +1,11 @@
+import asyncio
 import json
+import random
 import re
 import logging
 from dataclasses import dataclass, field
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 from scrapling import Selector
@@ -26,11 +29,16 @@ _AVAILABILITY_MAP = {
 _IN_STOCK_STRINGS = {'в наявності', 'доступно', 'є в наявності', 'in stock', 'disponible'}
 _OUT_OF_STOCK_STRINGS = {'немає', 'недоступно', 'out of stock', 'sold out', 'нет в наличии', 'закінчився', 'відсутній', 'немає в наявності', 'нет в наличии'}
 
+_USER_AGENTS = [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0',
+]
+
 _DEFAULT_HEADERS = {
-    'User-Agent': (
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-        '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-    ),
+    'User-Agent': _USER_AGENTS[0],
     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
     'Accept-Language': 'uk-UA,uk;q=0.9,en-US;q=0.8,en;q=0.7',
     'Referer': 'https://www.google.com/',
@@ -73,10 +81,24 @@ class ProductScraper:
     def __init__(self, timeout: int = 30, max_retries: int = 2):
         self._timeout = timeout
         self._max_retries = max_retries
+        self._domain_last_request: dict[str, float] = {}
+
+    async def _domain_delay(self, url: str) -> None:
+        import time
+        domain = urlparse(url).netloc
+        last = self._domain_last_request.get(domain, 0)
+        elapsed = time.monotonic() - last
+        delay = random.uniform(1.0, 3.0)
+        if elapsed < delay:
+            await asyncio.sleep(delay - elapsed)
+        self._domain_last_request[domain] = time.monotonic()
 
     async def scrape(self, url: str) -> Optional[ScrapedProduct]:
+        await self._domain_delay(url)
         if 'exe.ua' in url:
             html = await self._fetch_with_impersonation(url)
+            if not html:
+                html = await self._fetch(url)
             if html:
                 result = (
                     self._from_exe_canvas(html)
@@ -88,9 +110,11 @@ class ProductScraper:
                     return result
         if 'wo.ua' in url:
             html = await self._fetch_with_impersonation(url)
+            if not html:
+                html = await self._fetch(url)
             if html:
                 result = (
-                    self._from_jsonld(html)
+                    self._from_wo_css(html)
                     or self._from_css(html)
                     or self._from_meta(html)
                 )
@@ -116,18 +140,26 @@ class ProductScraper:
         return None
 
     async def _fetch(self, url: str) -> Optional[str]:
+        headers = {**_DEFAULT_HEADERS, 'User-Agent': random.choice(_USER_AGENTS)}
         for attempt in range(self._max_retries):
             try:
                 async with httpx.AsyncClient(
                     timeout=self._timeout,
-                    headers=_DEFAULT_HEADERS,
+                    headers=headers,
                     follow_redirects=True,
                 ) as client:
                     response = await client.get(url)
+                    if response.status_code in (429, 503):
+                        wait = min(2 ** attempt * 2, 16) + random.uniform(0, 1)
+                        logger.warning(f"Rate limited on {url}, waiting {wait:.1f}s")
+                        await asyncio.sleep(wait)
+                        continue
                     response.raise_for_status()
                     return response.text
             except httpx.HTTPError as e:
                 logger.warning(f"Fetch attempt {attempt + 1} failed for {url}: {e}")
+                if attempt < self._max_retries - 1:
+                    await asyncio.sleep(random.uniform(1.0, 2.0))
         return None
 
     def _from_exe_canvas(self, html: str) -> Optional[ScrapedProduct]:
@@ -191,6 +223,62 @@ class ProductScraper:
             availability=availability,
             raw_data={'source': 'exe_canvas'},
         )
+
+    def _from_wo_css(self, html: str) -> Optional[ScrapedProduct]:
+        try:
+            page = Selector(html)
+            price_el = page.css('[class*="price-new"],[class*="price_new"],[class*="PriceAndBuy__price-new"],[class*="price-current"]').first
+            if not price_el:
+                return None
+            price = _clean_price(re.sub(r'[^\d,.]', '', price_el.text or ''))
+            if not price:
+                return None
+            h1 = page.css('h1').first
+            title = h1.text.strip() if h1 else ''
+            if not title:
+                og = page.css('meta[property="og:title"]').first
+                title = (og.attrib.get('content') or '') if og else ''
+            if not title:
+                return None
+            availability = 'unknown'
+            avail_el = page.css('[itemprop="availability"]').first
+            if avail_el:
+                val = (avail_el.attrib.get('href') or avail_el.attrib.get('content') or avail_el.text or '').strip()
+                if val:
+                    availability = _normalize_availability(val)
+            if availability == 'unknown':
+                for el in page.css('button,a'):
+                    if any(w in (el.text or '').lower() for w in ('купити', 'в кошик', 'замовити', 'в 1 клік', 'add to cart')):
+                        availability = 'in_stock'
+                        break
+            if availability == 'unknown':
+                for s in page.css('script[type="application/ld+json"]'):
+                    try:
+                        d = json.loads(s.text)
+                        cands = d.get('@graph', [d]) if isinstance(d, dict) else d
+                        if not isinstance(cands, list): cands = [cands]
+                        for item in cands:
+                            if isinstance(item, dict) and item.get('@type') in ('Product', 'product'):
+                                offers = item.get('offers', {})
+                                if isinstance(offers, list): offers = offers[0] if offers else {}
+                                avail = offers.get('availability', '')
+                                if avail:
+                                    availability = _normalize_availability(avail)
+                                    break
+                    except Exception:
+                        pass
+            og_img = page.css('meta[property="og:image"]').first
+            image = og_img.attrib.get('content') if og_img else None
+            return ScrapedProduct(
+                title=title,
+                price=price,
+                availability=availability,
+                image_url=image,
+                raw_data={'source': 'wo_css'},
+            )
+        except Exception as e:
+            logger.error(f"wo.ua CSS extraction failed: {e}")
+        return None
 
     def _from_jsonld(self, html: str) -> Optional[ScrapedProduct]:
         try:
