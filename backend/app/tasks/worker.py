@@ -360,15 +360,17 @@ async def _async_scrape_item_link(link_id: int) -> None:
         link_html = f'<a href="{link.partner_url}">перейти</a>'
         rrp = item.rrp_price if item else None
 
-        if old_price is not None and price_val is not None and old_price != price_val:
+        price_changed = old_price is not None and price_val is not None and old_price != price_val
+
+        if price_changed:
             direction = "📈" if price_val > old_price else "📉"
             if rrp:
                 if price_val < rrp:
                     rrp_line = f"\n🔴 Нижче РРЦ ({rrp} ₴)"
                 elif price_val == rrp:
-                    rrp_line = f"\n🟡 Рівно РРЦ ({rrp} ₴)"
+                    rrp_line = f"\n� Рівно РРЦ ({rrp} ₴)"
                 else:
-                    rrp_line = f"\n🟢 Вище РРЦ ({rrp} ₴)"
+                    rrp_line = f"\n🟡 Вище РРЦ ({rrp} ₴)"
             else:
                 rrp_line = ""
             msg = (
@@ -396,13 +398,11 @@ async def _async_scrape_item_link(link_id: int) -> None:
             )
             await _send_telegram_message(msg)
 
-        if price_val is not None and rrp is not None:
+        if not price_changed and price_val is not None and rrp is not None:
             old_was_above = old_price is None or old_price >= rrp
-            now_below = price_val < rrp
             old_was_below = old_price is not None and old_price < rrp
-            now_above = price_val >= rrp
 
-            if old_was_above and now_below:
+            if old_was_above and price_val < rrp:
                 msg = (
                     f"🔴 <b>Ціна опустилась нижче РРЦ</b>\n"
                     f"{item_name}\n"
@@ -412,9 +412,11 @@ async def _async_scrape_item_link(link_id: int) -> None:
                     f"{link_html}"
                 )
                 await _send_telegram_message(msg)
-            elif old_was_below and now_above:
+            elif old_was_below and price_val >= rrp:
+                label = "рівна РРЦ" if price_val == rrp else "повернулась вище РРЦ"
+                circle = "�" if price_val == rrp else "🟡"
                 msg = (
-                    f"🟢 <b>Ціна повернулась вище РРЦ</b>\n"
+                    f"{circle} <b>Ціна {label}</b>\n"
                     f"{item_name}\n"
                     f"{link.partner_article}\n"
                     f"Партнер: {partner_name}\n"
