@@ -314,20 +314,28 @@ class ProductScraper:
         if isinstance(offers, list):
             offers = offers[0] if offers else None
         if isinstance(offers, dict):
-            price = _clean_price(offers.get('price'))
-            if price is None:
+            offer_type = (offers.get('@type') or '').strip()
+
+            if offer_type == 'AggregateOffer':
+                price = _clean_price(offers.get('lowPrice'))
+                high = _clean_price(offers.get('highPrice'))
+                if high and price and high > price:
+                    rrp_price = high
+            else:
+                offer_price = _clean_price(offers.get('price'))
+
+                _LIST_PRICE_TYPES = {
+                    'https://schema.org/listprice',
+                    'https://schema.org/msrp',
+                    'listprice',
+                    'msrp',
+                }
+                sale_price = None
+                list_price = None
                 specs = offers.get('priceSpecification', [])
                 if isinstance(specs, dict):
                     specs = [specs]
-                if isinstance(specs, list) and specs:
-                    _LIST_PRICE_TYPES = {
-                        'https://schema.org/listprice',
-                        'https://schema.org/msrp',
-                        'listprice',
-                        'msrp',
-                    }
-                    sale_price = None
-                    list_price = None
+                if isinstance(specs, list):
                     for spec in specs:
                         if not isinstance(spec, dict):
                             continue
@@ -339,17 +347,24 @@ class ProductScraper:
                         else:
                             if sale_price is None:
                                 sale_price = p
-                    if sale_price is not None:
-                        price = sale_price
-                        if list_price and list_price > sale_price:
-                            rrp_price = list_price
-                    elif list_price is not None:
-                        price = list_price
+
+                if sale_price is not None:
+                    price = sale_price
+                    if list_price and list_price > sale_price:
+                        rrp_price = list_price
+                    elif offer_price and offer_price > sale_price and rrp_price is None:
+                        rrp_price = offer_price
+                elif list_price is not None:
+                    price = list_price
+                else:
+                    price = offer_price
+
+                if rrp_price is None:
+                    high = _clean_price(offers.get('highPrice'))
+                    if high and price and high > price:
+                        rrp_price = high
+
             availability = _normalize_availability(offers.get('availability', ''))
-            if rrp_price is None:
-                high = _clean_price(offers.get('highPrice'))
-                if high and price and high > price:
-                    rrp_price = high
 
         image = data.get('image')
         if isinstance(image, list):
@@ -428,12 +443,12 @@ class ProductScraper:
 
             price = None
             for sel in (
-                '[itemprop="price"]',
                 '[class*="price-new"]',
                 '[class*="price_new"]',
                 '[class*="special-price"]',
                 '[class*="sale-price"]',
                 '[class*="discount-price"]',
+                '[itemprop="price"]',
                 '.product-price',
                 '[data-price]',
                 '[class*="price"]',
