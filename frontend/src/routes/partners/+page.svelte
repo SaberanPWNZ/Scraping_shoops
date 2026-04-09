@@ -25,13 +25,13 @@
       newWebSite = '';
       showForm = false;
     } catch (e: any) {
-      formError = e.response?.data?.detail || 'Failed to create partner';
+      formError = e.response?.data?.detail || 'Не вдалося створити партнера';
     }
     saving = false;
   }
 
   async function handleDelete(id: number, name: string) {
-    if (!confirm(`Delete partner "${name}"?`)) return;
+    if (!confirm(`Видалити партнера "${name}"?`)) return;
     try {
       await partnersStore.delete(id);
     } catch {}
@@ -39,27 +39,27 @@
 </script>
 
 <svelte:head>
-  <title>Partners - Scraping Shops</title>
+  <title>Партнери - Scraping Shops</title>
 </svelte:head>
 
 <div class="max-w-5xl mx-auto px-3 lg:px-5 py-8">
   <div class="flex items-center justify-between mb-8">
-    <h1 class="text-3xl font-bold text-slate-100">Partners</h1>
+    <h1 class="text-3xl font-bold text-slate-100">Партнери</h1>
     <Button on:click={() => { showForm = !showForm; formError = ''; }}>
-      {showForm ? 'Cancel' : '+ Add Partner'}
+      {showForm ? 'Скасувати' : '+ Додати партнера'}
     </Button>
   </div>
 
   {#if showForm}
-    <Card title="New Partner">
+    <Card title="Новий партнер">
       <div class="space-y-3">
-        <Input bind:value={newName} placeholder="Partner name *" />
-        <Input bind:value={newWebSite} placeholder="Website URL (optional)" />
+        <Input bind:value={newName} placeholder="Назва партнера *" />
+        <Input bind:value={newWebSite} placeholder="Веб-сайт (необов'язково)" />
         {#if formError}
           <p class="text-sm text-red-400">{formError}</p>
         {/if}
         <Button on:click={handleCreate} disabled={saving || !newName.trim()} fullWidth>
-          {saving ? 'Saving...' : 'Create'}
+          {saving ? 'Збереження...' : 'Створити'}
         </Button>
       </div>
     </Card>
@@ -67,7 +67,7 @@
 
   {#if $partnersStore.loading}
     <Card>
-      <p class="text-center text-slate-400 py-8">Loading partners...</p>
+      <p class="text-center text-slate-400 py-8">Завантаження партнерів...</p>
     </Card>
   {:else if $partnersStore.error}
     <Card>
@@ -75,7 +75,7 @@
     </Card>
   {:else if $partnersStore.partners.length === 0}
     <Card>
-      <p class="text-center text-slate-400 py-8">No partners found</p>
+      <p class="text-center text-slate-400 py-8">Немає партнерів</p>
     </Card>
   {:else}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -91,7 +91,7 @@
             <button
               on:click={() => handleDelete(partner.id, partner.name)}
               class="ml-2 text-slate-500 hover:text-red-400 transition-colors flex-shrink-0"
-              title="Delete"
+              title="Видалити"
             >
               ✕
             </button>
@@ -100,7 +100,7 @@
             <span
               class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {partner.is_active ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-800 text-slate-500'}"
             >
-              {partner.is_active ? 'Active' : 'Inactive'}
+              {partner.is_active ? 'Активний' : 'Неактивний'}
             </span>
           </div>
         </div>
