@@ -27,7 +27,7 @@ _AVAILABILITY_MAP = {
 }
 
 _IN_STOCK_STRINGS = {'в наявності', 'доступно', 'є в наявності', 'in stock', 'disponible'}
-_OUT_OF_STOCK_STRINGS = {'немає', 'недоступно', 'out of stock', 'sold out', 'нет в наличии', 'закінчився', 'відсутній', 'немає в наявності', 'нет в наличии'}
+_OUT_OF_STOCK_STRINGS = {'немає', 'недоступно', 'out of stock', 'sold out', 'нет в наличии', 'закінчився', 'відсутній', 'немає в наявності'}
 
 _USER_AGENTS = [
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
@@ -75,6 +75,9 @@ def _normalize_availability(value: str) -> str:
     low = value.lower().strip().rstrip('/')
     short = low.split('/')[-1]
     return _AVAILABILITY_MAP.get(short, _AVAILABILITY_MAP.get(low, 'unknown'))
+
+
+_BROWSER_SEMAPHORE = asyncio.Semaphore(3)
 
 
 class ProductScraper:
@@ -130,13 +133,14 @@ class ProductScraper:
         )
 
     async def _fetch_with_impersonation(self, url: str) -> Optional[str]:
-        try:
-            from curl_cffi.requests import AsyncSession
-            async with AsyncSession() as session:
-                response = await session.get(url, impersonate='chrome110', timeout=self._timeout)
-                return response.text
-        except Exception as e:
-            logger.warning(f"Impersonated fetch failed for {url}: {e}")
+        async with _BROWSER_SEMAPHORE:
+            try:
+                from curl_cffi.requests import AsyncSession
+                async with AsyncSession() as session:
+                    response = await session.get(url, impersonate='chrome110', timeout=self._timeout)
+                    return response.text
+            except Exception as e:
+                logger.warning("Impersonated fetch failed for %s: %s", url, e)
         return None
 
     async def _fetch(self, url: str) -> Optional[str]:
@@ -151,13 +155,13 @@ class ProductScraper:
                     response = await client.get(url)
                     if response.status_code in (429, 503):
                         wait = min(2 ** attempt * 2, 16) + random.uniform(0, 1)
-                        logger.warning(f"Rate limited on {url}, waiting {wait:.1f}s")
+                        logger.warning("Rate limited on %s, waiting %.1fs", url, wait)
                         await asyncio.sleep(wait)
                         continue
                     response.raise_for_status()
                     return response.text
             except httpx.HTTPError as e:
-                logger.warning(f"Fetch attempt {attempt + 1} failed for {url}: {e}")
+                logger.warning("Fetch attempt %d failed for %s: %s", attempt + 1, url, e)
                 if attempt < self._max_retries - 1:
                     await asyncio.sleep(random.uniform(1.0, 2.0))
         return None
@@ -195,7 +199,7 @@ class ProductScraper:
                 digits = digits[:-1]
             price = float(digits) if digits else None
         except Exception as e:
-            logger.error(f"exe.ua canvas extraction failed: {e}")
+            logger.error("exe.ua canvas extraction failed: %s", e)
             return None
 
         try:
@@ -213,7 +217,7 @@ class ProductScraper:
                 if val:
                     availability = _normalize_availability(val)
         except Exception as e:
-            logger.error(f"exe.ua page parse failed: {e}")
+            logger.error("exe.ua page parse failed: %s", e)
             title = ''
             availability = 'unknown'
 
@@ -277,7 +281,7 @@ class ProductScraper:
                 raw_data={'source': 'wo_css'},
             )
         except Exception as e:
-            logger.error(f"wo.ua CSS extraction failed: {e}")
+            logger.error("wo.ua CSS extraction failed: %s", e)
         return None
 
     def _from_jsonld(self, html: str) -> Optional[ScrapedProduct]:
@@ -297,7 +301,7 @@ class ProductScraper:
                 except (json.JSONDecodeError, AttributeError):
                     continue
         except Exception as e:
-            logger.error(f"JSON-LD extraction failed: {e}")
+            logger.error("JSON-LD extraction failed: %s", e)
         return None
 
     def _parse_jsonld(self, data: dict) -> Optional[ScrapedProduct]:
@@ -404,7 +408,7 @@ class ProductScraper:
                 raw_data={'source': 'og_meta'},
             )
         except Exception as e:
-            logger.error(f"Meta extraction failed: {e}")
+            logger.error("Meta extraction failed: %s", e)
         return None
 
     def _from_css(self, html: str) -> Optional[ScrapedProduct]:
@@ -522,5 +526,5 @@ class ProductScraper:
                 raw_data={'source': 'css'},
             )
         except Exception as e:
-            logger.error(f"CSS extraction failed: {e}")
+            logger.error("CSS extraction failed: %s", e)
         return None
