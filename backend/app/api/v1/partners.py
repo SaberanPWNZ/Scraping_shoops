@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.domain.models.item import Item, ItemPartnerLink, ScrapingTask
-from app.domain.models.partner import Partner, PartnerItem
+from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
+from app.domain.models.partner import Partner
 from app.domain.models.user import User
 
 router = APIRouter()
@@ -62,12 +62,12 @@ class PartnerUpdate(BaseModel):
 
 class PartnerItemOut(BaseModel):
     id: int
-    article: str
+    article: Optional[str] = None
+    partner_url: str
     price: Optional[float] = None
-    status: Optional[str] = None
     availability: Optional[str] = None
-    item_id: Optional[int] = None
-    item_name: Optional[str] = None
+    item_id: int
+    item_name: str
     item_rrp_price: Optional[float] = None
 
 
@@ -140,46 +140,45 @@ async def get_partner(slug: str, db: AsyncSession = Depends(get_db)):
     if not partner:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
 
-    pi_result = await db.execute(
-        select(PartnerItem)
-        .where(PartnerItem.partner_id == partner.id)
-        .order_by(PartnerItem.updated_at.desc())
+    links_result = await db.execute(
+        select(ItemPartnerLink)
+        .where(
+            ItemPartnerLink.partner_id == partner.id,
+            ItemPartnerLink.is_active == True,
+        )
+        .order_by(ItemPartnerLink.created_at.desc())
     )
-    partner_items = pi_result.scalars().all()
+    links = links_result.scalars().all()
 
     items_out = []
-    for pi in partner_items:
-        link_result = await db.execute(
-            select(ItemPartnerLink)
-            .where(
-                ItemPartnerLink.partner_id == partner.id,
-                ItemPartnerLink.partner_article == pi.article,
-                ItemPartnerLink.is_active == True,
-            )
-            .limit(1)
-        )
-        link = link_result.scalar_one_or_none()
+    for link in links:
+        item = await db.get(Item, link.item_id)
+        if not item:
+            continue
 
-        item_id = None
-        item_name = None
-        item_rrp = None
-        if link:
-            item = await db.get(Item, link.item_id)
-            if item:
-                item_id = item.id
-                item_name = item.name
-                item_rrp = float(item.rrp_price) if item.rrp_price else None
+        ip_result = await db.execute(
+            select(ItemPrice).where(
+                ItemPrice.item_id == link.item_id,
+                ItemPrice.partner_id == partner.id,
+            )
+        )
+        item_price = ip_result.scalar_one_or_none()
+
+        price = float(item_price.price) if item_price and item_price.price is not None else None
+        availability = None
+        if item_price:
+            availability = 'in_stock' if item_price.is_available else 'out_of_stock'
 
         items_out.append(
             PartnerItemOut(
-                id=pi.id,
-                article=pi.article,
-                price=float(pi.price) if pi.price else None,
-                status=pi.status,
-                availability=pi.availability,
-                item_id=item_id,
-                item_name=item_name,
-                item_rrp_price=item_rrp,
+                id=link.id,
+                article=link.partner_article,
+                partner_url=link.partner_url,
+                price=price,
+                availability=availability,
+                item_id=item.id,
+                item_name=item.name,
+                item_rrp_price=float(item.rrp_price) if item.rrp_price else None,
             )
         )
 
