@@ -259,7 +259,12 @@ def scrape_item_link(self, link_id: int):
 
 
 async def _send_telegram_message(text: str) -> None:
-    await _notify_admins_error(text)
+    if not settings.TELEGRAM_BOT_TOKEN:
+        return
+    chat_id = settings.TELEGRAM_CHAT_ID
+    if not chat_id:
+        return
+    await _send_telegram_to(chat_id, text)
 
 
 async def _send_telegram_to(chat_id: str, text: str) -> None:
