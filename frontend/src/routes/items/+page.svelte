@@ -173,6 +173,7 @@
     <h1 class="text-2xl font-bold text-slate-100">Items <span class="text-base font-normal text-slate-500 ml-2">{displayItems.length}</span></h1>
     <button
       on:click={handleScrapeAll}
+      aria-label={scraping ? 'Stop price refresh' : 'Refresh all prices'}
       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium
         {scraping ? 'bg-slate-700 text-violet-300 border border-slate-600' : 'bg-violet-600 hover:bg-violet-700 text-white'}
         transition-colors"
@@ -241,8 +242,8 @@
           <col style="width: {colWidths.article}px" />
           <col style="width: {colWidths.name}px; min-width: 120px" />
           <col style="width: {colWidths.brand}px" />
-          <col style="width: {colWidths.type}px" />
-          <col style="width: {colWidths.ean}px" />
+          <col class="hidden md:table-column" style="width: {colWidths.type}px" />
+          <col class="hidden lg:table-column" style="width: {colWidths.ean}px" />
           <col style="width: {colWidths.rrp}px" />
           <col style="width: {colWidths.status}px" />
           <col style="width: {colWidths.links}px" />
@@ -270,11 +271,11 @@
               Brand {sortField === 'brand' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
               <span use:resizeHandle={'brand'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
-            <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
+            <th class="hidden md:table-cell px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
               Type
               <span use:resizeHandle={'type'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
-            <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
+            <th class="hidden lg:table-cell px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
               EAN
               <span use:resizeHandle={'ean'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
@@ -304,8 +305,8 @@
               <td class="px-2 py-1 font-mono text-xs text-slate-400 overflow-hidden text-ellipsis whitespace-nowrap">{item.article ?? '—'}</td>
               <td class="px-2 py-1 text-xs font-medium text-slate-100 overflow-hidden text-ellipsis whitespace-nowrap">{item.name}</td>
               <td class="px-2 py-1 text-xs text-slate-400 overflow-hidden text-ellipsis whitespace-nowrap">{item.brand ?? '—'}</td>
-              <td class="px-2 py-1 text-xs text-slate-500 overflow-hidden text-ellipsis whitespace-nowrap">{item.device_type ?? '—'}</td>
-              <td class="px-2 py-1 font-mono text-xs text-slate-500 overflow-hidden text-ellipsis whitespace-nowrap">{item.ean ?? '—'}</td>
+              <td class="hidden md:table-cell px-2 py-1 text-xs text-slate-500 overflow-hidden text-ellipsis whitespace-nowrap">{item.device_type ?? '—'}</td>
+              <td class="hidden lg:table-cell px-2 py-1 font-mono text-xs text-slate-500 overflow-hidden text-ellipsis whitespace-nowrap">{item.ean ?? '—'}</td>
               <td class="px-2 py-1 text-right text-xs font-semibold text-slate-200 overflow-hidden whitespace-nowrap">
                 {#if item.rrp_price}
                   {item.rrp_price.toLocaleString('uk-UA')} ₴
