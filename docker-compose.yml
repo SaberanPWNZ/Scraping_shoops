@@ -96,7 +96,7 @@ services:
     depends_on:
       - db
       - redis
-    command: celery -A app.tasks.worker worker --beat --loglevel=info
+    command: celery -A app.tasks.worker worker --beat --loglevel=info --concurrency=8 --max-memory-per-child=512000
 
   frontend:
     build:

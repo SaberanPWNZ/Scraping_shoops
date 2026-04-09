@@ -25,6 +25,7 @@ celery_app.conf.update(
     task_time_limit=600,
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
+    worker_max_memory_per_child=512000,
 )
 
 celery_app.conf.beat_schedule = {
@@ -44,35 +45,41 @@ celery_app.conf.beat_schedule = {
     bind=True,
     max_retries=3,
     default_retry_delay=60,
+    rate_limit="20/m",
 )
 def scrape_product_url(self, product_url_id: int):
     try:
         asyncio.run(_async_scrape(product_url_id))
     except Exception as exc:
-        logger.error(f"scrape_product_url failed for id={product_url_id}: {exc}")
-        raise self.retry(exc=exc)
+        countdown = 2 ** self.request.retries * 60
+        logger.error("scrape_product_url failed for id=%s (retry in %ss): %s", product_url_id, countdown, exc)
+        raise self.retry(exc=exc, countdown=countdown)
 
 
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")
 def refresh_all_tracked_urls():
+    import redis
+    r = redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    lock = r.lock("refresh_all_lock", timeout=3600, blocking=False)
+    if not lock.acquire(blocking=False):
+        logger.info("refresh_all_tracked_urls: skipped — previous run still active")
+        return
     try:
         asyncio.run(_async_refresh_all())
     except Exception as exc:
         logger.error("refresh_all_tracked_urls failed: %s", exc)
+    finally:
+        try:
+            lock.release()
+        except redis.exceptions.LockNotOwnedError:
+            pass
 
 
 async def _async_scrape(product_url_id: int) -> None:
     from sqlalchemy import select
 
     from app.core.database import AsyncSessionLocal
-    from app.domain.models.item import ItemPartnerLink, ItemPrice
-    from app.domain.models.partner import (
-        PartnerItem,
-        PriceHistory,
-        ProductData,
-        ProductURL,
-        URLMatch,
-    )
+    from app.domain.models.partner import ProductData, ProductURL
     from app.services.scraping.product_scraper import ProductScraper
 
     async with AsyncSessionLocal() as db:
@@ -86,7 +93,7 @@ async def _async_scrape(product_url_id: int) -> None:
         )
         scraped = await scraper.scrape(url_obj.url)
         if not scraped:
-            logger.warning(f"Scraping produced no data for URL {url_obj.url}")
+            logger.warning("Scraping produced no data for URL %s", url_obj.url)
             await _notify_admins_error(
                 f"\u26a0\ufe0f <b>\u0414\u0430\u043d\u0456 \u043d\u0435 \u043e\u043d\u043e\u0432\u0438\u043b\u0438\u0441\u044c (ProductURL)</b>\nURL: {url_obj.url}"
             )
@@ -198,21 +205,29 @@ async def _async_refresh_all() -> None:
         await _notify_admins_error(f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {exc}")
         return
 
-    for url_id in url_ids:
-        scrape_product_url.delay(url_id)
+    BATCH_SIZE = 50
+    for i, url_id in enumerate(url_ids):
+        scrape_product_url.apply_async(args=[url_id], countdown=(i // BATCH_SIZE) * 30)
 
-    for link_id in link_ids:
-        scrape_item_link.delay(link_id)
+    for i, link_id in enumerate(link_ids):
+        scrape_item_link.apply_async(args=[link_id], countdown=(i // BATCH_SIZE) * 30)
 
-    logger.info("_async_refresh_all: queued %s product URLs + %s partner links", len(url_ids), len(link_ids))
+    logger.info("_async_refresh_all: queued %s product URLs + %s partner links (batched)", len(url_ids), len(link_ids))
 
 
-@celery_app.task(name="app.tasks.worker.scrape_item_link")
-def scrape_item_link(link_id: int):
+@celery_app.task(
+    name="app.tasks.worker.scrape_item_link",
+    bind=True,
+    max_retries=3,
+    rate_limit="20/m",
+)
+def scrape_item_link(self, link_id: int):
     try:
         asyncio.run(_async_scrape_item_link(link_id))
     except Exception as exc:
-        logger.error("scrape_item_link task failed for link_id=%s: %s", link_id, exc)
+        countdown = 2 ** self.request.retries * 60
+        logger.error("scrape_item_link failed for link_id=%s (retry in %ss): %s", link_id, countdown, exc)
+        raise self.retry(exc=exc, countdown=countdown)
 
 
 async def _send_telegram_message(text: str) -> None:
