@@ -143,8 +143,8 @@ async def _async_scrape(product_url_id: int) -> None:
 async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
     from sqlalchemy import select
 
-    from app.domain.models.item import ItemPartnerLink
-    from app.domain.models.partner import PartnerItem, PriceHistory, URLMatch
+    from app.domain.models.item import Item, ItemPartnerLink
+    from app.domain.models.partner import Partner, PartnerItem, PriceHistory, URLMatch
 
     match_result = await db.execute(
         select(URLMatch).where(
@@ -173,9 +173,37 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
     )
     partner_item = pi_result.scalar_one_or_none()
     if partner_item:
+        from decimal import Decimal
+        old_pi_price = partner_item.price
         partner_item.price = scraped.price
         partner_item.availability = scraped.availability or partner_item.availability
         db.add(PriceHistory(partner_item_id=partner_item.id, price=scraped.price))
+
+        if old_pi_price is not None and scraped.price is not None:
+            new_dec = Decimal(str(scraped.price))
+            if old_pi_price != new_dec:
+                direction = "📈" if new_dec > old_pi_price else "📉"
+                item_obj = await db.get(Item, link.item_id)
+                partner_obj = await db.get(Partner, link.partner_id)
+                item_name = item_obj.name if item_obj else str(link.item_id)
+                partner_name = partner_obj.name if partner_obj else str(link.partner_id)
+                rrp = item_obj.rrp_price if item_obj else None
+                rrp_line = ""
+                if rrp:
+                    if new_dec < rrp:
+                        rrp_line = f"\n🔴 Нижче РРЦ ({rrp} ₴)"
+                    elif new_dec > rrp:
+                        rrp_line = f"\n🟡 Вище РРЦ ({rrp} ₴)"
+                    else:
+                        rrp_line = f"\n🟢 Рівно РРЦ ({rrp} ₴)"
+                msg = (
+                    f"💰 <b>Зміна ціни</b> {direction}\n"
+                    f"{item_name}\n"
+                    f"Партнер: {partner_name}\n"
+                    f"Ціна: {old_pi_price} ₴ → {new_dec} ₴{rrp_line}\n"
+                    f'<a href="{url}">перейти</a>'
+                )
+                await _notify_admins_error(msg)
 
 
 async def _async_refresh_all() -> None:
@@ -231,18 +259,7 @@ def scrape_item_link(self, link_id: int):
 
 
 async def _send_telegram_message(text: str) -> None:
-    if not settings.TELEGRAM_BOT_TOKEN:
-        return
-    chat_id = settings.TELEGRAM_CHAT_ID or (str(settings.TELEGRAM_ADMIN_IDS[0]) if settings.TELEGRAM_ADMIN_IDS else None)
-    if not chat_id:
-        return
-    import httpx as _httpx
-    url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
-    try:
-        async with _httpx.AsyncClient(timeout=10) as client:
-            await client.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
-    except Exception as e:
-        logger.warning("Telegram notification failed: %s", e)
+    await _notify_admins_error(text)
 
 
 async def _send_telegram_to(chat_id: str, text: str) -> None:
