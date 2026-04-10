@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/stores';
+  import { goto } from '$app/navigation';
   import { onMount, onDestroy } from 'svelte';
   import { itemsApi, type ItemDetail } from '$lib/api/items';
   import { partnersApi, type Partner } from '$lib/api/partners';
@@ -32,7 +33,12 @@
   let deviceTypeSaving = false;
   let deviceTypeSaved = false;
 
+  let editingLinkId: number | null = null;
+  let editLinkUrl = '';
+  let editLinkArticle = '';
+  let editLinkSaving = false;
 
+  let deleting = false;
 
   async function loadDeviceTypes() {
     try {
@@ -60,8 +66,6 @@
     } catch {}
     deviceTypeSaving = false;
   }
-
-
 
   let showNewPartner = false;
   let newPartnerName = '';
@@ -92,9 +96,8 @@
       const res = await itemsApi.get(itemId);
       item = res.data;
       deviceType = res.data.device_type ?? '';
-
     } catch (e: any) {
-      error = e.response?.data?.detail || 'Failed to load item';
+      error = e.response?.data?.detail || 'Не вдалось завантажити товар';
     }
     loading = false;
   }
@@ -161,17 +164,56 @@
       await loadItem();
       await handleScrape();
     } catch (e: any) {
-      linkError = e.response?.data?.detail || 'Failed to add link';
+      linkError = e.response?.data?.detail || 'Не вдалось додати посилання';
     }
     linkSaving = false;
   }
 
   async function handleDeleteLink(linkId: number) {
-    if (!confirm('Remove this link?')) return;
+    if (!confirm('Видалити це посилання?')) return;
     try {
       await itemsApi.deleteLink(linkId);
       await loadItem();
     } catch {}
+  }
+
+  function startEditLink(pp: { link_id: number | null; partner_url: string | null; partner_article: string | null }) {
+    if (!pp.link_id) return;
+    editingLinkId = pp.link_id;
+    editLinkUrl = pp.partner_url || '';
+    editLinkArticle = pp.partner_article || '';
+  }
+
+  function cancelEditLink() {
+    editingLinkId = null;
+    editLinkUrl = '';
+    editLinkArticle = '';
+  }
+
+  async function saveEditLink() {
+    if (!editingLinkId || !editLinkUrl.trim()) return;
+    editLinkSaving = true;
+    try {
+      await itemsApi.updateLink(editingLinkId, {
+        partner_url: editLinkUrl.trim(),
+        partner_article: editLinkArticle.trim(),
+      });
+      editingLinkId = null;
+      await loadItem();
+    } catch {}
+    editLinkSaving = false;
+  }
+
+  async function handleDeleteItem() {
+    if (!confirm('Видалити цей товар? Всі посилання та ціни також будуть видалені.')) return;
+    deleting = true;
+    try {
+      await itemsApi.delete(itemId);
+      goto('/items');
+    } catch (e: any) {
+      error = e.response?.data?.detail || 'Не вдалось видалити товар';
+      deleting = false;
+    }
   }
 
   async function handleCreatePartner() {
@@ -189,24 +231,24 @@
       newPartnerSite = '';
       showNewPartner = false;
     } catch (e: any) {
-      newPartnerError = e.response?.data?.detail || 'Failed to create partner';
+      newPartnerError = e.response?.data?.detail || 'Не вдалось створити партнера';
     }
     newPartnerSaving = false;
   }
 </script>
 
 <svelte:head>
-  <title>{item?.name || 'Item'} - Scraping Shops</title>
+  <title>{item?.name || 'Товар'} - Scraping Shops</title>
 </svelte:head>
 
 <div class="px-3 lg:px-5 py-8">
   <div class="mb-6">
-    <a href="/items" class="text-sm text-slate-400 hover:text-violet-400">← Back to Items</a>
+    <a href="/items" class="text-sm text-slate-400 hover:text-violet-400">← Назад до товарів</a>
   </div>
 
   {#if loading}
     <Card>
-      <p class="text-center text-slate-400 py-8">Loading item...</p>
+      <p class="text-center text-slate-400 py-8">Завантаження...</p>
     </Card>
   {:else if error}
     <Card>
@@ -214,24 +256,33 @@
     </Card>
   {:else if item}
     <div class="mb-8">
-      <h1 class="text-2xl font-bold text-slate-100 mb-4">{item.name}</h1>
+      <div class="flex items-start justify-between gap-4">
+        <h1 class="text-2xl font-bold text-slate-100 mb-4">{item.name}</h1>
+        <button
+          on:click={handleDeleteItem}
+          disabled={deleting}
+          class="shrink-0 px-3 py-1.5 rounded-md text-xs font-medium bg-red-900/40 text-red-400 hover:bg-red-900/60 border border-red-800 transition-colors disabled:opacity-50"
+        >
+          {deleting ? 'Видалення...' : 'Видалити товар'}
+        </button>
+      </div>
 
         <div class="grid grid-cols-2 gap-4 text-sm">
           {#if item.article}
             <div>
-              <span class="text-slate-400">Article:</span>
+              <span class="text-slate-400">Артикул:</span>
               <span class="font-mono font-medium ml-2">{item.article}</span>
             </div>
           {/if}
           {#if item.brand}
             <div>
-              <span class="text-slate-400">Brand:</span>
+              <span class="text-slate-400">Бренд:</span>
               <span class="font-medium ml-2">{item.brand}</span>
             </div>
           {/if}
           {#if item.category}
             <div>
-              <span class="text-slate-400">Category:</span>
+              <span class="text-slate-400">Категорія:</span>
               <span class="font-medium ml-2">{item.category}</span>
             </div>
           {/if}
@@ -243,13 +294,13 @@
           {/if}
           {#if item.warranty}
             <div>
-              <span class="text-slate-400">Warranty:</span>
+              <span class="text-slate-400">Гарантія:</span>
               <span class="font-medium ml-2">{item.warranty}</span>
             </div>
           {/if}
           {#if item.rrp_price}
             <div>
-              <span class="text-slate-400">RRP:</span>
+              <span class="text-slate-400">РРЦ:</span>
               <span class="text-xl font-bold text-violet-400 ml-2">
                 {item.rrp_price.toLocaleString('uk-UA')} ₴
               </span>
@@ -319,7 +370,7 @@
 
     <div class="mb-6">
       <div class="flex items-center justify-between mb-3">
-        <h2 class="text-base font-semibold text-slate-100">Partner Prices ({item.partner_prices.length})</h2>
+        <h2 class="text-base font-semibold text-slate-100">Ціни партнерів ({item.partner_prices.length})</h2>
         <div class="flex items-center gap-3">
           {#if polling}
             <span class="text-xs text-violet-400 flex items-center gap-1">
@@ -343,19 +394,19 @@
       </div>
 
       {#if item.partner_prices.length === 0}
-        <p class="text-center text-slate-400 py-6 bg-slate-900 rounded-lg border border-slate-700">No partner prices available</p>
+        <p class="text-center text-slate-400 py-6 bg-slate-900 rounded-lg border border-slate-700">Немає цін партнерів</p>
       {:else}
         <div class="bg-slate-900 rounded-lg border border-slate-700 overflow-hidden">
           <table class="w-full text-sm">
             <thead class="bg-slate-800">
               <tr class="border-b border-slate-700 text-left text-slate-400">
-                <th class="px-4 py-3 font-medium">Partner</th>
-                <th class="px-4 py-3 font-medium">Article</th>
-                <th class="px-4 py-3 font-medium text-right">Price</th>
-                <th class="px-4 py-3 font-medium text-right">RRP Diff</th>
-                <th class="px-4 py-3 font-medium">Available</th>
-                <th class="px-4 py-3 font-medium">Updated</th>
-                <th class="px-4 py-3 font-medium">Link</th>
+                <th class="px-4 py-3 font-medium">Партнер</th>
+                <th class="px-4 py-3 font-medium">Артикул</th>
+                <th class="px-4 py-3 font-medium text-right">Ціна</th>
+                <th class="px-4 py-3 font-medium text-right">Різниця РРЦ</th>
+                <th class="px-4 py-3 font-medium">Наявність</th>
+                <th class="px-4 py-3 font-medium">Оновлено</th>
+                <th class="px-4 py-3 font-medium">Посилання</th>
                 <th class="px-4 py-3 font-medium"></th>
               </tr>
             </thead>
@@ -364,6 +415,7 @@
                 {@const partner = partners.find(p => p.id === pp.partner_id)}
                 {@const diff = pp.price && item.rrp_price ? pp.price - item.rrp_price : null}
                 {@const stale = polling && staleIds.has(pp.link_id)}
+                {@const isEditing = editingLinkId === pp.link_id}
                 <tr class="hover:bg-slate-800 transition-colors {stale ? 'animate-pulse bg-violet-900/10' : ''}">
                   <td class="px-4 py-3">
                     <a href="/partners/{pp.partner_slug}" class="flex items-center gap-2 font-medium text-violet-400 hover:underline">
@@ -373,7 +425,17 @@
                       {pp.partner_name}
                     </a>
                   </td>
-                  <td class="px-4 py-3 font-mono text-sm text-slate-400">{pp.partner_article || '—'}</td>
+                  <td class="px-4 py-3 font-mono text-sm text-slate-400">
+                    {#if isEditing}
+                      <input
+                        type="text"
+                        bind:value={editLinkArticle}
+                        class="w-full px-2 py-1 rounded border border-slate-600 text-xs text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                      />
+                    {:else}
+                      {pp.partner_article || '—'}
+                    {/if}
+                  </td>
                   <td class="px-4 py-3 text-right font-semibold
                     {diff !== null && diff < 0 ? 'text-red-600' : diff !== null && diff > 0 ? 'text-yellow-600' : 'text-green-600'}">
                     {pp.price !== null ? `${pp.price.toLocaleString('uk-UA')} ₴` : '—'}
@@ -390,28 +452,61 @@
                   <td class="px-4 py-3">
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
                       {pp.is_available ? 'bg-emerald-900/60 text-emerald-300' : 'bg-red-900/40 text-red-400'}">
-                      {pp.is_available ? 'Yes' : 'No'}
+                      {pp.is_available ? 'Є' : 'Немає'}
                     </span>
                   </td>
                   <td class="px-4 py-3 text-xs text-slate-400">
                     {pp.last_checked ? new Date(pp.last_checked).toLocaleString('uk-UA') : '—'}
                   </td>
                   <td class="px-4 py-3">
-                    {#if pp.partner_url}
-                      <a href={pp.partner_url} target="_blank" rel="noopener noreferrer" class="text-xs text-slate-500 hover:text-violet-400">
-                        Open →
+                    {#if isEditing}
+                      <input
+                        type="text"
+                        bind:value={editLinkUrl}
+                        class="w-full px-2 py-1 rounded border border-slate-600 text-xs text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                      />
+                    {:else if pp.partner_url}
+                      <a href={pp.partner_url} target="_blank" rel="noopener noreferrer" class="text-xs text-slate-500 hover:text-violet-400 truncate block max-w-[200px]" title={pp.partner_url}>
+                        Відкрити →
                       </a>
                     {/if}
                   </td>
                   <td class="px-4 py-3 text-right">
                     {#if pp.link_id}
-                      {@const lid = pp.link_id}
-                      <button
-                        on:click={() => handleDeleteLink(lid)}
-                        class="text-xs text-red-400 hover:text-red-600"
-                      >
-                        Remove
-                      </button>
+                      {#if isEditing}
+                        <div class="flex items-center gap-1 justify-end">
+                          <button
+                            on:click={saveEditLink}
+                            disabled={editLinkSaving || !editLinkUrl.trim()}
+                            class="text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50"
+                          >
+                            {editLinkSaving ? '...' : '✓'}
+                          </button>
+                          <button
+                            on:click={cancelEditLink}
+                            class="text-xs text-slate-500 hover:text-slate-300"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      {:else}
+                        <div class="flex items-center gap-2 justify-end">
+                          <button
+                            on:click={() => startEditLink(pp)}
+                            class="text-xs text-slate-500 hover:text-violet-400"
+                            title="Редагувати"
+                          >
+                            ✎
+                          </button>
+                          <button
+                            on:click={() => handleDeleteLink(pp.link_id)}
+                            class="text-xs text-red-400 hover:text-red-600"
+                            title="Видалити"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      {/if}
                     {/if}
                   </td>
                 </tr>
@@ -422,14 +517,14 @@
       {/if}
     </div>
 
-    <Card title="Link Partner URL">
+    <Card title="Додати посилання партнера">
       <div class="space-y-3">
         <div class="flex gap-2">
           <select
             bind:value={linkPartnerId}
             class="flex-1 border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500"
           >
-            <option value="">Select partner...</option>
+            <option value="">Оберіть партнера...</option>
             {#each partners as p (p.id)}
               <option value={p.id}>
                 {p.name}
@@ -440,32 +535,32 @@
             type="button"
             on:click={() => { showNewPartner = !showNewPartner; newPartnerError = ''; }}
             class="shrink-0 px-3 py-2 rounded-md text-sm font-medium border border-slate-700 text-slate-400 hover:bg-slate-800 transition-colors"
-            title="Create new partner"
-          >+ New</button>
+            title="Створити нового партнера"
+          >+ Новий</button>
         </div>
 
         {#if showNewPartner}
           <div class="bg-slate-800 rounded-lg p-3 space-y-2 border border-slate-700">
-            <Input bind:value={newPartnerName} placeholder="Partner name *" />
-            <Input bind:value={newPartnerSite} placeholder="Website (e.g. https://ktc.ua)" />
+            <Input bind:value={newPartnerName} placeholder="Назва партнера *" />
+            <Input bind:value={newPartnerSite} placeholder="Сайт (напр. https://ktc.ua)" />
             {#if newPartnerError}
               <p class="text-xs text-red-400">{newPartnerError}</p>
             {/if}
             <div class="flex gap-2">
               <Button on:click={handleCreatePartner} disabled={newPartnerSaving || !newPartnerName.trim()} fullWidth>
-                {newPartnerSaving ? 'Creating...' : 'Create & Select'}
+                {newPartnerSaving ? 'Створення...' : 'Створити та обрати'}
               </Button>
               <button
                 type="button"
                 on:click={() => { showNewPartner = false; newPartnerName = ''; newPartnerSite = ''; }}
-                class="px-3 py-2 rounded-md text-sm text-gray-500 hover:text-gray-700"
-              >Cancel</button>
+                class="px-3 py-2 rounded-md text-sm text-slate-500 hover:text-slate-300"
+              >Скасувати</button>
             </div>
           </div>
         {/if}
 
-        <Input bind:value={linkUrl} placeholder="Product URL on partner site *" />
-        <Input bind:value={linkArticle} placeholder="Partner article (optional)" />
+        <Input bind:value={linkUrl} placeholder="URL товару на сайті партнера *" />
+        <Input bind:value={linkArticle} placeholder="Артикул партнера (необов'язково)" />
         {#if linkError}
           <p class="text-sm text-red-400">{linkError}</p>
         {/if}
@@ -474,7 +569,7 @@
           disabled={linkSaving || !linkPartnerId || !linkUrl.trim()}
           fullWidth
         >
-          {linkSaving ? 'Saving...' : 'Add Link'}
+          {linkSaving ? 'Зберігається...' : 'Додати посилання'}
         </Button>
       </div>
     </Card>
