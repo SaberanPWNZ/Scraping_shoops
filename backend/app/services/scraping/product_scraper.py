@@ -283,10 +283,20 @@ class ProductScraper:
     def _from_wo_css(self, html: str) -> Optional[ScrapedProduct]:
         try:
             page = Selector(html)
-            price_el = page.css('.product-price,[class*="price-new"],[class*="price_new"],[class*="PriceAndBuy__price-new"],[class*="price-current"]').first
-            if not price_el:
-                return None
-            price = _clean_price(re.sub(r'[^\d,.]', '', price_el.text or ''))
+            price = None
+            for sel in (
+                'h3.special-price',
+                '.special-price',
+                'h3.product-price',
+                '[class*="PriceAndBuy__price-new"]',
+                '[class*="price-current"]',
+            ):
+                el = page.css(sel).first
+                if el:
+                    price = _clean_price(re.sub(r'[^\d,.]', '', el.text or ''))
+                    if price:
+                        logger.debug("wo/lifestore %r → price=%s", sel, price)
+                        break
             if not price:
                 return None
             h1 = page.css('h1').first
@@ -514,12 +524,14 @@ class ProductScraper:
 
             price = None
             for sel in (
+                'h3.special-price',
+                '.special-price',
+                '[itemprop="price"]',
                 '[class*="price-new"]',
                 '[class*="price_new"]',
-                '[class*="special-price"]',
                 '[class*="sale-price"]',
                 '[class*="discount-price"]',
-                '[itemprop="price"]',
+                'h3.product-price',
                 '.product-price',
                 '[data-price]',
                 '[class*="price"]',
