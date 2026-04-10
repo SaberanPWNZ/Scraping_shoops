@@ -55,9 +55,12 @@ services:
       - GOOGLE_SHEET_ID=${GOOGLE_SHEET_ID:-}
       - GOOGLE_SHEET_NAME=${GOOGLE_SHEET_NAME:-}
       - GOOGLE_SHEET_GIDS=${GOOGLE_SHEET_GIDS:-}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_FILE=/app/logs/app.log
     volumes:
       - ./backend:/app
       - backend_media:/app/media
+      - app_logs:/app/logs
     ports:
       - "8002:8000"
     networks:
@@ -89,8 +92,11 @@ services:
       - GOOGLE_SHEET_ID=${GOOGLE_SHEET_ID:-}
       - GOOGLE_SHEET_NAME=${GOOGLE_SHEET_NAME:-}
       - GOOGLE_SHEET_GIDS=${GOOGLE_SHEET_GIDS:-}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_FILE=/app/logs/worker.log
     volumes:
       - ./backend:/app
+      - app_logs:/app/logs
     networks:
       - scraping_network
     depends_on:
@@ -121,3 +127,4 @@ networks:
 volumes:
   postgres_data:
   backend_media:
+  app_logs:

@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     TELEGRAM_CHAT_ID: str = ""
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3002"]
 
+    LOG_LEVEL: str = "INFO"
+    LOG_FILE: str = "/app/logs/app.log"
+
     SCRAPING_TIMEOUT: int = 30
     SCRAPING_MAX_RETRIES: int = 3
     SCRAPING_USER_AGENT: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"

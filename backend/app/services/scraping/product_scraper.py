@@ -97,6 +97,7 @@ class ProductScraper:
         self._domain_last_request[domain] = time.monotonic()
 
     async def scrape(self, url: str) -> Optional[ScrapedProduct]:
+        logger.info("Scraping: %s", url)
         await self._domain_delay(url)
         if 'exe.ua' in url:
             html = await self._fetch_with_impersonation(url)
@@ -110,6 +111,7 @@ class ProductScraper:
                     or self._from_meta(html)
                 )
                 if result:
+                    logger.info("Scraped exe.ua: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
                     return result
         if 'wo.ua' in url or 'lifestore.com.ua' in url:
             html = await self._fetch_with_impersonation(url)
@@ -122,15 +124,22 @@ class ProductScraper:
                     or self._from_meta(html)
                 )
                 if result:
+                    logger.info("Scraped wo/lifestore: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
                     return result
         html = await self._fetch(url)
         if not html:
+            logger.warning("No HTML fetched: %s", url)
             return None
-        return (
+        result = (
             self._from_jsonld(html)
             or self._from_css(html)
             or self._from_meta(html)
         )
+        if result:
+            logger.info("Scraped: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
+        else:
+            logger.warning("All extraction methods failed: %s", url)
+        return result
 
     async def _fetch_with_impersonation(self, url: str) -> Optional[str]:
         async with _BROWSER_SEMAPHORE:
@@ -159,6 +168,7 @@ class ProductScraper:
                         await asyncio.sleep(wait)
                         continue
                     response.raise_for_status()
+                    logger.debug("GET %s → HTTP %d (attempt %d/%d)", url, response.status_code, attempt + 1, self._max_retries)
                     return response.text
             except httpx.HTTPError as e:
                 logger.warning("Fetch attempt %d failed for %s: %s", attempt + 1, url, e)
@@ -273,6 +283,7 @@ class ProductScraper:
                         pass
             og_img = page.css('meta[property="og:image"]').first
             image = og_img.attrib.get('content') if og_img else None
+            logger.debug("wo/lifestore CSS extracted: price=%s avail=%s title=%.50s", price, availability, title)
             return ScrapedProduct(
                 title=title,
                 price=price,
@@ -297,6 +308,7 @@ class ProductScraper:
                         if isinstance(item, dict) and item.get('@type') in ('Product', 'product'):
                             product = self._parse_jsonld(item)
                             if product:
+                                logger.debug("JSON-LD: price=%s rrp=%s avail=%s title=%.50s", product.price, product.rrp_price, product.availability, product.title)
                                 return product
                 except (json.JSONDecodeError, AttributeError):
                     continue
@@ -381,6 +393,7 @@ class ProductScraper:
                         rrp_price = high
 
             availability = _normalize_availability(offers.get('availability', ''))
+            logger.debug("JSON-LD offer: type=%r → price=%s rrp=%s avail=%s", offers.get('@type'), price, rrp_price, availability)
 
         image = data.get('image')
         if isinstance(image, list):
@@ -478,6 +491,7 @@ class ProductScraper:
                     )
                     price = _clean_price(re.sub(r'[^\d,.]', '', raw or ''))
                     if price:
+                        logger.debug("CSS %r → price=%s", sel, price)
                         break
 
             availability = 'unknown'
@@ -548,6 +562,7 @@ class ProductScraper:
                 if img:
                     image = img.attrib.get('src')
 
+            logger.debug("CSS extracted: price=%s avail=%s title=%.50s", price, availability, title)
             return ScrapedProduct(
                 title=title,
                 price=price,
