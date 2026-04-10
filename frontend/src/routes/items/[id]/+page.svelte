@@ -452,7 +452,7 @@
                   <td class="px-4 py-3">
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
                       {pp.is_available ? 'bg-emerald-900/60 text-emerald-300' : 'bg-red-900/40 text-red-400'}">
-                      {pp.is_available ? 'Є' : 'Немає'}
+                      {pp.is_available ? 'В наявності' : 'Немає'}
                     </span>
                   </td>
                   <td class="px-4 py-3 text-xs text-slate-400">
