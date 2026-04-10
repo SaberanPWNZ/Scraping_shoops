@@ -99,6 +99,22 @@ class ProductScraper:
     async def scrape(self, url: str) -> Optional[ScrapedProduct]:
         logger.info("Scraping: %s", url)
         await self._domain_delay(url)
+        if 'comfy.ua' in url:
+            html = await self._fetch_with_impersonation(url)
+            if not html or '_Incapsula_Resource' in html or 'Pardon Our Interruption' in html:
+                logger.info("comfy.ua blocked by Incapsula, falling back to browser: %s", url)
+                html = await self._fetch_with_browser(url)
+            if html:
+                result = (
+                    self._from_jsonld(html)
+                    or self._from_css(html)
+                    or self._from_meta(html)
+                )
+                if result:
+                    logger.info("Scraped comfy.ua: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
+                    return result
+                logger.warning("comfy.ua extraction failed: %s", url)
+            return None
         if 'exe.ua' in url:
             html = await self._fetch_with_impersonation(url)
             if not html:
@@ -150,6 +166,32 @@ class ProductScraper:
                     return response.text
             except Exception as e:
                 logger.warning("Impersonated fetch failed for %s: %s", url, e)
+        return None
+
+    async def _fetch_with_browser(self, url: str) -> Optional[str]:
+        async with _BROWSER_SEMAPHORE:
+            try:
+                from playwright.async_api import async_playwright
+                async with async_playwright() as p:
+                    browser = await p.chromium.launch(headless=True, args=[
+                        '--no-sandbox',
+                        '--disable-blink-features=AutomationControlled',
+                    ])
+                    context = await browser.new_context(
+                        user_agent=random.choice(_USER_AGENTS),
+                        locale='uk-UA',
+                        viewport={'width': 1920, 'height': 1080},
+                    )
+                    page = await context.new_page()
+                    await page.goto(url, wait_until='networkidle', timeout=self._timeout * 1000)
+                    await page.wait_for_timeout(2000)
+                    html = await page.content()
+                    await browser.close()
+                    if html and '_Incapsula_Resource' not in html:
+                        return html
+                    logger.warning("Browser fetch still blocked for %s", url)
+            except Exception as e:
+                logger.warning("Browser fetch failed for %s: %s", url, e)
         return None
 
     async def _fetch(self, url: str) -> Optional[str]:
