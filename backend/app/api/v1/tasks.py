@@ -6,9 +6,10 @@ from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.domain.models.item import ScrapingTask
+from app.domain.models.item import ItemPartnerLink, ItemPrice, ScrapingTask
 from app.domain.models.user import User
 
 router = APIRouter()
@@ -57,12 +58,68 @@ async def list_tasks(
 ):
     result = await db.execute(
         select(ScrapingTask)
-        .where(ScrapingTask.created_by_id == current_user.id)
         .order_by(ScrapingTask.created_at.desc())
         .offset(skip)
         .limit(limit)
     )
     return list(result.scalars().all())
+
+
+class ScheduleItemOut(BaseModel):
+    name: str
+    task: str
+    schedule: str
+
+
+class ScheduleOut(BaseModel):
+    beat_active: bool
+    schedules: List[ScheduleItemOut]
+    total_links: int
+    last_price_check: Optional[datetime] = None
+    oldest_price_check: Optional[datetime] = None
+
+
+@router.get("/schedule", response_model=ScheduleOut)
+async def get_schedule(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    schedules = [
+        ScheduleItemOut(name="Оновлення цін", task="refresh_all_tracked_urls", schedule="Щогодини (:00)"),
+        ScheduleItemOut(name="Синхронізація Google Sheets", task="sync_sheets_from_env", schedule="Кожні 10 хв"),
+    ]
+
+    link_count_result = await db.execute(
+        select(func.count(ItemPartnerLink.id)).where(ItemPartnerLink.is_active == True)
+    )
+    total_links = link_count_result.scalar() or 0
+
+    last_check_result = await db.execute(
+        select(func.max(ItemPrice.last_checked))
+    )
+    last_price_check = last_check_result.scalar()
+
+    oldest_check_result = await db.execute(
+        select(func.min(ItemPrice.last_checked))
+    )
+    oldest_price_check = oldest_check_result.scalar()
+
+    import redis as _redis
+    r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    try:
+        beat_active = r.exists("refresh_all_lock") == 0
+    except Exception:
+        beat_active = True
+    finally:
+        r.close()
+
+    return ScheduleOut(
+        beat_active=beat_active,
+        schedules=schedules,
+        total_links=total_links,
+        last_price_check=last_price_check,
+        oldest_price_check=oldest_price_check,
+    )
 
 
 @router.get("/{task_id}", response_model=TaskOut)
@@ -189,7 +246,7 @@ async def delete_task(
     db: AsyncSession = Depends(get_db),
 ):
     task = await db.get(ScrapingTask, task_id)
-    if not task or task.created_by_id != current_user.id:
+    if not task:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
     await db.delete(task)
     await db.commit()

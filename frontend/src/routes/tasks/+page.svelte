@@ -21,7 +21,7 @@
   }
 
   async function handleDelete(id: number) {
-    if (!confirm('Delete this task?')) return;
+    if (!confirm('Видалити це завдання?')) return;
     await tasksStore.deleteTask(id);
   }
 
@@ -31,10 +31,10 @@
 
   function statusStyle(status: string): { label: string; badge: string; ring: string } {
     switch (status) {
-      case 'completed': return { label: 'Completed', badge: 'bg-emerald-900/60 text-emerald-300', ring: 'ring-2 ring-emerald-500' };
-      case 'running':   return { label: 'Running',   badge: 'bg-blue-900/60 text-blue-300',  ring: 'ring-2 ring-blue-400' };
-      case 'failed':    return { label: 'Failed',    badge: 'bg-red-900/60 text-red-300',    ring: 'ring-2 ring-red-400' };
-      default:          return { label: 'Pending',   badge: 'bg-yellow-900/60 text-yellow-300', ring: 'ring-2 ring-yellow-400' };
+      case 'completed': return { label: 'Завершено', badge: 'bg-emerald-900/60 text-emerald-300', ring: 'ring-2 ring-emerald-500' };
+      case 'running':   return { label: 'Виконується', badge: 'bg-blue-900/60 text-blue-300',  ring: 'ring-2 ring-blue-400' };
+      case 'failed':    return { label: 'Помилка',    badge: 'bg-red-900/60 text-red-300',    ring: 'ring-2 ring-red-400' };
+      default:          return { label: 'Очікує',   badge: 'bg-yellow-900/60 text-yellow-300', ring: 'ring-2 ring-yellow-400' };
     }
   }
 
@@ -42,38 +42,102 @@
     if (!dt) return '—';
     return new Date(dt).toLocaleString('uk-UA');
   }
+
+  function timeAgo(dt: string | null): string {
+    if (!dt) return '—';
+    const diff = Date.now() - new Date(dt).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'щойно';
+    if (mins < 60) return `${mins} хв тому`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours} год тому`;
+    const days = Math.floor(hours / 24);
+    return `${days} дн тому`;
+  }
 </script>
 
 <svelte:head>
-  <title>Tasks - Scraping Shops</title>
+  <title>Завдання - Scraping Shops</title>
 </svelte:head>
 
 <div class="max-w-5xl mx-auto px-3 lg:px-5 py-8">
-  <h1 class="text-2xl font-bold text-slate-100 mb-6">Tasks</h1>
+  <h1 class="text-2xl font-bold text-slate-100 mb-6">Завдання</h1>
+
+  {#if $tasksStore.schedule}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Beat</p>
+        {#if $tasksStore.schedule.beat_active}
+          <p class="text-lg font-bold text-emerald-400">Активний</p>
+        {:else}
+          <p class="text-lg font-bold text-yellow-400">Зайнятий</p>
+        {/if}
+      </div>
+      <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Активних посилань</p>
+        <p class="text-lg font-bold text-slate-100">{$tasksStore.schedule.total_links}</p>
+      </div>
+      <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Остання перевірка</p>
+        <p class="text-lg font-bold text-slate-100">{timeAgo($tasksStore.schedule.last_price_check)}</p>
+        <p class="text-xs text-slate-500 mt-0.5">{formatDate($tasksStore.schedule.last_price_check)}</p>
+      </div>
+      <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
+        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Найстаріша перевірка</p>
+        <p class="text-lg font-bold text-slate-100">{timeAgo($tasksStore.schedule.oldest_price_check)}</p>
+        <p class="text-xs text-slate-500 mt-0.5">{formatDate($tasksStore.schedule.oldest_price_check)}</p>
+      </div>
+    </div>
+
+    <Card title="Розклад автозадач">
+      <div class="overflow-x-auto -mx-6 px-6">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-slate-500 text-xs uppercase tracking-wider">
+              <th class="pb-2 pr-4">Назва</th>
+              <th class="pb-2 pr-4">Задача</th>
+              <th class="pb-2">Розклад</th>
+            </tr>
+          </thead>
+          <tbody class="text-slate-300">
+            {#each $tasksStore.schedule.schedules as s}
+              <tr class="border-t border-slate-800">
+                <td class="py-2 pr-4 font-medium">{s.name}</td>
+                <td class="py-2 pr-4 font-mono text-xs text-slate-500">{s.task}</td>
+                <td class="py-2">{s.schedule}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+
+    <div class="mb-8"></div>
+  {/if}
 
   <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
     <Card title="Google Sheets">
       <p class="text-sm text-slate-400 mb-4">
-        Import items from Google Sheets configured in environment variables.
+        Імпортувати товари з Google Sheets, налаштованих у змінних оточення.
       </p>
       <Button on:click={handleImport} disabled={$tasksStore.importing} fullWidth>
-        {$tasksStore.importing ? 'Importing...' : 'Import from Sheets'}
+        {$tasksStore.importing ? 'Імпортується...' : 'Імпортувати з Sheets'}
       </Button>
       {#if $tasksStore.importResult}
         <div class="mt-3 text-sm text-emerald-300 bg-emerald-900/40 rounded p-3">
-          Created: {$tasksStore.importResult.created} &nbsp;·&nbsp;
-          Updated: {$tasksStore.importResult.updated} &nbsp;·&nbsp;
-          Skipped: {$tasksStore.importResult.skipped}
+          Створено: {$tasksStore.importResult.created} &nbsp;·&nbsp;
+          Оновлено: {$tasksStore.importResult.updated} &nbsp;·&nbsp;
+          Пропущено: {$tasksStore.importResult.skipped}
         </div>
       {/if}
     </Card>
 
-    <Card title="Scraping">
+    <Card title="Парсинг">
       <p class="text-sm text-slate-400 mb-4">
-        Re-scrape all tracked URLs with confirmed links to update prices.
+        Запустити парсинг усіх відстежуваних URL для оновлення цін.
       </p>
       <Button on:click={handleScrapeAll} variant="secondary" fullWidth>
-        Scrape All Tracked URLs
+        Оновити всі ціни
       </Button>
     </Card>
   </div>
@@ -84,11 +148,11 @@
     </div>
   {/if}
 
-  <Card title="Task History">
+  <Card title="Історія завдань">
     {#if $tasksStore.loading && $tasksStore.tasks.length === 0}
-      <p class="text-center text-slate-400 py-8">Loading tasks...</p>
+      <p class="text-center text-slate-400 py-8">Завантаження...</p>
     {:else if $tasksStore.tasks.length === 0}
-      <p class="text-center text-slate-400 py-8">No tasks yet</p>
+      <p class="text-center text-slate-400 py-8">Ще немає завдань</p>
     {:else}
       <div class="space-y-2">
         {#each $tasksStore.tasks as task (task.id)}
@@ -99,6 +163,9 @@
               <div class="flex-1 min-w-0">
                 <p class="font-medium text-slate-100 text-sm truncate">{task.name}</p>
                 <p class="text-xs text-slate-500 mt-0.5">{formatDate(task.created_at)} → {formatDate(task.completed_at)}</p>
+                {#if task.error_message}
+                  <p class="text-xs text-red-400 mt-0.5 truncate">{task.error_message}</p>
+                {/if}
               </div>
               <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {s.badge}">
                 {s.label}
@@ -108,7 +175,7 @@
                 <button
                   on:click={() => toggleExpand(task.id)}
                   class="shrink-0 text-xs text-slate-500 hover:text-slate-300 transition-colors"
-                  title="Show details"
+                  title="Деталі"
                 >
                   {isOpen ? '▲' : '▼'}
                 </button>
@@ -119,39 +186,39 @@
                 on:click={() => handleDelete(task.id)}
                 class="shrink-0 text-xs text-red-400 hover:text-red-600"
               >
-                Delete
+                ✕
               </button>
             </div>
 
             {#if isOpen && task.details_json}
               <div class="border-t border-slate-700 bg-slate-800 px-4 py-3 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                 <div>
-                  <p class="font-semibold text-emerald-400 mb-1">Created ({task.details_json.items_created.length})</p>
+                  <p class="font-semibold text-emerald-400 mb-1">Створено ({task.details_json.items_created.length})</p>
                   <div class="space-y-0.5 max-h-48 overflow-y-auto">
                     {#each task.details_json.items_created as it}
                       <p class="font-mono text-slate-400">{it.article} <span class="text-slate-500">{it.name}</span></p>
                     {:else}
-                      <p class="text-slate-500 italic">None</p>
+                      <p class="text-slate-500 italic">Немає</p>
                     {/each}
                   </div>
                 </div>
                 <div>
-                  <p class="font-semibold text-blue-400 mb-1">Updated ({task.details_json.items_updated.length})</p>
+                  <p class="font-semibold text-blue-400 mb-1">Оновлено ({task.details_json.items_updated.length})</p>
                   <div class="space-y-0.5 max-h-48 overflow-y-auto">
                     {#each task.details_json.items_updated as it}
                       <p class="font-mono text-slate-400">{it.article} <span class="text-slate-500">{it.name}</span></p>
                     {:else}
-                      <p class="text-slate-500 italic">None</p>
+                      <p class="text-slate-500 italic">Немає</p>
                     {/each}
                   </div>
                 </div>
                 <div>
-                  <p class="font-semibold text-red-400 mb-1">Errors ({task.details_json.errors.length})</p>
+                  <p class="font-semibold text-red-400 mb-1">Помилки ({task.details_json.errors.length})</p>
                   <div class="space-y-0.5 max-h-48 overflow-y-auto">
                     {#each task.details_json.errors as err}
                       <p class="text-red-400">{err}</p>
                     {:else}
-                      <p class="text-slate-500 italic">None</p>
+                      <p class="text-slate-500 italic">Немає</p>
                     {/each}
                   </div>
                 </div>

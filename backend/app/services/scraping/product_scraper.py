@@ -241,7 +241,7 @@ class ProductScraper:
     def _from_wo_css(self, html: str) -> Optional[ScrapedProduct]:
         try:
             page = Selector(html)
-            price_el = page.css('[class*="price-new"],[class*="price_new"],[class*="PriceAndBuy__price-new"],[class*="price-current"]').first
+            price_el = page.css('.product-price,[class*="price-new"],[class*="price_new"],[class*="PriceAndBuy__price-new"],[class*="price-current"]').first
             if not price_el:
                 return None
             price = _clean_price(re.sub(r'[^\d,.]', '', price_el.text or ''))
