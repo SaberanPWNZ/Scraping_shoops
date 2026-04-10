@@ -86,6 +86,11 @@ class LinkCreate(BaseModel):
     partner_article: Optional[str] = None
 
 
+class LinkUpdate(BaseModel):
+    partner_url: Optional[str] = None
+    partner_article: Optional[str] = None
+
+
 class LinkOut(BaseModel):
     id: int
     item_id: int
@@ -131,6 +136,20 @@ async def delete_link(link_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Link not found")
     await db.delete(link)
     await db.commit()
+
+
+@router.put("/links/{link_id}", response_model=LinkOut)
+async def update_link(link_id: int, body: LinkUpdate, db: AsyncSession = Depends(get_db)):
+    link = await db.get(ItemPartnerLink, link_id)
+    if not link:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Link not found")
+    if body.partner_url is not None:
+        link.partner_url = body.partner_url
+    if body.partner_article is not None:
+        link.partner_article = body.partner_article
+    await db.commit()
+    await db.refresh(link)
+    return link
 
 
 @router.get("/{slug}", response_model=PartnerDetailOut)
