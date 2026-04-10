@@ -499,7 +499,7 @@
                             ✎
                           </button>
                           <button
-                            on:click={() => handleDeleteLink(pp.link_id)}
+                            on:click={() => handleDeleteLink(pp.link_id!)}
                             class="text-xs text-red-400 hover:text-red-600"
                             title="Видалити"
                           >

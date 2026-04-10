@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { itemsStore } from '$lib/stores/items';
   import { itemsApi } from '$lib/api/items';
   import { onMount, onDestroy } from 'svelte';
@@ -14,6 +15,7 @@
   const SCRAPE_POLL_MAX = 60;
   const SCRAPE_POLL_MS = 5000;
   const SCRAPE_STORAGE_KEY = 'scrapeAllState';
+  const FILTER_STORAGE_KEY = 'itemsFilterState';
 
   type SortField = 'name' | 'article' | 'brand' | 'rrp_price';
   type SortDir = 'asc' | 'desc';
@@ -85,7 +87,10 @@
     return items;
   })();
 
-  $: { filterBrand; filterAvail; filterDeviceType; sortField; sortDir; searchQuery; currentPage = 1; }
+  let initialized = false;
+
+  $: if (initialized) { filterBrand; filterAvail; filterDeviceType; sortField; sortDir; searchQuery; currentPage = 1; }
+  $: if (initialized && typeof sessionStorage !== 'undefined') { searchQuery; sortField; sortDir; filterAvail; filterBrand; filterDeviceType; currentPage; saveFilters(); }
   $: pagedItems = displayItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   $: totalPages = Math.ceil(displayItems.length / PAGE_SIZE);
 
@@ -98,8 +103,35 @@
     }
   }
 
+  function saveFilters() {
+    sessionStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
+      searchQuery, sortField, sortDir, filterAvail, filterBrand, filterDeviceType, currentPage
+    }));
+  }
+
+  function restoreFilters() {
+    try {
+      const raw = sessionStorage.getItem(FILTER_STORAGE_KEY);
+      if (!raw) return;
+      const f = JSON.parse(raw);
+      if (f.searchQuery) searchQuery = f.searchQuery;
+      if (f.sortField) sortField = f.sortField;
+      if (f.sortDir) sortDir = f.sortDir;
+      if (f.filterAvail) filterAvail = f.filterAvail;
+      if (f.filterBrand) filterBrand = f.filterBrand;
+      if (f.filterDeviceType) filterDeviceType = f.filterDeviceType;
+      if (f.currentPage) currentPage = f.currentPage;
+    } catch {}
+  }
+
   onMount(() => {
-    itemsStore.loadItems(0, 500);
+    restoreFilters();
+    if (searchQuery.trim().length >= 1) {
+      itemsStore.searchItems(searchQuery.trim(), 200);
+    } else {
+      itemsStore.loadItems(0, 500);
+    }
+    requestAnimationFrame(() => initialized = true);
     const saved = localStorage.getItem(SCRAPE_STORAGE_KEY);
     if (saved) {
       try {
@@ -300,7 +332,7 @@
             <tr
               class="hover:bg-slate-800 transition-colors cursor-pointer
                 {available ? 'border-l-2 border-green-400' : item.status ? 'border-l-2 border-red-400' : 'border-l-2 border-transparent'}"
-              on:click={() => window.location.href = `/items/${item.id}`}
+              on:click={() => goto(`/items/${item.id}`)}
             >
               <td class="px-2 py-1 font-mono text-xs text-slate-400 overflow-hidden text-ellipsis whitespace-nowrap">{item.article ?? '—'}</td>
               <td class="px-2 py-1 text-xs font-medium text-slate-100 overflow-hidden text-ellipsis whitespace-nowrap">{item.name}</td>
