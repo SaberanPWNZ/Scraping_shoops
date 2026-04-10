@@ -5,26 +5,31 @@ from typing import AsyncGenerator
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import declarative_base
-from sqlalchemy.pool import QueuePool
+from sqlalchemy.pool import NullPool, QueuePool
 
 from app.core.config import settings
 
 _is_celery = os.environ.get("CELERY_WORKER_RUNNING") == "true"
 
-_pool_opts = {
-    "pool_pre_ping": True,
-    "pool_size": 5 if _is_celery else 10,
-    "max_overflow": 5 if _is_celery else 20,
-    "pool_recycle": 1800,
-}
-
-engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=settings.DEBUG,
-    future=True,
-    poolclass=QueuePool,
-    **_pool_opts,
-)
+if _is_celery:
+    engine = create_async_engine(
+        settings.DATABASE_URL,
+        echo=settings.DEBUG,
+        future=True,
+        poolclass=NullPool,
+        pool_pre_ping=True,
+    )
+else:
+    engine = create_async_engine(
+        settings.DATABASE_URL,
+        echo=settings.DEBUG,
+        future=True,
+        poolclass=QueuePool,
+        pool_pre_ping=True,
+        pool_size=10,
+        max_overflow=20,
+        pool_recycle=1800,
+    )
 
 AsyncSessionLocal = async_sessionmaker(
     engine,
