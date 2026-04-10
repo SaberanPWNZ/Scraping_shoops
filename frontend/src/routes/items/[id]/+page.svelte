@@ -473,6 +473,7 @@
                   </td>
                   <td class="px-4 py-3 text-right">
                     {#if pp.link_id}
+                      {@const lid = pp.link_id}
                       {#if isEditing}
                         <div class="flex items-center gap-1 justify-end">
                           <button
@@ -499,7 +500,7 @@
                             ✎
                           </button>
                           <button
-                            on:click={() => handleDeleteLink(pp.link_id!)}
+                            on:click={() => handleDeleteLink(lid)}
                             class="text-xs text-red-400 hover:text-red-600"
                             title="Видалити"
                           >

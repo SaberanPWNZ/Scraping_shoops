@@ -131,24 +131,27 @@
         <h2 class="text-base font-semibold text-slate-100 mb-4">Редагувати партнера</h2>
         <div class="space-y-3">
           <div>
-            <label class="block text-xs font-medium text-slate-400 mb-1">Назва</label>
+            <label for="editName" class="block text-xs font-medium text-slate-400 mb-1">Назва</label>
             <input
+              id="editName"
               bind:value={editName}
               class="w-full border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
               placeholder="Назва партнера"
             />
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-400 mb-1">Веб-сайт</label>
+            <label for="editWebSite" class="block text-xs font-medium text-slate-400 mb-1">Веб-сайт</label>
             <input
+              id="editWebSite"
               bind:value={editWebSite}
               class="w-full border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
               placeholder="https://example.com"
             />
           </div>
           <div>
-            <label class="block text-xs font-medium text-slate-400 mb-1">URL логотипу</label>
+            <label for="editLogoUrl" class="block text-xs font-medium text-slate-400 mb-1">URL логотипу</label>
             <input
+              id="editLogoUrl"
               bind:value={editLogoUrl}
               class="w-full border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
               placeholder="https://example.com/logo.png"
