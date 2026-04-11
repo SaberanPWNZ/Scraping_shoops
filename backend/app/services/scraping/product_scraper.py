@@ -96,12 +96,18 @@ class ProductScraper:
             await asyncio.sleep(delay - elapsed)
         self._domain_last_request[domain] = time.monotonic()
 
+    @staticmethod
+    def _is_incapsula_blocked(html: str) -> bool:
+        if len(html) > 50_000:
+            return False
+        return '_Incapsula_Resource' in html or 'Pardon Our Interruption' in html
+
     async def scrape(self, url: str) -> Optional[ScrapedProduct]:
         logger.info("Scraping: %s", url)
         await self._domain_delay(url)
         if 'comfy.ua' in url:
             html = await self._fetch_with_impersonation(url)
-            if not html or '_Incapsula_Resource' in html or 'Pardon Our Interruption' in html:
+            if not html or self._is_incapsula_blocked(html):
                 logger.info("comfy.ua blocked by Incapsula, falling back to browser: %s", url)
                 html = await self._fetch_with_browser(url)
             if html:
@@ -183,11 +189,12 @@ class ProductScraper:
                         viewport={'width': 1920, 'height': 1080},
                     )
                     page = await context.new_page()
+                    await page.add_init_script('Object.defineProperty(navigator, "webdriver", {get: () => undefined});')
                     await page.goto(url, wait_until='networkidle', timeout=self._timeout * 1000)
                     await page.wait_for_timeout(2000)
                     html = await page.content()
                     await browser.close()
-                    if html and '_Incapsula_Resource' not in html:
+                    if html and not self._is_incapsula_blocked(html):
                         return html
                     logger.warning("Browser fetch still blocked for %s", url)
             except Exception as e:

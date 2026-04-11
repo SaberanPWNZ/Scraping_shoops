@@ -16,6 +16,14 @@ logger = logging.getLogger(__name__)
 
 _ARTICLE_COL = "ГРАФІЧНІ ПЛАНШЕТИ WACOM        "
 
+_WACOM_ARTICLE_PREFIXES = (
+    "ACK", "ACP", "CTL", "CTH", "CDS", "DTK", "DTH", "DTC",
+    "PTH", "PTZ", "KP", "LP", "PHO", "FUZ", "EC",
+    "DTHW", "CIS", "ETK",
+)
+
+_WACOM_EAN_PREFIX = "4949268"
+
 
 class GoogleSheetsService:
     def __init__(self, db: AsyncSession):
@@ -63,6 +71,15 @@ class GoogleSheetsService:
                 return val
         return ""
 
+    @staticmethod
+    def _detect_brand(article: str, ean: str) -> Optional[str]:
+        upper = article.upper()
+        if any(upper.startswith(p) for p in _WACOM_ARTICLE_PREFIXES):
+            return "Wacom"
+        if ean and ean.startswith(_WACOM_EAN_PREFIX):
+            return "Wacom"
+        return None
+
     def _extract(self, row: Dict[str, str], sheet_name: str = "") -> Optional[Dict]:
         headers = list(row.keys())
         article_key = next(
@@ -80,8 +97,11 @@ class GoogleSheetsService:
         if not article or not name:
             return None
 
+        ean = self._get(row, "EAN Продукту", "EAN", "ean") or None
         brand_fallback = sheet_name.strip() or "Wacom"
         explicit_brand = self._get(row, "brand", "Brand")
+        detected_brand = self._detect_brand(article, ean or "")
+        brand = detected_brand or explicit_brand or brand_fallback
 
         return {
             "article": article,
@@ -89,9 +109,9 @@ class GoogleSheetsService:
             "availability": self._get(row, "НАЯВНІСТЬ", "Наявність", "availability", "Availability"),
             "rrp_price": self._parse_price(self._get(row, "RRP(грн)", "RRP", "Роздріб", "rrp_price", "price")),
             "warranty": self._get(row, "Гар, місяців", "Гарантія", "warranty", "Warranty") or None,
-            "ean": self._get(row, "EAN Продукту", "EAN", "ean") or None,
-            "brand": explicit_brand or brand_fallback,
-            "brand_explicit": bool(explicit_brand),
+            "ean": ean,
+            "brand": brand,
+            "brand_explicit": bool(explicit_brand) or bool(detected_brand),
             "category": self._get(row, "category", "Category") or None,
             "image_url": self._get(row, "image_url", "Image") or None,
             "original_url": self._get(row, "url", "URL") or None,
