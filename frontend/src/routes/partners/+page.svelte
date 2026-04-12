@@ -83,7 +83,16 @@
         <div class="bg-slate-900 rounded-lg border border-slate-700 p-6 hover:border-slate-600 transition-all">
           <div class="flex items-start justify-between">
             <a href="/partners/{partner.slug}" class="flex-1 min-w-0">
-              <h3 class="text-lg font-semibold text-slate-100 hover:text-violet-400">{partner.name}</h3>
+              <div class="flex items-center gap-3">
+                {#if partner.logo_url}
+                  <img src={partner.logo_url} alt={partner.name} class="w-8 h-8 rounded object-contain flex-shrink-0 bg-slate-800" />
+                {:else}
+                  <div class="w-8 h-8 rounded bg-slate-700 flex items-center justify-center flex-shrink-0 text-slate-400 text-xs font-bold">
+                    {partner.name.charAt(0).toUpperCase()}
+                  </div>
+                {/if}
+                <h3 class="text-lg font-semibold text-slate-100 hover:text-violet-400 truncate">{partner.name}</h3>
+              </div>
               {#if partner.web_site}
                 <p class="text-sm text-gray-400 mt-1 truncate">{partner.web_site}</p>
               {/if}
