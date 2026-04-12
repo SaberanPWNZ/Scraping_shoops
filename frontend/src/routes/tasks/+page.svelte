@@ -1,10 +1,42 @@
 <script lang="ts">
   import { tasksStore } from '$lib/stores/tasks';
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
 
   let expandedId: number | null = null;
+  let progressInterval: ReturnType<typeof setInterval> | null = null;
+
+  onMount(async () => {
+    await tasksStore.load();
+    await tasksStore.loadProgress();
+    if ($tasksStore.scrapeProgress?.active) {
+      startPolling();
+    }
+  });
+
+  onDestroy(() => {
+    stopPolling();
+  });
+
+  function startPolling() {
+    stopPolling();
+    progressInterval = setInterval(async () => {
+      await tasksStore.loadProgress();
+      const p = $tasksStore.scrapeProgress;
+      if (p && (!p.active || (p.total > 0 && p.done >= p.total))) {
+        stopPolling();
+        tasksStore.load();
+      }
+    }, 3000);
+  }
+
+  function stopPolling() {
+    if (progressInterval) {
+      clearInterval(progressInterval);
+      progressInterval = null;
+    }
+  }
 
   onMount(() => {
     tasksStore.load();
@@ -18,6 +50,7 @@
 
   async function handleScrapeAll() {
     await tasksStore.scrapeAll();
+    startPolling();
   }
 
   async function handleDelete(id: number) {
@@ -86,6 +119,18 @@
         <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Найстаріша перевірка</p>
         <p class="text-lg font-bold text-slate-100">{timeAgo($tasksStore.schedule.oldest_price_check)}</p>
         <p class="text-xs text-slate-500 mt-0.5">{formatDate($tasksStore.schedule.oldest_price_check)}</p>
+        {#if $tasksStore.schedule.oldest_link}
+          {@const ol = $tasksStore.schedule.oldest_link}
+          <div class="mt-2 pt-2 border-t border-slate-700">
+            <p class="text-xs text-slate-300 truncate">{ol.item_name}</p>
+            <p class="text-xs text-slate-500 truncate">{ol.partner_name}</p>
+            {#if ol.url}
+              <a href={ol.url} target="_blank" rel="noopener noreferrer" class="text-xs text-violet-400 hover:text-violet-300 truncate block mt-0.5">
+                Відкрити →
+              </a>
+            {/if}
+          </div>
+        {/if}
       </div>
     </div>
 
@@ -136,8 +181,24 @@
       <p class="text-sm text-slate-400 mb-4">
         Запустити парсинг усіх відстежуваних URL для оновлення цін.
       </p>
-      <Button on:click={handleScrapeAll} variant="secondary" fullWidth>
-        Оновити всі ціни
+      {#if $tasksStore.scrapeProgress?.active && $tasksStore.scrapeProgress.total > 0}
+        {@const pr = $tasksStore.scrapeProgress}
+        {@const pct = Math.min(Math.round((pr.done / pr.total) * 100), 100)}
+        <div class="mb-4">
+          <div class="flex justify-between text-xs text-slate-400 mb-1">
+            <span>{pr.done} / {pr.total}</span>
+            <span>{pct}%</span>
+          </div>
+          <div class="w-full bg-slate-700 rounded-full h-2.5 overflow-hidden">
+            <div
+              class="bg-violet-500 h-2.5 rounded-full transition-all duration-500"
+              style="width: {pct}%"
+            ></div>
+          </div>
+        </div>
+      {/if}
+      <Button on:click={handleScrapeAll} variant="secondary" fullWidth disabled={$tasksStore.scrapeProgress?.active}>
+        {$tasksStore.scrapeProgress?.active ? 'Оновлення...' : 'Оновити всі ціни'}
       </Button>
     </Card>
   </div>

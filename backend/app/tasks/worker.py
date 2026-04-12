@@ -15,6 +15,17 @@ logger = logging.getLogger(__name__)
 class ScrapeEmptyError(Exception):
     pass
 
+
+def _increment_scrape_progress():
+    try:
+        import redis as _redis
+        r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+        r.incr("scrape_progress_done")
+        r.close()
+    except Exception:
+        pass
+
+
 celery_app = Celery(
     "scraping_tasks",
     broker=settings.CELERY_BROKER_URL,
@@ -57,10 +68,12 @@ celery_app.conf.beat_schedule = {
 def scrape_product_url(self, product_url_id: int):
     try:
         asyncio.run(_async_scrape(product_url_id))
+        _increment_scrape_progress()
     except Exception as exc:
         if self.request.retries >= self.max_retries:
             logger.error("scrape_product_url exhausted retries for id=%s: %s", product_url_id, exc)
             asyncio.run(_notify_scrape_failure(product_url_id))
+            _increment_scrape_progress()
             return
         countdown = 2 ** self.request.retries * 60
         logger.warning("scrape_product_url retry %d/%d for id=%s (in %ss): %s", self.request.retries + 1, self.max_retries, product_url_id, countdown, exc)
@@ -264,6 +277,16 @@ async def _async_refresh_all() -> None:
         return
 
     BATCH_SIZE = 50
+    total = len(url_ids) + len(link_ids)
+
+    import redis as _redis
+    r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    r.set("scrape_progress_total", total)
+    r.set("scrape_progress_done", 0)
+    r.expire("scrape_progress_total", 7200)
+    r.expire("scrape_progress_done", 7200)
+    r.close()
+
     for i, url_id in enumerate(url_ids):
         scrape_product_url.apply_async(args=[url_id], countdown=(i // BATCH_SIZE) * 30)
 
@@ -282,10 +305,12 @@ async def _async_refresh_all() -> None:
 def scrape_item_link(self, link_id: int):
     try:
         asyncio.run(_async_scrape_item_link(link_id))
+        _increment_scrape_progress()
     except Exception as exc:
         if self.request.retries >= self.max_retries:
             logger.error("scrape_item_link exhausted retries for link_id=%s: %s", link_id, exc)
             asyncio.run(_notify_link_scrape_failure(link_id))
+            _increment_scrape_progress()
             return
         countdown = 2 ** self.request.retries * 60
         logger.warning("scrape_item_link retry %d/%d for link_id=%s (in %ss): %s", self.request.retries + 1, self.max_retries, link_id, countdown, exc)

@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.domain.models.item import ItemPartnerLink, ItemPrice, ScrapingTask
+from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
+from app.domain.models.partner import Partner
 from app.domain.models.user import User
 
 router = APIRouter()
@@ -71,12 +72,20 @@ class ScheduleItemOut(BaseModel):
     schedule: str
 
 
+class OldestLinkInfo(BaseModel):
+    item_name: str
+    partner_name: str
+    url: str
+    last_checked: Optional[datetime] = None
+
+
 class ScheduleOut(BaseModel):
     beat_active: bool
     schedules: List[ScheduleItemOut]
     total_links: int
     last_price_check: Optional[datetime] = None
     oldest_price_check: Optional[datetime] = None
+    oldest_link: Optional[OldestLinkInfo] = None
 
 
 @router.get("/schedule", response_model=ScheduleOut)
@@ -104,6 +113,35 @@ async def get_schedule(
     )
     oldest_price_check = oldest_check_result.scalar()
 
+    oldest_link = None
+    if oldest_price_check:
+        oldest_row = await db.execute(
+            select(ItemPrice, Item.name, Partner.name)
+            .join(Item, Item.id == ItemPrice.item_id)
+            .join(Partner, Partner.id == ItemPrice.partner_id)
+            .where(ItemPrice.last_checked == oldest_price_check)
+            .limit(1)
+        )
+        row = oldest_row.first()
+        if row:
+            price_obj, item_name, partner_name = row
+            link_result = await db.execute(
+                select(ItemPartnerLink.partner_url)
+                .where(
+                    ItemPartnerLink.item_id == price_obj.item_id,
+                    ItemPartnerLink.partner_id == price_obj.partner_id,
+                    ItemPartnerLink.is_active == True,
+                )
+                .limit(1)
+            )
+            link_url = link_result.scalar() or ""
+            oldest_link = OldestLinkInfo(
+                item_name=item_name,
+                partner_name=partner_name,
+                url=link_url,
+                last_checked=oldest_price_check,
+            )
+
     import redis as _redis
     r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
     try:
@@ -119,6 +157,7 @@ async def get_schedule(
         total_links=total_links,
         last_price_check=last_price_check,
         oldest_price_check=oldest_price_check,
+        oldest_link=oldest_link,
     )
 
 
@@ -237,6 +276,31 @@ async def scrape_all_tracked(
     refresh_all_tracked_urls.delay()
 
     return task
+
+
+class ScrapeProgress(BaseModel):
+    total: int
+    done: int
+    active: bool
+
+
+@router.get("/scrape-progress", response_model=ScrapeProgress)
+async def get_scrape_progress(
+    current_user: User = Depends(get_current_user),
+):
+    import redis as _redis
+    r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    try:
+        total = int(r.get("scrape_progress_total") or 0)
+        done = int(r.get("scrape_progress_done") or 0)
+        active = r.exists("refresh_all_lock") == 1
+    except Exception:
+        total = 0
+        done = 0
+        active = False
+    finally:
+        r.close()
+    return ScrapeProgress(total=total, done=done, active=active)
 
 
 @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
