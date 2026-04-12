@@ -530,30 +530,43 @@ class ProductScraper:
                 return None
 
             price = None
-            for sel in (
-                'h3.special-price',
-                '.special-price',
-                '[itemprop="price"]',
-                '[class*="price-new"]',
-                '[class*="price_new"]',
-                '[class*="sale-price"]',
-                '[class*="discount-price"]',
-                'h3.product-price',
-                '.product-price',
-                '[data-price]',
-                '[class*="price"]',
-            ):
-                el = page.css(sel).first
-                if el:
-                    raw = (
-                        el.attrib.get('content')
-                        or el.attrib.get('data-price')
-                        or el.text
-                    )
-                    price = _clean_price(re.sub(r'[^\d,.]', '', raw or ''))
-                    if price:
-                        logger.debug("CSS %r → price=%s", sel, price)
-                        break
+            rrp_price = None
+
+            woo_sale = page.css('p.price ins .woocommerce-Price-amount').first
+            woo_regular = page.css('p.price del .woocommerce-Price-amount').first
+            if not woo_sale:
+                woo_sale = page.css('p.price .woocommerce-Price-amount').first
+
+            if woo_sale:
+                price = _clean_price(woo_sale.text)
+            if woo_regular:
+                rrp_price = _clean_price(woo_regular.text)
+
+            if not price:
+                for sel in (
+                    'h3.special-price',
+                    '.special-price',
+                    '[itemprop="price"]',
+                    '[class*="price-new"]',
+                    '[class*="price_new"]',
+                    '[class*="sale-price"]',
+                    '[class*="discount-price"]',
+                    'h3.product-price',
+                    '.product-price',
+                    '[data-price]',
+                    '[class*="price"]',
+                ):
+                    el = page.css(sel).first
+                    if el:
+                        raw = (
+                            el.attrib.get('content')
+                            or el.attrib.get('data-price')
+                            or el.text
+                        )
+                        price = _clean_price(re.sub(r'[^\d,.]', '', raw or ''))
+                        if price:
+                            logger.debug("CSS %r → price=%s", sel, price)
+                            break
 
             availability = 'unknown'
 
@@ -627,6 +640,7 @@ class ProductScraper:
             return ScrapedProduct(
                 title=title,
                 price=price,
+                rrp_price=rrp_price,
                 article=article,
                 availability=availability,
                 image_url=image,
