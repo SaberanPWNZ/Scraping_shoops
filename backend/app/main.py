@@ -1,4 +1,5 @@
 """FastAPI main application"""
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,12 +12,22 @@ setup_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Lifespan context manager for startup and shutdown events"""
-    # Startup
     await init_db()
+    bot_task = asyncio.create_task(_start_bot())
     yield
-    # Shutdown
+    bot_task.cancel()
     await close_db()
+
+
+async def _start_bot() -> None:
+    try:
+        from app.infrastructure.external.telegram_bot import start_bot
+        await start_bot()
+    except asyncio.CancelledError:
+        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).error("Telegram bot crashed: %s", exc)
 
 
 app = FastAPI(

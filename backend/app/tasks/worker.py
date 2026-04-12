@@ -55,6 +55,10 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.worker.sync_sheets_from_env",
         "schedule": crontab(minute="*/10"),
     },
+    "send-dumping-report": {
+        "task": "app.tasks.worker.send_dumping_report",
+        "schedule": crontab(hour=9, minute=0),
+    },
 }
 
 
@@ -549,3 +553,81 @@ async def _async_sync_sheets() -> None:
                 )
             except Exception as exc:
                 logger.error("Sheets sync failed for sheet=%s: %s", sheet_name or "default", exc)
+
+
+@celery_app.task(name="app.tasks.worker.send_dumping_report")
+def send_dumping_report():
+    asyncio.run(_async_dumping_report())
+
+
+async def _async_dumping_report() -> None:
+    from sqlalchemy import select, and_
+    from app.core.database import AsyncSessionLocal
+    from app.domain.models.item import Item, ItemPrice
+    from app.domain.models.partner import Partner
+
+    async with AsyncSessionLocal() as db:
+        dumping_result = await db.execute(
+            select(Item.article, Item.rrp_price, ItemPrice.price, Partner.name)
+            .join(ItemPrice, ItemPrice.item_id == Item.id)
+            .join(Partner, Partner.id == ItemPrice.partner_id)
+            .where(
+                and_(
+                    Item.rrp_price.isnot(None),
+                    ItemPrice.price < Item.rrp_price,
+                    ItemPrice.is_available == True,
+                )
+            )
+            .order_by(Item.article, Partner.name)
+        )
+        dumping_rows = dumping_result.all()
+
+        avail_result = await db.execute(
+            select(Item.article, Partner.name)
+            .join(ItemPrice, ItemPrice.item_id == Item.id)
+            .join(Partner, Partner.id == ItemPrice.partner_id)
+            .where(
+                and_(
+                    ItemPrice.is_available == True,
+                    Item.status.notin_(["у наявності"]),
+                    Item.status.isnot(None),
+                )
+            )
+            .order_by(Item.article, Partner.name)
+        )
+        avail_rows = avail_result.all()
+
+    if not dumping_rows and not avail_rows:
+        return
+
+    lines = []
+
+    if dumping_rows:
+        lines.append("🔴 <b>Демпінг</b>")
+        for article, rrp, price, partner_name in dumping_rows:
+            lines.append(f"  {article} — <b>{partner_name}</b>: {price} ₴ (РРЦ {rrp} ₴)")
+
+    if avail_rows:
+        if lines:
+            lines.append("")
+        lines.append("⚠️ <b>Некоректна наявність</b>")
+        for article, partner_name in avail_rows:
+            lines.append(f"  {article} — <b>{partner_name}</b>")
+
+    MAX_LEN = 4000
+    msg = "\n".join(lines)
+    if len(msg) > MAX_LEN:
+        chunks = []
+        current = ""
+        for line in lines:
+            if len(current) + len(line) + 1 > MAX_LEN:
+                chunks.append(current)
+                current = line
+            else:
+                current = f"{current}\n{line}" if current else line
+        if current:
+            chunks.append(current)
+        for chunk in chunks:
+            await _send_telegram_message(chunk)
+    else:
+        await _send_telegram_message(msg)
