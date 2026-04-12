@@ -13,47 +13,47 @@
 </script>
 
 <svelte:head>
-  <title>Dashboard - Scraping Shops</title>
+  <title>Головна - Scraping Shops</title>
 </svelte:head>
 
 <div class="px-3 lg:px-5 py-8">
-  <h1 class="text-3xl font-bold text-slate-100 mb-8">Dashboard</h1>
+  <h1 class="text-3xl font-bold text-slate-100 mb-8">Головна</h1>
 
   <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
     <a href="/items" class="block">
-      <Card title="Total Items">
+      <Card title="Всього товарів">
         <div class="text-3xl font-bold text-primary-600">
           {$itemsStore.items.length}
         </div>
-        <p class="text-slate-300 mt-2">Products in catalog</p>
+        <p class="text-slate-300 mt-2">Товарів у каталозі</p>
       </Card>
     </a>
 
     <a href="/partners" class="block">
-      <Card title="Active Partners">
+      <Card title="Активні партнери">
         <div class="text-3xl font-bold text-primary-600">
           {$partnersStore.partners.length}
         </div>
-        <p class="text-slate-300 mt-2">Stores monitored</p>
+        <p class="text-slate-300 mt-2">Магазинів моніториться</p>
       </Card>
     </a>
 
     <a href="/tasks" class="block">
-      <Card title="Recent Tasks">
+      <Card title="Останні завдання">
         <div class="text-3xl font-bold text-primary-600">
           {$tasksStore.tasks.length}
         </div>
-        <p class="text-slate-300 mt-2">Task executions</p>
+        <p class="text-slate-300 mt-2">Виконано завдань</p>
       </Card>
     </a>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <Card title="Recent Items">
+    <Card title="Останні товари">
       {#if $itemsStore.loading}
-        <p class="text-slate-400">Loading items...</p>
+        <p class="text-slate-400">Завантаження товарів...</p>
       {:else if $itemsStore.items.length === 0}
-        <p class="text-slate-400">No items found</p>
+        <p class="text-slate-400">Товарів не знайдено</p>
       {:else}
         <div class="space-y-3">
           {#each $itemsStore.items.slice(0, 5) as item}
@@ -72,17 +72,17 @@
         </div>
         <div class="mt-4 text-center">
           <a href="/items" class="text-violet-400 hover:text-violet-300 font-medium text-sm">
-            View all items →
+            Всі товари →
           </a>
         </div>
       {/if}
     </Card>
 
-    <Card title="Partners">
+    <Card title="Партнери">
       {#if $partnersStore.loading}
-        <p class="text-slate-400">Loading partners...</p>
+        <p class="text-slate-400">Завантаження партнерів...</p>
       {:else if $partnersStore.partners.length === 0}
-        <p class="text-slate-400">No partners yet</p>
+        <p class="text-slate-400">Партнерів немає</p>
       {:else}
         <div class="space-y-2">
           {#each $partnersStore.partners.slice(0, 8) as partner}
@@ -94,7 +94,7 @@
         </div>
         <div class="mt-4 text-center">
           <a href="/partners" class="text-violet-400 hover:text-violet-300 font-medium text-sm">
-            View all partners →
+            Всі партнери →
           </a>
         </div>
       {/if}

@@ -197,15 +197,15 @@
 <svelte:window on:mousemove={onResizeMove} on:mouseup={onResizeEnd} />
 
 <svelte:head>
-  <title>Items - Scraping Shops</title>
+  <title>Товари - Scraping Shops</title>
 </svelte:head>
 
 <div class="px-3 lg:px-5 py-8">
   <div class="flex justify-between items-center mb-6">
-    <h1 class="text-2xl font-bold text-slate-100">Items <span class="text-base font-normal text-slate-500 ml-2">{displayItems.length}</span></h1>
+    <h1 class="text-2xl font-bold text-slate-100">Товари <span class="text-base font-normal text-slate-500 ml-2">{displayItems.length}</span></h1>
     <button
       on:click={handleScrapeAll}
-      aria-label={scraping ? 'Stop price refresh' : 'Refresh all prices'}
+      aria-label={scraping ? 'Зупинити оновлення цін' : 'Оновити всі ціни'}
       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium
         {scraping ? 'bg-slate-700 text-violet-300 border border-slate-600' : 'bg-violet-600 hover:bg-violet-700 text-white'}
         transition-colors"
@@ -226,7 +226,7 @@
       <Input
         type="text"
         bind:value={searchQuery}
-        placeholder="Search by name or article..."
+        placeholder="Пошук за назвою або артикулом..."
         on:input={handleSearch}
       />
     </div>
@@ -234,7 +234,7 @@
       bind:value={filterBrand}
       class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
-      <option value="">All brands</option>
+      <option value="">Всі бренди</option>
       {#each brands as brand}
         <option value={brand}>{brand}</option>
       {/each}
@@ -243,7 +243,7 @@
       bind:value={filterDeviceType}
       class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
-      <option value="">All types</option>
+      <option value="">Всі типи</option>
       {#each deviceTypes as dt}
         <option value={dt}>{dt}</option>
       {/each}
@@ -252,18 +252,18 @@
       bind:value={filterAvail}
       class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
-      <option value="all">All statuses</option>
-      <option value="available">In stock</option>
-      <option value="unavailable">Out of stock</option>
+      <option value="all">Всі статуси</option>
+      <option value="available">В наявності</option>
+      <option value="unavailable">Немає в наявності</option>
     </select>
   </div>
 
   {#if $itemsStore.loading}
-    <p class="text-center text-slate-400 py-16">Loading...</p>
+    <p class="text-center text-slate-400 py-16">Завантаження...</p>
   {:else if $itemsStore.error}
     <p class="text-center text-red-400 py-16">{$itemsStore.error}</p>
   {:else if displayItems.length === 0}
-    <p class="text-center text-slate-500 py-16">No items found</p>
+    <p class="text-center text-slate-500 py-16">Товарів не знайдено</p>
   {:else}
     <div class="bg-slate-900 rounded-lg border border-slate-700 overflow-x-auto">
       <table
@@ -293,18 +293,18 @@
               class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group overflow-hidden text-ellipsis whitespace-nowrap"
               on:click={() => toggleSort('name')}
             >
-              Name {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+              Назва {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
               <span use:resizeHandle={'name'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th
               class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group overflow-hidden whitespace-nowrap"
               on:click={() => toggleSort('brand')}
             >
-              Brand {sortField === 'brand' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+              Бренд {sortField === 'brand' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
               <span use:resizeHandle={'brand'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th class="hidden md:table-cell px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
-              Type
+              Тип
               <span use:resizeHandle={'type'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th class="hidden lg:table-cell px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
@@ -319,10 +319,10 @@
               <span use:resizeHandle={'rrp'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
             <th class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap">
-              Status
+              Статус
               <span use:resizeHandle={'status'} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
             </th>
-            <th class="px-2 py-1.5 text-center text-xs font-medium text-slate-400 uppercase tracking-wider overflow-hidden whitespace-nowrap">Links</th>
+            <th class="px-2 py-1.5 text-center text-xs font-medium text-slate-400 uppercase tracking-wider overflow-hidden whitespace-nowrap">Посилання</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-800">

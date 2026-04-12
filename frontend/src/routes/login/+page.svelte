@@ -15,27 +15,27 @@
 </script>
 
 <svelte:head>
-  <title>Login - Scraping Shops</title>
+  <title>Вхід - Scraping Shops</title>
 </svelte:head>
 
 <div class="min-h-screen flex items-center justify-center bg-slate-950 px-4">
   <div class="w-full max-w-sm">
     <div class="text-center mb-8">
       <h1 class="text-3xl font-bold text-violet-400">Scraping Shops</h1>
-      <p class="text-slate-400 mt-2 text-sm">Sign in to your account</p>
+      <p class="text-slate-400 mt-2 text-sm">Введіть дані для входу</p>
     </div>
 
     <div class="bg-slate-900 rounded-xl border border-slate-700 p-8">
       <form on:submit={handleSubmit} class="space-y-4">
         <Input
           bind:value={username}
-          placeholder="Email"
+          placeholder="Електронна пошта"
           type="email"
           disabled={$authStore.loading}
         />
         <Input
           bind:value={password}
-          placeholder="Password"
+          placeholder="Пароль"
           type="password"
           disabled={$authStore.loading}
         />
@@ -49,7 +49,7 @@
           disabled={$authStore.loading || !username || !password}
           fullWidth
         >
-          {$authStore.loading ? 'Signing in...' : 'Sign in'}
+          {$authStore.loading ? 'Вхід...' : 'Увійти'}
         </Button>
       </form>
     </div>
