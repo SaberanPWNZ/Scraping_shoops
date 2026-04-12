@@ -81,10 +81,8 @@ class TelegramService:
             True if notification sent successfully
         """
         message = (
-            f"🎉 <b>Scraping Complete</b>\n"
-            f"Partner: {partner_name}\n"
-            f"Items found: {items_count}\n"
-            f"Duration: {duration:.2f}s"
+            f"\u2705 <b>{partner_name}</b>\n"
+            f"{items_count} \u0442\u043e\u0432\u0430\u0440\u0456\u0432 \u2022 {duration:.1f}s"
         )
         
         success_count = await self.send_to_admins(message)
@@ -106,9 +104,8 @@ class TelegramService:
             True if notification sent successfully
         """
         message = (
-            f"❌ <b>Scraping Error</b>\n"
-            f"Partner: {partner_name}\n"
-            f"Error: {error_message}"
+            f"\u274c <b>{partner_name}</b>\n"
+            f"{error_message}"
         )
         
         success_count = await self.send_to_admins(message)

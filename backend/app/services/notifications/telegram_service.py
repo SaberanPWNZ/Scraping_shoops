@@ -23,12 +23,8 @@ class TelegramNotificationService:
         change_pct = ((new_price - old_price) / old_price) * 100
         
         message = (
-            f"{change_emoji} <b>Price Change Alert</b>\n\n"
-            f"Item: {item_name}\n"
-            f"Partner: {partner_name}\n"
-            f"Old price: {old_price:.2f} UAH\n"
-            f"New price: {new_price:.2f} UAH\n"
-            f"Change: {change_pct:+.1f}%"
+            f"{change_emoji} <b>{partner_name}</b> \u2014 {item_name}\n"
+            f"{old_price:.2f} \u2192 {new_price:.2f} \u20b4 ({change_pct:+.1f}%)"
         )
         
         if user_telegram_id:
@@ -44,10 +40,8 @@ class TelegramNotificationService:
     ):
         """Notify about new item found"""
         message = (
-            f"🆕 <b>New Item Found</b>\n\n"
-            f"Item: {item_name}\n"
-            f"Partner: {partner_name}\n"
-            f"Price: {price:.2f} UAH"
+            f"\ud83c\udd95 <b>{partner_name}</b> \u2014 {item_name}\n"
+            f"\u0426\u0456\u043d\u0430: {price:.2f} \u20b4"
         )
         
         await self.telegram.send_to_admins(message)
@@ -59,8 +53,7 @@ class TelegramNotificationService:
     ):
         """Notify about item out of stock"""
         message = (
-            f"⚠️ <b>Out of Stock</b>\n\n"
-            f"Item: {item_name}\n"
-            f"Partner: {partner_name}"
+            f"\u26a0\ufe0f <b>{partner_name}</b> \u2014 {item_name}\n"
+            f"\u041d\u0435\u043c\u0430\u0454 \u0432 \u043d\u0430\u044f\u0432\u043d\u043e\u0441\u0442\u0456"
         )
         

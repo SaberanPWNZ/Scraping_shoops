@@ -106,7 +106,7 @@ async def _notify_scrape_failure(product_url_id: int) -> None:
         url_obj = await db.get(ProductURL, product_url_id)
         url_str = url_obj.url if url_obj else str(product_url_id)
     await _notify_admins_error(
-        f"\u26a0\ufe0f <b>Дані не оновились (ProductURL)</b>\nURL: {url_str}\nВсі спроби вичерпані"
+        f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані"
     )
 
 
@@ -117,7 +117,7 @@ async def _notify_link_scrape_failure(link_id: int) -> None:
         link = await db.get(ItemPartnerLink, link_id)
         url_str = link.partner_url if link else str(link_id)
     await _notify_admins_error(
-        f"\u26a0\ufe0f <b>Дані не оновились</b>\nURL: {url_str}\nВсі спроби вичерпані"
+        f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані"
     )
 
 
@@ -239,11 +239,10 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
                         rrp_line = f"\n🟡 Вище РРЦ ({rrp} ₴)"
                     else:
                         rrp_line = f"\n🟢 Рівно РРЦ ({rrp} ₴)"
+                article = link.partner_article or ""
                 msg = (
-                    f"💰 <b>Зміна ціни</b> {direction}\n"
-                    f"{item_name}\n"
-                    f"Партнер: {partner_name}\n"
-                    f"Ціна: {old_pi_price} ₴ → {new_dec} ₴{rrp_line}\n"
+                    f"{direction} <b>{partner_name}</b> — {item_name} | {article}\n"
+                    f"{old_pi_price} → {new_dec} ₴{rrp_line}\n"
                     f'<a href="{url}">перейти</a>'
                 )
                 await _notify_admins_error(msg)
@@ -390,9 +389,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
         except Exception as exc:
             logger.error("scrape_item_link: exception for link_id=%s url=%s: %s", link_id, link.partner_url, exc)
             await _notify_admins_error(
-                f"❌ <b>Помилка парсингу</b>\n"
-                f"URL: {link.partner_url}\n"
-                f"Помилка: {exc}"
+                f"❌ <b>Помилка парсингу</b>\n{link.partner_url}\n{exc}"
             )
             return
 
@@ -403,9 +400,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
         price_val = Decimal(str(scraped.price)) if scraped.price is not None else None
         if price_val is None:
             await _notify_admins_error(
-                f"⚠️ <b>Ціна не знайдена</b>\n"
-                f"URL: {link.partner_url}\n"
-                f"Товар знайдено, але ціна відсутня"
+                f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}"
             )
 
         is_available = (scraped.availability or "").startswith("in_stock") or scraped.availability == "in_stock"
@@ -465,11 +460,8 @@ async def _async_scrape_item_link(link_id: int) -> None:
             else:
                 rrp_line = ""
             msg = (
-                f"💰 <b>Зміна ціни</b> {direction}\n"
-                f"{item_name}\n"
-                f"{link.partner_article}\n"
-                f"Партнер: {partner_name}\n"
-                f"Ціна: {old_price} ₴ → {price_val} ₴{rrp_line}\n"
+                f"{direction} <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
+                f"{old_price} → {price_val} ₴{rrp_line}\n"
                 f"{link_html}"
             )
             await _send_telegram_message(msg)
@@ -480,11 +472,8 @@ async def _async_scrape_item_link(link_id: int) -> None:
             old_str = 'є в наявності' if old_available else 'відсутній'
             new_str = 'є в наявності' if is_available else 'відсутній'
             msg = (
-                f"📦 <b>Зміна наявності</b>\n"
-                f"{item_name}\n"
-                f"{link.partner_article}\n"
-                f"Партнер: {partner_name}\n"
-                f"Статус: {old_circle} {old_str} → {new_circle} {new_str}\n"
+                f"📦 <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
+                f"{old_circle} {old_str} → {new_circle} {new_str}\n"
                 f"{link_html}"
             )
             await _send_telegram_message(msg)
@@ -495,11 +484,8 @@ async def _async_scrape_item_link(link_id: int) -> None:
 
             if old_was_above and price_val < rrp:
                 msg = (
-                    f"🔴 <b>Ціна опустилась нижче РРЦ</b>\n"
-                    f"{item_name}\n"
-                    f"{link.partner_article}\n"
-                    f"Партнер: {partner_name}\n"
-                    f"Ціна: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
+                    f"🔴 <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
+                    f"Нижче РРЦ: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
                     f"{link_html}"
                 )
                 await _send_telegram_message(msg)
@@ -507,11 +493,8 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 label = "рівна РРЦ" if price_val == rrp else "повернулась вище РРЦ"
                 circle = "�" if price_val == rrp else "🟡"
                 msg = (
-                    f"{circle} <b>Ціна {label}</b>\n"
-                    f"{item_name}\n"
-                    f"{link.partner_article}\n"
-                    f"Партнер: {partner_name}\n"
-                    f"Ціна: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
+                    f"{circle} <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
+                    f"Ціна {label}: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
                     f"{link_html}"
                 )
                 await _send_telegram_message(msg)
