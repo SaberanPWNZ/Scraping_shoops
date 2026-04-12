@@ -171,10 +171,24 @@
 
   async function handleDeleteLink(linkId: number) {
     if (!confirm('Видалити це посилання?')) return;
+    stopPolling();
     try {
       await itemsApi.deleteLink(linkId);
       await loadItem();
-    } catch {}
+    } catch (e: any) {
+      error = e.response?.data?.detail || 'Не вдалось видалити посилання';
+    }
+  }
+
+  async function handleDeletePrice(partnerId: number) {
+    if (!confirm('Видалити ціну цього партнера?')) return;
+    stopPolling();
+    try {
+      await itemsApi.deletePrice(itemId, partnerId);
+      await loadItem();
+    } catch (e: any) {
+      error = e.response?.data?.detail || 'Не вдалось видалити ціну';
+    }
   }
 
   function startEditLink(pp: { link_id: number | null; partner_url: string | null; partner_article: string | null }) {
@@ -508,6 +522,14 @@
                           </button>
                         </div>
                       {/if}
+                    {:else}
+                      <button
+                        on:click={() => handleDeletePrice(pp.partner_id)}
+                        class="text-xs text-red-400 hover:text-red-600"
+                        title="Видалити ціну"
+                      >
+                        ✕
+                      </button>
                     {/if}
                   </td>
                 </tr>

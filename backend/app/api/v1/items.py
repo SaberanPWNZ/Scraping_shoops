@@ -286,6 +286,26 @@ async def scrape_all_items(
     return {"queued": len(link_ids)}
 
 
+@router.delete("/{item_id}/prices/{partner_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_item_price(
+    item_id: int,
+    partner_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(ItemPrice).where(
+            ItemPrice.item_id == item_id,
+            ItemPrice.partner_id == partner_id,
+        )
+    )
+    price = result.scalar_one_or_none()
+    if not price:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Price not found")
+    await db.delete(price)
+    await db.commit()
+
+
 @router.post("/{item_id}/scrape", status_code=status.HTTP_202_ACCEPTED)
 async def scrape_item_links(
     item_id: int,

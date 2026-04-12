@@ -134,6 +134,15 @@ async def delete_link(link_id: int, db: AsyncSession = Depends(get_db)):
     link = await db.get(ItemPartnerLink, link_id)
     if not link:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Link not found")
+    price_result = await db.execute(
+        select(ItemPrice).where(
+            ItemPrice.item_id == link.item_id,
+            ItemPrice.partner_id == link.partner_id,
+        )
+    )
+    price = price_result.scalar_one_or_none()
+    if price:
+        await db.delete(price)
     await db.delete(link)
     await db.commit()
 
