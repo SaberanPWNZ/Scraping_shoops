@@ -13,7 +13,7 @@
 </script>
 
 <svelte:head>
-  <title>Головна - Scraping Shops</title>
+  <title>Головна - PricePulse</title>
 </svelte:head>
 
 <div class="px-3 lg:px-5 py-8">

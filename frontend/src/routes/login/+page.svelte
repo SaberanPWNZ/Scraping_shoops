@@ -15,13 +15,20 @@
 </script>
 
 <svelte:head>
-  <title>Вхід - Scraping Shops</title>
+  <title>Вхід - PricePulse</title>
 </svelte:head>
 
 <div class="min-h-screen flex items-center justify-center bg-slate-950 px-4">
   <div class="w-full max-w-sm">
     <div class="text-center mb-8">
-      <h1 class="text-3xl font-bold text-violet-400">Scraping Shops</h1>
+      <div class="inline-flex items-center gap-2.5 mb-3">
+        <div class="flex items-center justify-center w-10 h-10 rounded-xl bg-violet-600">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12h3.5l2-5.5 3.5 11 2.5-8.5 2 5.5 1.5-2.5H22" />
+          </svg>
+        </div>
+        <h1 class="text-3xl font-bold tracking-tight text-white">Price<span class="text-violet-400">Pulse</span></h1>
+      </div>
       <p class="text-slate-400 mt-2 text-sm">Введіть дані для входу</p>
     </div>
 

@@ -39,7 +39,7 @@
 </script>
 
 <svelte:head>
-  <title>Партнери - Scraping Shops</title>
+  <title>Партнери - PricePulse</title>
 </svelte:head>
 
 <div class="max-w-5xl mx-auto px-3 lg:px-5 py-8">

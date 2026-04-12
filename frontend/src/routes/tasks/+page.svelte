@@ -90,7 +90,7 @@
 </script>
 
 <svelte:head>
-  <title>Завдання - Scraping Shops</title>
+  <title>Завдання - PricePulse</title>
 </svelte:head>
 
 <div class="max-w-5xl mx-auto px-3 lg:px-5 py-8">

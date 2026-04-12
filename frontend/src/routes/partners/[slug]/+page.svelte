@@ -107,7 +107,7 @@
 </script>
 
 <svelte:head>
-  <title>{$partnersStore.current?.name || 'Партнер'} - Scraping Shops</title>
+  <title>{$partnersStore.current?.name || 'Партнер'} - PricePulse</title>
 </svelte:head>
 
 <div class="px-3 lg:px-5 py-8">

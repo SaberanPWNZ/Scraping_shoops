@@ -197,7 +197,7 @@
 <svelte:window on:mousemove={onResizeMove} on:mouseup={onResizeEnd} />
 
 <svelte:head>
-  <title>Товари - Scraping Shops</title>
+  <title>Товари - PricePulse</title>
 </svelte:head>
 
 <div class="px-3 lg:px-5 py-8">

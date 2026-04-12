@@ -252,7 +252,7 @@
 </script>
 
 <svelte:head>
-  <title>{item?.name || 'Товар'} - Scraping Shops</title>
+  <title>{item?.name || 'Товар'} - PricePulse</title>
 </svelte:head>
 
 <div class="px-3 lg:px-5 py-8">
