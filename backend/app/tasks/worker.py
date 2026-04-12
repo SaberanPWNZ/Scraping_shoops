@@ -11,6 +11,10 @@ setup_logging()
 
 logger = logging.getLogger(__name__)
 
+
+class ScrapeEmptyError(Exception):
+    pass
+
 celery_app = Celery(
     "scraping_tasks",
     broker=settings.CELERY_BROKER_URL,
@@ -54,8 +58,12 @@ def scrape_product_url(self, product_url_id: int):
     try:
         asyncio.run(_async_scrape(product_url_id))
     except Exception as exc:
+        if self.request.retries >= self.max_retries:
+            logger.error("scrape_product_url exhausted retries for id=%s: %s", product_url_id, exc)
+            asyncio.run(_notify_scrape_failure(product_url_id))
+            return
         countdown = 2 ** self.request.retries * 60
-        logger.error("scrape_product_url failed for id=%s (retry in %ss): %s", product_url_id, countdown, exc)
+        logger.warning("scrape_product_url retry %d/%d for id=%s (in %ss): %s", self.request.retries + 1, self.max_retries, product_url_id, countdown, exc)
         raise self.retry(exc=exc, countdown=countdown)
 
 
@@ -78,6 +86,28 @@ def refresh_all_tracked_urls():
             pass
 
 
+async def _notify_scrape_failure(product_url_id: int) -> None:
+    from app.core.database import AsyncSessionLocal
+    from app.domain.models.partner import ProductURL
+    async with AsyncSessionLocal() as db:
+        url_obj = await db.get(ProductURL, product_url_id)
+        url_str = url_obj.url if url_obj else str(product_url_id)
+    await _notify_admins_error(
+        f"\u26a0\ufe0f <b>Дані не оновились (ProductURL)</b>\nURL: {url_str}\nВсі спроби вичерпані"
+    )
+
+
+async def _notify_link_scrape_failure(link_id: int) -> None:
+    from app.core.database import AsyncSessionLocal
+    from app.domain.models.item import ItemPartnerLink
+    async with AsyncSessionLocal() as db:
+        link = await db.get(ItemPartnerLink, link_id)
+        url_str = link.partner_url if link else str(link_id)
+    await _notify_admins_error(
+        f"\u26a0\ufe0f <b>Дані не оновились</b>\nURL: {url_str}\nВсі спроби вичерпані"
+    )
+
+
 async def _async_scrape(product_url_id: int) -> None:
     from sqlalchemy import select
 
@@ -97,10 +127,7 @@ async def _async_scrape(product_url_id: int) -> None:
         scraped = await scraper.scrape(url_obj.url)
         if not scraped:
             logger.warning("Scraping produced no data for URL %s", url_obj.url)
-            await _notify_admins_error(
-                f"\u26a0\ufe0f <b>\u0414\u0430\u043d\u0456 \u043d\u0435 \u043e\u043d\u043e\u0432\u0438\u043b\u0438\u0441\u044c (ProductURL)</b>\nURL: {url_obj.url}"
-            )
-            return
+            raise ScrapeEmptyError(f"No data scraped for {url_obj.url}")
 
         pd_result = await db.execute(
             select(ProductData).where(ProductData.product_url_id == product_url_id)
@@ -256,8 +283,12 @@ def scrape_item_link(self, link_id: int):
     try:
         asyncio.run(_async_scrape_item_link(link_id))
     except Exception as exc:
+        if self.request.retries >= self.max_retries:
+            logger.error("scrape_item_link exhausted retries for link_id=%s: %s", link_id, exc)
+            asyncio.run(_notify_link_scrape_failure(link_id))
+            return
         countdown = 2 ** self.request.retries * 60
-        logger.error("scrape_item_link failed for link_id=%s (retry in %ss): %s", link_id, countdown, exc)
+        logger.warning("scrape_item_link retry %d/%d for link_id=%s (in %ss): %s", self.request.retries + 1, self.max_retries, link_id, countdown, exc)
         raise self.retry(exc=exc, countdown=countdown)
 
 
@@ -342,12 +373,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
 
         if not scraped:
             logger.warning("scrape_item_link: no data for link_id=%s url=%s", link_id, link.partner_url)
-            await _notify_admins_error(
-                f"⚠️ <b>Дані не оновились</b>\n"
-                f"URL: {link.partner_url}\n"
-                f"Парсер не повернув даних"
-            )
-            return
+            raise ScrapeEmptyError(f"No data scraped for link {link_id}: {link.partner_url}")
 
         price_val = Decimal(str(scraped.price)) if scraped.price is not None else None
         if price_val is None:

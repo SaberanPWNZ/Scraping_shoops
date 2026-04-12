@@ -106,20 +106,24 @@ class ProductScraper:
         logger.info("Scraping: %s", url)
         await self._domain_delay(url)
         if 'comfy.ua' in url:
-            html = await self._fetch_with_impersonation(url)
-            if not html or self._is_incapsula_blocked(html):
-                logger.info("comfy.ua blocked by Incapsula, falling back to browser: %s", url)
-                html = await self._fetch_with_browser(url)
-            if html:
-                result = (
-                    self._from_jsonld(html)
-                    or self._from_css(html)
-                    or self._from_meta(html)
-                )
-                if result:
-                    logger.info("Scraped comfy.ua: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
-                    return result
-                logger.warning("comfy.ua extraction failed: %s", url)
+            for attempt in range(2):
+                html = await self._fetch_with_impersonation(url)
+                if not html or self._is_incapsula_blocked(html):
+                    logger.info("comfy.ua impersonation failed (attempt %d), falling back to browser: %s", attempt + 1, url)
+                    html = await self._fetch_with_browser(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
+                if html:
+                    result = (
+                        self._from_jsonld(html)
+                        or self._from_css(html)
+                        or self._from_meta(html)
+                    )
+                    if result:
+                        logger.info("Scraped comfy.ua: source=%s price=%s avail=%s title=%.50s (attempt %d)", result.raw_data.get('source'), result.price, result.availability, result.title, attempt + 1)
+                        return result
+                logger.warning("comfy.ua attempt %d failed: %s", attempt + 1, url)
+                if attempt < 1:
+                    await asyncio.sleep(random.uniform(3.0, 6.0))
+            logger.warning("comfy.ua all attempts failed: %s", url)
             return None
         if 'exe.ua' in url:
             html = await self._fetch_with_impersonation(url)
@@ -164,17 +168,16 @@ class ProductScraper:
         return result
 
     async def _fetch_with_impersonation(self, url: str) -> Optional[str]:
-        async with _BROWSER_SEMAPHORE:
-            try:
-                from curl_cffi.requests import AsyncSession
-                async with AsyncSession() as session:
-                    response = await session.get(url, impersonate='chrome110', timeout=self._timeout)
-                    return response.text
-            except Exception as e:
-                logger.warning("Impersonated fetch failed for %s: %s", url, e)
+        try:
+            from curl_cffi.requests import AsyncSession
+            async with AsyncSession() as session:
+                response = await session.get(url, impersonate='chrome124', timeout=self._timeout)
+                return response.text
+        except Exception as e:
+            logger.warning("Impersonated fetch failed for %s: %s", url, e)
         return None
 
-    async def _fetch_with_browser(self, url: str) -> Optional[str]:
+    async def _fetch_with_browser(self, url: str, wait_selector: Optional[str] = None) -> Optional[str]:
         async with _BROWSER_SEMAPHORE:
             try:
                 from playwright.async_api import async_playwright
@@ -190,8 +193,15 @@ class ProductScraper:
                     )
                     page = await context.new_page()
                     await page.add_init_script('Object.defineProperty(navigator, "webdriver", {get: () => undefined});')
-                    await page.goto(url, wait_until='networkidle', timeout=self._timeout * 1000)
-                    await page.wait_for_timeout(2000)
+                    await page.goto(url, wait_until='domcontentloaded', timeout=self._timeout * 1000)
+                    if wait_selector:
+                        try:
+                            await page.wait_for_selector(wait_selector, timeout=15_000)
+                        except Exception:
+                            await page.wait_for_timeout(5000)
+                    else:
+                        await page.wait_for_load_state('networkidle', timeout=self._timeout * 1000)
+                        await page.wait_for_timeout(2000)
                     html = await page.content()
                     await browser.close()
                     if html and not self._is_incapsula_blocked(html):
