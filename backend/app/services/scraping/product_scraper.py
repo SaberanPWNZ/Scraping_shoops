@@ -15,6 +15,15 @@ from scrapling import Selector
 logger = logging.getLogger(__name__)
 
 _COMFY_COOKIES_PATH = os.path.join(tempfile.gettempdir(), 'comfy_cookies.json')
+_COMFY_SKU_CACHE_PATH = os.path.join(tempfile.gettempdir(), 'comfy_sku_cache.json')
+_COMFY_API_URL = 'https://im.comfy.ua/api/showcase/list'
+_COMFY_API_HEADERS = {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    'Origin': 'https://comfy.ua',
+    'Referer': 'https://comfy.ua/',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+}
 
 
 def _load_comfy_cookies() -> list:
@@ -33,6 +42,30 @@ def _save_comfy_cookies(cookies: list) -> None:
         os.replace(tmp, _COMFY_COOKIES_PATH)
     except Exception:
         pass
+
+
+def _load_comfy_sku_cache() -> dict:
+    try:
+        with open(_COMFY_SKU_CACHE_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_comfy_sku_cache(cache: dict) -> None:
+    try:
+        tmp = _COMFY_SKU_CACHE_PATH + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump(cache, f)
+        os.replace(tmp, _COMFY_SKU_CACHE_PATH)
+    except Exception:
+        pass
+
+
+def _extract_comfy_url_key(url: str) -> str:
+    path = urlparse(url).path
+    slug = path.rstrip('/').split('/')[-1]
+    return slug.replace('.html', '')
 
 _AVAILABILITY_MAP = {
     'instock': 'in_stock',
@@ -128,28 +161,8 @@ class ProductScraper:
         logger.info("Scraping: %s", url)
         await self._domain_delay(url)
         if 'comfy.ua' in url:
-            for attempt in range(2):
-                html = await self._fetch_with_impersonation(url)
-                if not html or self._is_incapsula_blocked(html):
-                    logger.info("comfy.ua impersonation failed (attempt %d), trying camoufox: %s", attempt + 1, url)
-                    html = await self._fetch_with_camoufox(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
-                if not html or self._is_incapsula_blocked(html):
-                    logger.info("comfy.ua camoufox failed (attempt %d), falling back to browser: %s", attempt + 1, url)
-                    html = await self._fetch_with_browser(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
-                if html:
-                    result = (
-                        self._from_jsonld(html)
-                        or self._from_css(html)
-                        or self._from_meta(html)
-                    )
-                    if result:
-                        logger.info("Scraped comfy.ua: source=%s price=%s avail=%s title=%.50s (attempt %d)", result.raw_data.get('source'), result.price, result.availability, result.title, attempt + 1)
-                        return result
-                logger.warning("comfy.ua attempt %d failed: %s", attempt + 1, url)
-                if attempt < 1:
-                    await asyncio.sleep(random.uniform(3.0, 6.0))
-            logger.warning("comfy.ua all attempts failed: %s", url)
-            return None
+            result = await self._scrape_comfy(url)
+            return result
         if 'exe.ua' in url:
             html = await self._fetch_with_impersonation(url)
             if not html:
@@ -191,6 +204,70 @@ class ProductScraper:
         else:
             logger.warning("All extraction methods failed: %s", url)
         return result
+
+    async def _scrape_comfy(self, url: str) -> Optional[ScrapedProduct]:
+        url_key = _extract_comfy_url_key(url)
+        sku_cache = _load_comfy_sku_cache()
+        sku = sku_cache.get(url_key)
+        if sku:
+            result = await self._fetch_comfy_api(sku)
+            if result:
+                logger.info("Scraped comfy.ua via API: sku=%s price=%s avail=%s title=%.50s", sku, result.price, result.availability, result.title)
+                return result
+            logger.warning("comfy.ua API failed for sku=%s, falling back to browser", sku)
+        html = await self._fetch_with_camoufox(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
+        if not html or self._is_incapsula_blocked(html):
+            html = await self._fetch_with_browser(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
+        if not html:
+            logger.warning("comfy.ua all methods failed: %s", url)
+            return None
+        result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
+        if result and result.article:
+            sku_cache[url_key] = result.article
+            _save_comfy_sku_cache(sku_cache)
+            logger.info("comfy.ua cached sku=%s for url_key=%s", result.article, url_key)
+        if result:
+            logger.info("Scraped comfy.ua via browser: price=%s avail=%s title=%.50s", result.price, result.availability, result.title)
+        return result
+
+    async def _fetch_comfy_api(self, sku: str) -> Optional[ScrapedProduct]:
+        try:
+            payload = {
+                'skus': [sku],
+                'include': ['prices', 'remains', 'images'],
+            }
+            async with httpx.AsyncClient(timeout=self._timeout, headers=_COMFY_API_HEADERS) as client:
+                response = await client.post(
+                    _COMFY_API_URL,
+                    params={'storeId': '5', 'cityId': '506'},
+                    json=payload,
+                )
+                response.raise_for_status()
+                data = response.json()
+            items = data.get('items', [])
+            if not items:
+                return None
+            item = items[0]
+            prices = item.get('prices', {})
+            remains = item.get('remains', {})
+            flags = remains.get('flags', {})
+            is_available = flags.get('isAvailable', False)
+            images = item.get('images', [])
+            image_url = ('https://comfy.ua' + images[0]['url']) if images else None
+            price = prices.get('price')
+            old_price = prices.get('oldPrice')
+            return ScrapedProduct(
+                title=item.get('name', ''),
+                price=float(price) if price else None,
+                rrp_price=float(old_price) if old_price and old_price != price else None,
+                article=str(item.get('sku', '')),
+                availability='in_stock' if is_available else 'out_of_stock',
+                image_url=image_url,
+                raw_data={'source': 'comfy_api', 'sku': item.get('sku')},
+            )
+        except Exception as e:
+            logger.warning("comfy.ua API request failed for sku=%s: %s", sku, e)
+        return None
 
     async def _fetch_with_impersonation(self, url: str) -> Optional[str]:
         try:
