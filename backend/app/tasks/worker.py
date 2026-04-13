@@ -229,6 +229,8 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
         if old_pi_price is not None and scraped.price is not None:
             new_dec = Decimal(str(scraped.price))
             if old_pi_price != new_dec:
+                if 'telemart' in url and scraped.availability != 'in_stock':
+                    return
                 direction = "📈" if new_dec > old_pi_price else "📉"
                 item_obj = await db.get(Item, link.item_id)
                 partner_obj = await db.get(Partner, link.partner_id)
