@@ -1,8 +1,10 @@
 import asyncio
 import json
+import os
 import random
 import re
 import logging
+import tempfile
 from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import urlparse
@@ -11,6 +13,26 @@ import httpx
 from scrapling import Selector
 
 logger = logging.getLogger(__name__)
+
+_COMFY_COOKIES_PATH = os.path.join(tempfile.gettempdir(), 'comfy_cookies.json')
+
+
+def _load_comfy_cookies() -> list:
+    try:
+        with open(_COMFY_COOKIES_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return []
+
+
+def _save_comfy_cookies(cookies: list) -> None:
+    try:
+        tmp = _COMFY_COOKIES_PATH + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump(cookies, f)
+        os.replace(tmp, _COMFY_COOKIES_PATH)
+    except Exception:
+        pass
 
 _AVAILABILITY_MAP = {
     'instock': 'in_stock',
@@ -185,7 +207,11 @@ class ProductScraper:
             try:
                 from camoufox.async_api import AsyncCamoufox
                 async with AsyncCamoufox(headless=True, geoip=True, locale='uk-UA') as browser:
-                    page = await browser.new_page()
+                    context = await browser.new_context(locale='uk-UA')
+                    cookies = _load_comfy_cookies()
+                    if cookies:
+                        await context.add_cookies(cookies)
+                    page = await context.new_page()
                     await page.goto(url, wait_until='domcontentloaded', timeout=self._timeout * 1000)
                     if wait_selector:
                         try:
@@ -196,6 +222,9 @@ class ProductScraper:
                         await page.wait_for_load_state('networkidle', timeout=self._timeout * 1000)
                         await page.wait_for_timeout(2000)
                     html = await page.content()
+                    saved = await context.cookies()
+                    if saved:
+                        _save_comfy_cookies(saved)
                     if html and not self._is_incapsula_blocked(html):
                         return html
                     logger.warning("Camoufox still blocked for %s", url)
