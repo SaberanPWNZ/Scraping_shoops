@@ -109,7 +109,10 @@ class ProductScraper:
             for attempt in range(2):
                 html = await self._fetch_with_impersonation(url)
                 if not html or self._is_incapsula_blocked(html):
-                    logger.info("comfy.ua impersonation failed (attempt %d), falling back to browser: %s", attempt + 1, url)
+                    logger.info("comfy.ua impersonation failed (attempt %d), trying camoufox: %s", attempt + 1, url)
+                    html = await self._fetch_with_camoufox(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
+                if not html or self._is_incapsula_blocked(html):
+                    logger.info("comfy.ua camoufox failed (attempt %d), falling back to browser: %s", attempt + 1, url)
                     html = await self._fetch_with_browser(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
                 if html:
                     result = (
@@ -175,6 +178,29 @@ class ProductScraper:
                 return response.text
         except Exception as e:
             logger.warning("Impersonated fetch failed for %s: %s", url, e)
+        return None
+
+    async def _fetch_with_camoufox(self, url: str, wait_selector: Optional[str] = None) -> Optional[str]:
+        async with _BROWSER_SEMAPHORE:
+            try:
+                from camoufox.async_api import AsyncCamoufox
+                async with AsyncCamoufox(headless=True, geoip=True, locale='uk-UA') as browser:
+                    page = await browser.new_page()
+                    await page.goto(url, wait_until='domcontentloaded', timeout=self._timeout * 1000)
+                    if wait_selector:
+                        try:
+                            await page.wait_for_selector(wait_selector, timeout=15_000)
+                        except Exception:
+                            await page.wait_for_timeout(5000)
+                    else:
+                        await page.wait_for_load_state('networkidle', timeout=self._timeout * 1000)
+                        await page.wait_for_timeout(2000)
+                    html = await page.content()
+                    if html and not self._is_incapsula_blocked(html):
+                        return html
+                    logger.warning("Camoufox still blocked for %s", url)
+            except Exception as e:
+                logger.warning("Camoufox fetch failed for %s: %s", url, e)
         return None
 
     async def _fetch_with_browser(self, url: str, wait_selector: Optional[str] = None) -> Optional[str]:
