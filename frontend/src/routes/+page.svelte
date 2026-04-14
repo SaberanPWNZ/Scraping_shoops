@@ -14,6 +14,8 @@
   const itemCount = tweened(0, { duration: 1200, easing: cubicOut });
   const partnerCount = tweened(0, { duration: 1200, easing: cubicOut });
   const taskCount = tweened(0, { duration: 1200, easing: cubicOut });
+  const linkCount = tweened(0, { duration: 1200, easing: cubicOut });
+  const dumpingCount = tweened(0, { duration: 1200, easing: cubicOut });
 
   interface Health {
     api: boolean;
@@ -23,14 +25,26 @@
     healthy: boolean;
   }
 
+  interface Stats {
+    total_items: number;
+    active_partners: number;
+    completed_tasks: number;
+    total_links: number;
+    available_items: number;
+    dumping_count: number;
+  }
+
   let health: Health | null = null;
+  let stats: Stats | null = null;
+  let statsLoading = true;
 
   onMount(async () => {
     await Promise.all([
-      itemsStore.loadItems(0, 20),
+      itemsStore.loadItems(0, 5),
       partnersStore.load(),
       tasksStore.load(),
       loadHealth(),
+      loadStats(),
     ]);
   });
 
@@ -43,9 +57,22 @@
     }
   }
 
-  $: if ($itemsStore.items.length) itemCount.set($itemsStore.items.length);
-  $: if ($partnersStore.partners.length) partnerCount.set($partnersStore.partners.length);
-  $: if ($tasksStore.tasks.length) taskCount.set($tasksStore.tasks.length);
+  async function loadStats() {
+    statsLoading = true;
+    try {
+      const res = await api.get<Stats>('/stats');
+      stats = res.data;
+      itemCount.set(stats.total_items);
+      partnerCount.set(stats.active_partners);
+      taskCount.set(stats.completed_tasks);
+      linkCount.set(stats.total_links);
+      dumpingCount.set(stats.dumping_count);
+    } catch {
+      stats = null;
+    } finally {
+      statsLoading = false;
+    }
+  }
 
   const serviceLabels: Record<string, string> = {
     api: 'API',
@@ -74,40 +101,64 @@
       <p class="text-slate-400 text-lg max-w-md mx-auto">Автоматичне відстеження цін на товари у партнерських магазинах</p>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-14">
-      <a href="/items" class="group block">
-        <div class="glass-card rounded-xl p-6 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer">
-          <p class="text-xs font-semibold tracking-[0.15em] uppercase text-slate-500 mb-3">Товарів у каталозі</p>
-          {#if $itemsStore.loading}
-            <Skeleton height="h-10" width="w-24" />
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-14">
+      <a href="/items" class="group block col-span-1">
+        <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
+          <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">Товарів</p>
+          {#if statsLoading}
+            <Skeleton height="h-10" width="w-20" />
           {:else}
-            <div class="text-5xl font-black text-white tabular-nums">{Math.round($itemCount)}</div>
+            <div class="text-4xl font-black text-white tabular-nums">{Math.round($itemCount)}</div>
           {/if}
-          <p class="text-sm text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
+          <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
       </a>
 
-      <a href="/partners" class="group block">
-        <div class="glass-card rounded-xl p-6 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer">
-          <p class="text-xs font-semibold tracking-[0.15em] uppercase text-slate-500 mb-3">Активні партнери</p>
-          {#if $partnersStore.loading}
-            <Skeleton height="h-10" width="w-24" />
+      <a href="/partners" class="group block col-span-1">
+        <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
+          <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">Партнери</p>
+          {#if statsLoading}
+            <Skeleton height="h-10" width="w-20" />
           {:else}
-            <div class="text-5xl font-black text-white tabular-nums">{Math.round($partnerCount)}</div>
+            <div class="text-4xl font-black text-white tabular-nums">{Math.round($partnerCount)}</div>
           {/if}
-          <p class="text-sm text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
+          <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
       </a>
 
-      <a href="/tasks" class="group block">
-        <div class="glass-card rounded-xl p-6 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer">
-          <p class="text-xs font-semibold tracking-[0.15em] uppercase text-slate-500 mb-3">Виконано завдань</p>
-          {#if $tasksStore.loading}
-            <Skeleton height="h-10" width="w-24" />
+      <a href="/items?filter=available" class="group block col-span-1">
+        <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
+          <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">В наявності</p>
+          {#if statsLoading}
+            <Skeleton height="h-10" width="w-20" />
           {:else}
-            <div class="text-5xl font-black text-white tabular-nums">{Math.round($taskCount)}</div>
+            <div class="text-4xl font-black text-emerald-400 tabular-nums">{stats?.available_items ?? 0}</div>
           {/if}
-          <p class="text-sm text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
+          <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
+        </div>
+      </a>
+
+      <a href="/tasks" class="group block col-span-1">
+        <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
+          <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">Завдань виконано</p>
+          {#if statsLoading}
+            <Skeleton height="h-10" width="w-20" />
+          {:else}
+            <div class="text-4xl font-black text-white tabular-nums">{Math.round($taskCount)}</div>
+          {/if}
+          <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
+        </div>
+      </a>
+
+      <a href="/dumping" class="group block col-span-1">
+        <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
+          <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">Демпінг</p>
+          {#if statsLoading}
+            <Skeleton height="h-10" width="w-20" />
+          {:else}
+            <div class="text-4xl font-black tabular-nums {($dumpingCount > 0) ? 'text-red-400' : 'text-emerald-400'}">{Math.round($dumpingCount)}</div>
+          {/if}
+          <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
       </a>
     </div>
