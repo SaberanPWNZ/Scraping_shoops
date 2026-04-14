@@ -8,9 +8,9 @@
   import Header from '$lib/components/layout/Header.svelte';
   import Footer from '$lib/components/layout/Footer.svelte';
 
-  $: isLoginPage = $page.url.pathname === '/login';
+  $: isPublicPage = $page.url.pathname === '/login' || $page.url.pathname === '/register';
 
-  $: if (browser && !$isAuthenticated && !isLoginPage) {
+  $: if (browser && !$isAuthenticated && !isPublicPage) {
     goto('/login');
   }
 </script>
@@ -21,7 +21,7 @@
   </div>
 {/if}
 
-{#if isLoginPage}
+{#if isPublicPage}
   <slot />
 {:else if $isAuthenticated}
   <div class="min-h-screen flex flex-col">
