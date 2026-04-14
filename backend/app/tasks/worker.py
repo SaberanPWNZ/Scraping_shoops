@@ -109,6 +109,9 @@ async def _notify_scrape_failure(product_url_id: int) -> None:
     async with AsyncSessionLocal() as db:
         url_obj = await db.get(ProductURL, product_url_id)
         url_str = url_obj.url if url_obj else str(product_url_id)
+    if 'telemart' in url_str:
+        logger.info("Suppressed failure notification for telemart URL: %s", url_str)
+        return
     await _notify_admins_error(
         f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані"
     )
