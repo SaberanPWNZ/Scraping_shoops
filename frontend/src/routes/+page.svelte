@@ -3,101 +3,147 @@
   import { partnersStore } from '$lib/stores/partners';
   import { tasksStore } from '$lib/stores/tasks';
   import { onMount } from 'svelte';
+  import { tweened } from 'svelte/motion';
+  import { cubicOut } from 'svelte/easing';
   import Card from '$lib/components/ui/Card.svelte';
+  import Skeleton from '$lib/components/ui/Skeleton.svelte';
+  import { scrollReveal } from '$lib/actions/animate';
 
-  onMount(() => {
-    itemsStore.loadItems(0, 20);
-    partnersStore.load();
-    tasksStore.load();
+  const itemCount = tweened(0, { duration: 1200, easing: cubicOut });
+  const partnerCount = tweened(0, { duration: 1200, easing: cubicOut });
+  const taskCount = tweened(0, { duration: 1200, easing: cubicOut });
+
+  onMount(async () => {
+    await Promise.all([
+      itemsStore.loadItems(0, 20),
+      partnersStore.load(),
+      tasksStore.load()
+    ]);
   });
+
+  $: if ($itemsStore.items.length) itemCount.set($itemsStore.items.length);
+  $: if ($partnersStore.partners.length) partnerCount.set($partnersStore.partners.length);
+  $: if ($tasksStore.tasks.length) taskCount.set($tasksStore.tasks.length);
 </script>
 
 <svelte:head>
   <title>Головна - PricePulse</title>
 </svelte:head>
 
-<div class="px-3 lg:px-5 py-8">
-  <h1 class="text-3xl font-bold text-slate-100 mb-8">Головна</h1>
-
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-    <a href="/items" class="block">
-      <Card title="Всього товарів">
-        <div class="text-3xl font-bold text-primary-600">
-          {$itemsStore.items.length}
-        </div>
-        <p class="text-slate-300 mt-2">Товарів у каталозі</p>
-      </Card>
-    </a>
-
-    <a href="/partners" class="block">
-      <Card title="Активні партнери">
-        <div class="text-3xl font-bold text-primary-600">
-          {$partnersStore.partners.length}
-        </div>
-        <p class="text-slate-300 mt-2">Магазинів моніториться</p>
-      </Card>
-    </a>
-
-    <a href="/tasks" class="block">
-      <Card title="Останні завдання">
-        <div class="text-3xl font-bold text-primary-600">
-          {$tasksStore.tasks.length}
-        </div>
-        <p class="text-slate-300 mt-2">Виконано завдань</p>
-      </Card>
-    </a>
+<div class="relative overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none" aria-hidden="true">
+    <div class="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full opacity-[0.08]" style="background: radial-gradient(circle, #7c3aed 0%, transparent 70%); animation: gradient-shift 8s ease infinite; background-size: 200% 200%;"></div>
+    <div class="absolute top-20 right-0 w-[400px] h-[400px] rounded-full opacity-[0.05]" style="background: radial-gradient(circle, #a78bfa 0%, transparent 70%);"></div>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <Card title="Останні товари">
-      {#if $itemsStore.loading}
-        <p class="text-slate-400">Завантаження товарів...</p>
-      {:else if $itemsStore.items.length === 0}
-        <p class="text-slate-400">Товарів не знайдено</p>
-      {:else}
-        <div class="space-y-3">
-          {#each $itemsStore.items.slice(0, 5) as item}
-            <a href="/items/{item.id}" class="flex justify-between items-center py-2 border-b last:border-b-0 hover:bg-slate-800 -mx-2 px-2 rounded transition-colors">
-              <div>
-                <h3 class="font-medium text-sm">{item.name}</h3>
-                <p class="text-xs text-slate-400">{item.article || 'N/A'}</p>
-              </div>
-              <div class="text-right">
-                {#if item.rrp_price}
-                  <p class="font-semibold text-sm">{item.rrp_price} ₴</p>
-                {/if}
-              </div>
-            </a>
-          {/each}
-        </div>
-        <div class="mt-4 text-center">
-          <a href="/items" class="text-violet-400 hover:text-violet-300 font-medium text-sm">
-            Всі товари →
-          </a>
-        </div>
-      {/if}
-    </Card>
+  <div class="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-12">
+    <div class="text-center mb-14">
+      <p class="text-xs font-semibold tracking-[0.2em] uppercase text-violet-400 mb-4">Моніторинг цін</p>
+      <h1 class="text-5xl sm:text-6xl font-black tracking-tight leading-[1.05] mb-5">
+        <span class="gradient-text">Price</span><span class="text-white">Pulse</span>
+      </h1>
+      <p class="text-slate-400 text-lg max-w-md mx-auto">Автоматичне відстеження цін на товари у партнерських магазинах</p>
+    </div>
 
-    <Card title="Партнери">
-      {#if $partnersStore.loading}
-        <p class="text-slate-400">Завантаження партнерів...</p>
-      {:else if $partnersStore.partners.length === 0}
-        <p class="text-slate-400">Партнерів немає</p>
-      {:else}
-        <div class="space-y-2">
-          {#each $partnersStore.partners.slice(0, 8) as partner}
-            <a href="/partners/{partner.slug}" class="flex justify-between items-center py-2 border-b last:border-b-0 hover:bg-slate-800 -mx-2 px-2 rounded transition-colors">
-              <span class="font-medium text-sm">{partner.name}</span>
-              <span class="text-xs text-slate-500">{partner.web_site || ''}</span>
-            </a>
-          {/each}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-14">
+      <a href="/items" class="group block">
+        <div class="glass-card rounded-xl p-6 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer">
+          <p class="text-xs font-semibold tracking-[0.15em] uppercase text-slate-500 mb-3">Товарів у каталозі</p>
+          {#if $itemsStore.loading}
+            <Skeleton height="h-10" width="w-24" />
+          {:else}
+            <div class="text-5xl font-black text-white tabular-nums">{Math.round($itemCount)}</div>
+          {/if}
+          <p class="text-sm text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
-        <div class="mt-4 text-center">
-          <a href="/partners" class="text-violet-400 hover:text-violet-300 font-medium text-sm">
-            Всі партнери →
-          </a>
+      </a>
+
+      <a href="/partners" class="group block">
+        <div class="glass-card rounded-xl p-6 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer">
+          <p class="text-xs font-semibold tracking-[0.15em] uppercase text-slate-500 mb-3">Активні партнери</p>
+          {#if $partnersStore.loading}
+            <Skeleton height="h-10" width="w-24" />
+          {:else}
+            <div class="text-5xl font-black text-white tabular-nums">{Math.round($partnerCount)}</div>
+          {/if}
+          <p class="text-sm text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
-      {/if}
-    </Card>
+      </a>
+
+      <a href="/tasks" class="group block">
+        <div class="glass-card rounded-xl p-6 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer">
+          <p class="text-xs font-semibold tracking-[0.15em] uppercase text-slate-500 mb-3">Виконано завдань</p>
+          {#if $tasksStore.loading}
+            <Skeleton height="h-10" width="w-24" />
+          {:else}
+            <div class="text-5xl font-black text-white tabular-nums">{Math.round($taskCount)}</div>
+          {/if}
+          <p class="text-sm text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
+        </div>
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div use:scrollReveal={{ delay: 0 }}>
+        <Card title="Останні товари">
+          {#if $itemsStore.loading}
+            <div class="space-y-3">
+              {#each Array(5) as _}
+                <Skeleton height="h-10" />
+              {/each}
+            </div>
+          {:else if $itemsStore.items.length === 0}
+            <p class="text-slate-500 text-sm py-4 text-center">Товарів не знайдено</p>
+          {:else}
+            <div class="space-y-1">
+              {#each $itemsStore.items.slice(0, 5) as item}
+                <a href="/items/{item.id}" class="flex justify-between items-center py-2.5 px-2 -mx-2 rounded-lg hover:bg-white/5 transition-colors group">
+                  <div>
+                    <h3 class="font-medium text-sm text-slate-200 group-hover:text-white transition-colors">{item.name}</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">{item.article || '—'}</p>
+                  </div>
+                  {#if item.rrp_price}
+                    <p class="font-semibold text-sm text-violet-300">{item.rrp_price} ₴</p>
+                  {/if}
+                </a>
+              {/each}
+            </div>
+            <div class="mt-4 pt-4 border-t border-white/5">
+              <a href="/items" class="text-violet-400 hover:text-violet-300 font-medium text-sm transition-colors">Всі товари →</a>
+            </div>
+          {/if}
+        </Card>
+      </div>
+
+      <div use:scrollReveal={{ delay: 80 }}>
+        <Card title="Партнери">
+          {#if $partnersStore.loading}
+            <div class="space-y-3">
+              {#each Array(6) as _}
+                <Skeleton height="h-8" />
+              {/each}
+            </div>
+          {:else if $partnersStore.partners.length === 0}
+            <p class="text-slate-500 text-sm py-4 text-center">Партнерів немає</p>
+          {:else}
+            <div class="flex flex-wrap gap-2 mb-4">
+              {#each $partnersStore.partners.slice(0, 8) as partner}
+                <a href="/partners/{partner.slug}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-violet-600/20 border border-white/8 hover:border-violet-500/40 transition-all text-sm text-slate-300 hover:text-white">
+                  {#if partner.logo_url}
+                    <img src={partner.logo_url} alt={partner.name} class="w-4 h-4 object-contain" />
+                  {:else}
+                    <span class="w-4 h-4 rounded-sm bg-violet-700/60 flex items-center justify-center text-[9px] font-bold text-violet-200">{partner.name.charAt(0)}</span>
+                  {/if}
+                  {partner.name}
+                </a>
+              {/each}
+            </div>
+            <div class="pt-4 border-t border-white/5">
+              <a href="/partners" class="text-violet-400 hover:text-violet-300 font-medium text-sm transition-colors">Всі партнери →</a>
+            </div>
+          {/if}
+        </Card>
+      </div>
+    </div>
   </div>
 </div>
