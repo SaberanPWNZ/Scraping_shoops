@@ -17,7 +17,7 @@ def _is_admin(user_id: int) -> bool:
 
 @router.message(Command("demping"))
 async def cmd_demping(message: Message) -> None:
-    if not _is_admin(message.from_user.id):
+    if not message.from_user or not _is_admin(message.from_user.id):
         return
 
     await message.answer("⏳ Збираю звіт...")
@@ -165,4 +165,4 @@ async def start_bot() -> None:
     dp.include_router(router)
 
     logger.info("Starting Telegram bot polling")
-    await dp.start_polling(bot, allowed_updates=["message"])
+    await dp.start_polling(bot)
