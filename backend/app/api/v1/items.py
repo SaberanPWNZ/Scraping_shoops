@@ -1,12 +1,14 @@
 from typing import List, Optional
 from datetime import datetime, timezone
 import asyncio
+import csv
+import io
 import json
 
 from fastapi import APIRouter, Depends, Query, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -235,6 +237,98 @@ async def search_items(
             device_type=item.device_type,
         )
         for item in seen_articles.values()
+    ]
+
+
+@router.get("/dumping-csv")
+async def dumping_csv(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    dumping_result = await db.execute(
+        select(
+            Item.article, Item.name, Item.brand, Item.rrp_price,
+            ItemPrice.price, ItemPrice.is_available,
+            Partner.name.label("partner_name"),
+        )
+        .join(ItemPrice, ItemPrice.item_id == Item.id)
+        .join(Partner, Partner.id == ItemPrice.partner_id)
+        .where(
+            and_(
+                Item.rrp_price.isnot(None),
+                ItemPrice.price < Item.rrp_price,
+                ItemPrice.is_available == True,
+            )
+        )
+        .order_by(Partner.name, Item.article)
+    )
+    rows = dumping_result.all()
+
+    buf = io.StringIO()
+    buf.write('\ufeff')
+    writer = csv.writer(buf)
+    writer.writerow(["Партнер", "Артикул", "Назва", "Бренд", "Ціна партнера", "РРЦ", "Різниця", "Наявність"])
+
+    for row in rows:
+        rrp = float(row.rrp_price)
+        price = float(row.price)
+        writer.writerow([
+            row.partner_name,
+            row.article or "",
+            row.name,
+            row.brand or "",
+            price,
+            rrp,
+            round(price - rrp, 2),
+            "Так" if row.is_available else "Ні",
+        ])
+
+    buf.seek(0)
+    filename = f"dumping_{datetime.now().strftime('%Y-%m-%d')}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/dumping-report")
+async def dumping_report(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    dumping_result = await db.execute(
+        select(
+            Item.id, Item.article, Item.name, Item.brand, Item.rrp_price,
+            ItemPrice.price, ItemPrice.is_available,
+            Partner.id.label("partner_id"), Partner.name.label("partner_name"),
+        )
+        .join(ItemPrice, ItemPrice.item_id == Item.id)
+        .join(Partner, Partner.id == ItemPrice.partner_id)
+        .where(
+            and_(
+                Item.rrp_price.isnot(None),
+                ItemPrice.price < Item.rrp_price,
+                ItemPrice.is_available == True,
+            )
+        )
+        .order_by(Partner.name, Item.article)
+    )
+    rows = dumping_result.all()
+    return [
+        {
+            "item_id": r.id,
+            "article": r.article,
+            "name": r.name,
+            "brand": r.brand,
+            "rrp_price": float(r.rrp_price),
+            "partner_price": float(r.price),
+            "diff": round(float(r.price) - float(r.rrp_price), 2),
+            "is_available": r.is_available,
+            "partner_id": r.partner_id,
+            "partner_name": r.partner_name,
+        }
+        for r in rows
     ]
 
 

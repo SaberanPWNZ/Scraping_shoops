@@ -1,8 +1,11 @@
 import re
+import csv
+import io
 from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -217,6 +220,67 @@ async def get_partner(slug: str, db: AsyncSession = Depends(get_db)):
         web_site=partner.web_site,
         is_active=partner.is_active,
         items=items_out,
+    )
+
+
+@router.get("/{slug}/csv")
+async def export_partner_csv(
+    slug: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(Partner).where(Partner.slug == slug))
+    partner = result.scalar_one_or_none()
+    if not partner:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
+
+    links_result = await db.execute(
+        select(ItemPartnerLink)
+        .where(
+            ItemPartnerLink.partner_id == partner.id,
+            ItemPartnerLink.is_active == True,
+        )
+    )
+    links = links_result.scalars().all()
+
+    buf = io.StringIO()
+    buf.write('\ufeff')
+    writer = csv.writer(buf)
+    writer.writerow(["Артикул", "Назва товару", "Бренд", "EAN", "РРЦ", "Ціна партнера", "Різниця", "Наявність", "URL"])
+
+    for link in links:
+        item = await db.get(Item, link.item_id)
+        if not item:
+            continue
+        ip_result = await db.execute(
+            select(ItemPrice).where(
+                ItemPrice.item_id == link.item_id,
+                ItemPrice.partner_id == partner.id,
+            )
+        )
+        ip = ip_result.scalar_one_or_none()
+        price = float(ip.price) if ip and ip.price else None
+        rrp = float(item.rrp_price) if item.rrp_price else None
+        diff = round(price - rrp, 2) if price is not None and rrp is not None else None
+        avail = "Так" if ip and ip.is_available else "Ні"
+        writer.writerow([
+            item.article or "",
+            item.name,
+            item.brand or "",
+            item.ean or "",
+            rrp or "",
+            price or "",
+            diff if diff is not None else "",
+            avail,
+            link.partner_url,
+        ])
+
+    buf.seek(0)
+    filename = f"{partner.slug}_{datetime.now().strftime('%Y-%m-%d')}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
