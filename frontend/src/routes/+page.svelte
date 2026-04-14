@@ -9,22 +9,50 @@
   import Skeleton from '$lib/components/ui/Skeleton.svelte';
   import PartnerCarousel from '$lib/components/PartnerCarousel.svelte';
   import { scrollReveal } from '$lib/actions/animate';
+  import { api } from '$lib/api/client';
 
   const itemCount = tweened(0, { duration: 1200, easing: cubicOut });
   const partnerCount = tweened(0, { duration: 1200, easing: cubicOut });
   const taskCount = tweened(0, { duration: 1200, easing: cubicOut });
 
+  interface Health {
+    api: boolean;
+    database: boolean;
+    redis: boolean;
+    celery: boolean;
+    healthy: boolean;
+  }
+
+  let health: Health | null = null;
+
   onMount(async () => {
     await Promise.all([
       itemsStore.loadItems(0, 20),
       partnersStore.load(),
-      tasksStore.load()
+      tasksStore.load(),
+      loadHealth(),
     ]);
   });
+
+  async function loadHealth() {
+    try {
+      const res = await api.get<Health>('/health');
+      health = res.data;
+    } catch {
+      health = { api: false, database: false, redis: false, celery: false, healthy: false };
+    }
+  }
 
   $: if ($itemsStore.items.length) itemCount.set($itemsStore.items.length);
   $: if ($partnersStore.partners.length) partnerCount.set($partnersStore.partners.length);
   $: if ($tasksStore.tasks.length) taskCount.set($tasksStore.tasks.length);
+
+  const serviceLabels: Record<string, string> = {
+    api: 'API',
+    database: 'Database',
+    redis: 'Redis',
+    celery: 'Celery',
+  };
 </script>
 
 <svelte:head>
@@ -83,6 +111,19 @@
         </div>
       </a>
     </div>
+
+    {#if health}
+      <div class="flex items-center justify-center gap-4 mb-14 flex-wrap">
+        {#each ['api', 'database', 'redis', 'celery'] as key}
+          {@const ok = key === 'api' ? health.api : key === 'database' ? health.database : key === 'redis' ? health.redis : health.celery}
+          {@const label = serviceLabels[key]}
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+            <span class="w-2 h-2 rounded-full {ok ? 'bg-emerald-400' : 'bg-red-400'}" style="{ok ? 'box-shadow: 0 0 6px rgba(52,211,153,0.5)' : 'box-shadow: 0 0 6px rgba(248,113,113,0.5)'}"></span>
+            <span class="text-xs font-medium {ok ? 'text-slate-400' : 'text-red-400'}">{label}</span>
+          </div>
+        {/each}
+      </div>
+    {/if}
 
     {#if $partnersStore.partners.length > 0}
       <div class="mb-14 -mx-4 sm:-mx-6 lg:-mx-8" use:scrollReveal>
@@ -148,7 +189,7 @@
               {#each $tasksStore.tasks.slice(0, 5) as task}
                 <div class="flex justify-between items-center py-2.5 px-2 -mx-2 rounded-lg hover:bg-white/5 transition-colors">
                   <div>
-                    <p class="text-sm text-slate-200 font-medium">{task.task_name ?? 'Завдання'}</p>
+                    <p class="text-sm text-slate-200 font-medium">{task.name ?? 'Завдання'}</p>
                     <p class="text-xs text-slate-500 mt-0.5">{new Date(task.created_at).toLocaleDateString('uk-UA')}</p>
                   </div>
                   <span class="text-xs px-2 py-0.5 rounded-full font-medium {task.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-400' : task.status === 'FAILURE' ? 'bg-red-500/10 text-red-400' : 'bg-violet-500/10 text-violet-400'}">

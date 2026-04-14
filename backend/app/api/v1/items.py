@@ -1,12 +1,16 @@
 from typing import List, Optional
 from datetime import datetime, timezone
+import asyncio
+import json
 
 from fastapi import APIRouter, Depends, Query, HTTPException, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.domain.models.item import Item, ItemPrice, ItemPartnerLink, ItemPriceHistory, ScrapingTask
@@ -17,6 +21,18 @@ from app.services.item_service import ItemService
 from app.api.deps import get_item_service
 
 router = APIRouter()
+
+
+def _get_redis():
+    import redis as _redis
+    return _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+
+
+def _init_scrape_progress(total: int):
+    r = _get_redis()
+    r.set("scrape_progress_total", total)
+    r.set("scrape_progress_done", 0)
+    r.close()
 
 
 class ItemListOut(BaseModel):
@@ -320,6 +336,7 @@ async def scrape_all_items(
         select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True)
     )
     link_ids = [row[0] for row in result.all()]
+    _init_scrape_progress(len(link_ids))
     from app.tasks.worker import scrape_item_link
     for link_id in link_ids:
         scrape_item_link.delay(link_id)
@@ -334,6 +351,36 @@ async def scrape_all_items(
     db.add(task)
     await db.commit()
     return {"queued": len(link_ids)}
+
+
+@router.get("/scrape-progress")
+async def scrape_progress_sse(token: str = Query(...)):
+    from app.core.security import decode_token, verify_token_type
+    try:
+        token_payload = decode_token(token)
+        verify_token_type(token_payload, "access")
+    except Exception:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
+
+    async def event_stream():
+        prev_done = -1
+        while True:
+            try:
+                r = _get_redis()
+                total = int(r.get("scrape_progress_total") or 0)
+                done = int(r.get("scrape_progress_done") or 0)
+                r.close()
+            except Exception:
+                total, done = 0, 0
+            if done != prev_done or prev_done == -1:
+                prev_done = done
+                data = json.dumps({"total": total, "done": done})
+                yield f"data: {data}\n\n"
+            if total > 0 and done >= total:
+                break
+            await asyncio.sleep(2)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.post("/scrape-bulk", status_code=status.HTTP_202_ACCEPTED)
@@ -352,6 +399,7 @@ async def scrape_bulk_items(
         )
     )
     link_ids = [row[0] for row in result.all()]
+    _init_scrape_progress(len(link_ids))
     from app.tasks.worker import scrape_item_link
     for link_id in link_ids:
         scrape_item_link.delay(link_id)

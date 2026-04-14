@@ -14,6 +14,8 @@
   let scrapeError = '';
   let scrapeInterval: ReturnType<typeof setInterval> | null = null;
   let scrapeQueued = 0;
+  let scrapeDone = 0;
+  let eventSource: EventSource | null = null;
   const SCRAPE_STORAGE_KEY = 'scrapeAllState';
   const FILTER_STORAGE_KEY = 'itemsFilterState';
 
@@ -209,9 +211,31 @@
 
   function stopScrape() {
     if (scrapeInterval) { clearInterval(scrapeInterval); scrapeInterval = null; }
+    if (eventSource) { eventSource.close(); eventSource = null; }
     scraping = false;
     scrapeCount = 0;
+    scrapeDone = 0;
     localStorage.removeItem(SCRAPE_STORAGE_KEY);
+  }
+
+  function startScrapeSSE() {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    const baseUrl = import.meta.env.VITE_API_URL || '/api/v1';
+    eventSource = new EventSource(`${baseUrl}/items/scrape-progress?token=${token || ''}`);
+    eventSource.onmessage = async (e) => {
+      try {
+        const { total, done } = JSON.parse(e.data);
+        scrapeQueued = total;
+        scrapeDone = done;
+        if (total > 0 && done >= total) {
+          await itemsStore.loadItems(0, 500);
+          stopScrape();
+        }
+      } catch {}
+    };
+    eventSource.onerror = () => {
+      if (eventSource) { eventSource.close(); eventSource = null; }
+    };
   }
 
   async function handleScrapeAll() {
@@ -222,7 +246,9 @@
       if (scrapeQueued === 0) return;
       scraping = true;
       scrapeCount = 0;
+      scrapeDone = 0;
       localStorage.setItem(SCRAPE_STORAGE_KEY, JSON.stringify({ startedAt: Date.now(), queued: scrapeQueued }));
+      startScrapeSSE();
       scrapeInterval = setInterval(async () => {
         scrapeCount++;
         await itemsStore.loadItems(0, 500);
@@ -287,7 +313,7 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
         </svg>
         {#if scraping}
-          Оновлення {scrapeQueued} цін...
+          Оновлення {scrapeDone}/{scrapeQueued}...
         {:else}
           Оновити всі ціни
         {/if}
