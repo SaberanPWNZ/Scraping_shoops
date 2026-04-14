@@ -98,6 +98,10 @@
       )
     : new Set<number | null>();
 
+  $: bestPrice = item
+    ? Math.min(...item.partner_prices.filter(pp => pp.price !== null && pp.price > 0).map(pp => pp.price!))
+    : Infinity;
+
   onMount(async () => {
     await Promise.all([loadItem(), loadPartners(), loadDeviceTypes(), loadPriceHistory()]);
   });
@@ -471,7 +475,8 @@
                 {@const diff = pp.price && item.rrp_price ? pp.price - item.rrp_price : null}
                 {@const stale = polling && staleIds.has(pp.link_id)}
                 {@const isEditing = editingLinkId === pp.link_id}
-                <tr class="hover:bg-slate-800 transition-colors {stale ? 'animate-pulse bg-violet-900/10' : ''}">
+                {@const isBest = pp.price !== null && pp.price > 0 && pp.price === bestPrice}
+                <tr class="hover:bg-slate-800 transition-colors {stale ? 'animate-pulse bg-violet-900/10' : ''} {isBest ? 'bg-emerald-900/10' : ''}">
                   <td class="px-4 py-3">
                     <a href="/partners/{pp.partner_slug}" class="flex items-center gap-2 font-medium text-violet-400 hover:underline">
                       {#if partner?.logo_url}
@@ -493,7 +498,16 @@
                   </td>
                   <td class="px-4 py-3 text-right font-semibold
                     {diff !== null && diff < 0 ? 'text-red-600' : diff !== null && diff > 0 ? 'text-yellow-600' : 'text-green-600'}">
-                    {pp.price !== null ? `${pp.price.toLocaleString('uk-UA')} ₴` : '—'}
+                    {#if pp.price !== null}
+                      <span class="inline-flex items-center gap-1">
+                        {pp.price.toLocaleString('uk-UA')} ₴
+                        {#if isBest}
+                          <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MIN</span>
+                        {/if}
+                      </span>
+                    {:else}
+                      —
+                    {/if}
                   </td>
                   <td class="px-4 py-3 text-right text-sm">
                     {#if diff !== null}

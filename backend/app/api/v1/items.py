@@ -336,6 +336,38 @@ async def scrape_all_items(
     return {"queued": len(link_ids)}
 
 
+@router.post("/scrape-bulk", status_code=status.HTTP_202_ACCEPTED)
+async def scrape_bulk_items(
+    payload: dict,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    item_ids = payload.get("item_ids", [])
+    if not item_ids or not isinstance(item_ids, list):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "item_ids required")
+    result = await db.execute(
+        select(ItemPartnerLink.id).where(
+            ItemPartnerLink.item_id.in_(item_ids),
+            ItemPartnerLink.is_active == True,
+        )
+    )
+    link_ids = [row[0] for row in result.all()]
+    from app.tasks.worker import scrape_item_link
+    for link_id in link_ids:
+        scrape_item_link.delay(link_id)
+    task = ScrapingTask(
+        name=f"Bulk: оновити ціни {len(item_ids)} товарів",
+        url="bulk-scrape",
+        status="completed",
+        created_by_id=current_user.id,
+        items_found=len(link_ids),
+        completed_at=datetime.now(timezone.utc),
+    )
+    db.add(task)
+    await db.commit()
+    return {"queued": len(link_ids)}
+
+
 @router.delete("/{item_id}/prices/{partner_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_item_price(
     item_id: int,

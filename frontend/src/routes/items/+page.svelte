@@ -17,6 +17,45 @@
   const SCRAPE_STORAGE_KEY = 'scrapeAllState';
   const FILTER_STORAGE_KEY = 'itemsFilterState';
 
+  let selectedIds = new Set<number>();
+
+  function toggleSelect(id: number, e: Event) {
+    e.stopPropagation();
+    if (selectedIds.has(id)) {
+      selectedIds.delete(id);
+    } else {
+      selectedIds.add(id);
+    }
+    selectedIds = new Set(selectedIds);
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.size === pagedItems.length) {
+      selectedIds = new Set();
+    } else {
+      selectedIds = new Set(pagedItems.map(i => i.id));
+    }
+  }
+
+  async function handleBulkScrape() {
+    if (selectedIds.size === 0 || scraping) return;
+    try {
+      const res = await itemsApi.scrapeBulk([...selectedIds]);
+      scrapeQueued = res.data.queued;
+      if (scrapeQueued === 0) return;
+      scraping = true;
+      scrapeCount = 0;
+      scrapeInterval = setInterval(async () => {
+        scrapeCount++;
+        await itemsStore.loadItems(0, 500);
+        if (scrapeCount >= SCRAPE_POLL_MAX_ATTEMPTS) stopScrape();
+      }, SCRAPE_POLL_INTERVAL_MS);
+      selectedIds = new Set();
+    } catch (e: any) {
+      scrapeError = e.response?.data?.detail || 'Не вдалось запустити оновлення';
+    }
+  }
+
   type SortField = 'name' | 'article' | 'brand' | 'rrp_price';
   type SortDir = 'asc' | 'desc';
   type FilterAvail = 'all' | 'available' | 'unavailable';
@@ -193,6 +232,28 @@
       scrapeError = e.response?.data?.detail || 'Не вдалось запустити оновлення цін';
     }
   }
+
+  function exportCsv() {
+    const header = ['Артикул', 'Назва', 'Бренд', 'Тип', 'EAN', 'РРЦ', 'Статус', 'Посилань'];
+    const rows = displayItems.map(i => [
+      i.article ?? '',
+      i.name,
+      i.brand ?? '',
+      i.device_type ?? '',
+      i.ean ?? '',
+      i.rrp_price ?? '',
+      i.status ?? '',
+      i.partner_link_count,
+    ]);
+    const csv = [header, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `items_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 </script>
 
 <svelte:window on:mousemove={onResizeMove} on:mouseup={onResizeEnd} />
@@ -204,26 +265,58 @@
 <div class="px-3 lg:px-5 py-8">
   <div class="flex justify-between items-center mb-6">
     <h1 class="text-2xl font-bold text-slate-100">Товари <span class="text-base font-normal text-slate-500 ml-2">{displayItems.length}</span></h1>
-    <button
-      on:click={handleScrapeAll}
-      aria-label={scraping ? 'Зупинити оновлення цін' : 'Оновити всі ціни'}
-      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium
-        {scraping ? 'bg-slate-700 text-violet-300 border border-slate-600' : 'bg-violet-600 hover:bg-violet-700 text-white'}
-        transition-colors"
-    >
-      <svg class="w-4 h-4 {scraping ? 'animate-spin' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-      </svg>
-      {#if scraping}
-        Оновлення {scrapeQueued} цін...
-      {:else}
-        Оновити всі ціни
-      {/if}
-    </button>
+    <div class="flex items-center gap-2">
+      <button
+        on:click={exportCsv}
+        disabled={displayItems.length === 0}
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 disabled:opacity-40 transition-colors"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+        CSV
+      </button>
+      <button
+        on:click={handleScrapeAll}
+        aria-label={scraping ? 'Зупинити оновлення цін' : 'Оновити всі ціни'}
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium
+          {scraping ? 'bg-slate-700 text-violet-300 border border-slate-600' : 'bg-violet-600 hover:bg-violet-700 text-white'}
+          transition-colors"
+      >
+        <svg class="w-4 h-4 {scraping ? 'animate-spin' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        {#if scraping}
+          Оновлення {scrapeQueued} цін...
+        {:else}
+          Оновити всі ціни
+        {/if}
+      </button>
+    </div>
   </div>
 
   {#if scrapeError}
     <p class="text-sm text-red-400 mb-4">{scrapeError}</p>
+  {/if}
+
+  {#if selectedIds.size > 0}
+    <div class="flex items-center gap-3 mb-4 px-3 py-2 bg-violet-900/20 border border-violet-500/30 rounded-lg">
+      <span class="text-sm text-violet-300">Обрано: {selectedIds.size}</span>
+      <button
+        on:click={handleBulkScrape}
+        disabled={scraping}
+        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50 transition-colors"
+      >
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        Оновити ціни обраних
+      </button>
+      <button
+        on:click={() => selectedIds = new Set()}
+        class="text-xs text-slate-400 hover:text-slate-200 transition-colors"
+      >Зняти вибір</button>
+    </div>
   {/if}
 
   <div class="flex flex-wrap gap-3 mb-4">
@@ -276,6 +369,7 @@
         style="table-layout: fixed;"
       >
         <colgroup>
+          <col style="width: 36px" />
           <col style="width: {colWidths.article}px" />
           <col style="width: {colWidths.name}px; min-width: 120px" />
           <col style="width: {colWidths.brand}px" />
@@ -287,6 +381,15 @@
         </colgroup>
         <thead class="bg-slate-800">
           <tr>
+            <th class="px-2 py-1.5 text-center">
+              <input
+                type="checkbox"
+                checked={pagedItems.length > 0 && selectedIds.size === pagedItems.length}
+                on:change={toggleSelectAll}
+                on:click|stopPropagation
+                class="w-3.5 h-3.5 rounded border-slate-600 bg-slate-800 text-violet-500 focus:ring-violet-500 focus:ring-offset-0 cursor-pointer"
+              />
+            </th>
             <th
               class="px-2 py-1.5 text-left text-xs font-medium text-slate-400 uppercase tracking-wider cursor-pointer hover:text-slate-200 select-none relative group"
               on:click={() => toggleSort('article')}
@@ -339,6 +442,14 @@
                 {available ? 'border-l-2 border-green-400' : item.status ? 'border-l-2 border-red-400' : 'border-l-2 border-transparent'}"
               on:click={() => goto(`/items/${item.id}`)}
             >
+              <td class="px-2 py-1 text-center" on:click|stopPropagation>
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(item.id)}
+                  on:change={(e) => toggleSelect(item.id, e)}
+                  class="w-3.5 h-3.5 rounded border-slate-600 bg-slate-800 text-violet-500 focus:ring-violet-500 focus:ring-offset-0 cursor-pointer"
+                />
+              </td>
               <td class="px-2 py-1 font-mono text-xs text-slate-400 overflow-hidden text-ellipsis whitespace-nowrap">{item.article ?? '—'}</td>
               <td class="px-2 py-1 text-xs font-medium text-slate-100 overflow-hidden text-ellipsis whitespace-nowrap">{item.name}</td>
               <td class="px-2 py-1 text-xs text-slate-400 overflow-hidden text-ellipsis whitespace-nowrap">{item.brand ?? '—'}</td>
