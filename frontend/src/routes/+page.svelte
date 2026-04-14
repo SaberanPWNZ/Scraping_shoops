@@ -7,6 +7,7 @@
   import { cubicOut } from 'svelte/easing';
   import Card from '$lib/components/ui/Card.svelte';
   import Skeleton from '$lib/components/ui/Skeleton.svelte';
+  import PartnerCarousel from '$lib/components/PartnerCarousel.svelte';
   import { scrollReveal } from '$lib/actions/animate';
 
   const itemCount = tweened(0, { duration: 1200, easing: cubicOut });
@@ -83,6 +84,23 @@
       </a>
     </div>
 
+    {#if $partnersStore.partners.length > 0}
+      <div class="mb-14 -mx-4 sm:-mx-6 lg:-mx-8" use:scrollReveal>
+        <div class="flex items-center gap-4 px-4 sm:px-6 lg:px-8 mb-5">
+          <p class="text-xs font-semibold tracking-[0.18em] uppercase text-slate-500">Партнери</p>
+          <div class="flex-1 h-px bg-white/5"></div>
+          <a href="/partners" class="text-xs text-violet-400 hover:text-violet-300 transition-colors font-medium">Всі →</a>
+        </div>
+        <div class="border-y border-white/5">
+          <PartnerCarousel partners={$partnersStore.partners} />
+        </div>
+      </div>
+    {:else if $partnersStore.loading}
+      <div class="mb-14">
+        <Skeleton height="h-14" rounded="rounded-none" />
+      </div>
+    {/if}
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div use:scrollReveal={{ delay: 0 }}>
         <Card title="Останні товари">
@@ -116,30 +134,31 @@
       </div>
 
       <div use:scrollReveal={{ delay: 80 }}>
-        <Card title="Партнери">
-          {#if $partnersStore.loading}
+        <Card title="Останні завдання">
+          {#if $tasksStore.loading}
             <div class="space-y-3">
-              {#each Array(6) as _}
-                <Skeleton height="h-8" />
+              {#each Array(5) as _}
+                <Skeleton height="h-10" />
               {/each}
             </div>
-          {:else if $partnersStore.partners.length === 0}
-            <p class="text-slate-500 text-sm py-4 text-center">Партнерів немає</p>
+          {:else if $tasksStore.tasks.length === 0}
+            <p class="text-slate-500 text-sm py-4 text-center">Завдань немає</p>
           {:else}
-            <div class="flex flex-wrap gap-2 mb-4">
-              {#each $partnersStore.partners.slice(0, 8) as partner}
-                <a href="/partners/{partner.slug}" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-violet-600/20 border border-white/8 hover:border-violet-500/40 transition-all text-sm text-slate-300 hover:text-white">
-                  {#if partner.logo_url}
-                    <img src={partner.logo_url} alt={partner.name} class="w-4 h-4 object-contain" />
-                  {:else}
-                    <span class="w-4 h-4 rounded-sm bg-violet-700/60 flex items-center justify-center text-[9px] font-bold text-violet-200">{partner.name.charAt(0)}</span>
-                  {/if}
-                  {partner.name}
-                </a>
+            <div class="space-y-1">
+              {#each $tasksStore.tasks.slice(0, 5) as task}
+                <div class="flex justify-between items-center py-2.5 px-2 -mx-2 rounded-lg hover:bg-white/5 transition-colors">
+                  <div>
+                    <p class="text-sm text-slate-200 font-medium">{task.task_name ?? 'Завдання'}</p>
+                    <p class="text-xs text-slate-500 mt-0.5">{new Date(task.created_at).toLocaleDateString('uk-UA')}</p>
+                  </div>
+                  <span class="text-xs px-2 py-0.5 rounded-full font-medium {task.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-400' : task.status === 'FAILURE' ? 'bg-red-500/10 text-red-400' : 'bg-violet-500/10 text-violet-400'}">
+                    {task.status}
+                  </span>
+                </div>
               {/each}
             </div>
-            <div class="pt-4 border-t border-white/5">
-              <a href="/partners" class="text-violet-400 hover:text-violet-300 font-medium text-sm transition-colors">Всі партнери →</a>
+            <div class="mt-4 pt-4 border-t border-white/5">
+              <a href="/tasks" class="text-violet-400 hover:text-violet-300 font-medium text-sm transition-colors">Всі завдання →</a>
             </div>
           {/if}
         </Card>

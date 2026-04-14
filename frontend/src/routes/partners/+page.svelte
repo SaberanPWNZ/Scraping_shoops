@@ -6,6 +6,7 @@
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
   import Skeleton from '$lib/components/ui/Skeleton.svelte';
+  import PartnerCarousel from '$lib/components/PartnerCarousel.svelte';
 
   let showForm = false;
   let newName = '';
@@ -54,6 +55,12 @@
       {showForm ? 'Скасувати' : '+ Додати'}
     </Button>
   </div>
+
+  {#if $partnersStore.partners.length > 0}
+    <div class="-mx-4 sm:-mx-6 lg:-mx-8 mb-10 border-y border-white/5">
+      <PartnerCarousel partners={$partnersStore.partners} speed={20} />
+    </div>
+  {/if}
 
   {#if showForm}
     <div transition:slide={{ duration: 250 }} class="mb-8">
