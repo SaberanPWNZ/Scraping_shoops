@@ -247,11 +247,17 @@ async def get_item(
 
     prices_by_partner = {ip.partner_id: ip for ip in item_prices}
 
+    all_partner_ids = set(links.keys()) | set(prices_by_partner.keys())
+    partners_result = await db.execute(
+        select(Partner).where(Partner.id.in_(all_partner_ids))
+    )
+    partners_map = {p.id: p for p in partners_result.scalars().all()}
+
     seen_partner_ids = set()
     partner_prices = []
 
     for link in links.values():
-        partner = await db.get(Partner, link.partner_id)
+        partner = partners_map.get(link.partner_id)
         if not partner:
             continue
         ip = prices_by_partner.get(link.partner_id)
@@ -271,7 +277,7 @@ async def get_item(
     for ip in item_prices:
         if ip.partner_id in seen_partner_ids:
             continue
-        partner = await db.get(Partner, ip.partner_id)
+        partner = partners_map.get(ip.partner_id)
         if not partner:
             continue
         partner_prices.append(PartnerPriceOut(

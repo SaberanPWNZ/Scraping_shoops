@@ -22,8 +22,8 @@ def _increment_scrape_progress():
         r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
         r.incr("scrape_progress_done")
         r.close()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("_increment_scrape_progress redis error: %s", exc)
 
 
 celery_app = Celery(
