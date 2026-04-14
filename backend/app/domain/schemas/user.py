@@ -51,6 +51,7 @@ class UserInDB(UserBase):
     """User in database schema"""
     id: int
     is_active: bool
+    is_approved: bool
     is_staff: bool
     is_superuser: bool
     created_at: datetime

@@ -17,7 +17,8 @@ class User(Base):
     telegram_id = Column(String(50), nullable=True, index=True)
     password = Column(String(100), nullable=False)
     
-    is_active = Column(Boolean, default=True, nullable=False)
+    is_active = Column(Boolean, default=False, nullable=False)
+    is_approved = Column(Boolean, default=False, nullable=False)
     is_staff = Column(Boolean, default=False, nullable=False)
     is_superuser = Column(Boolean, default=False, nullable=False)
     

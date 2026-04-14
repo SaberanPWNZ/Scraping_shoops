@@ -14,7 +14,6 @@ router = APIRouter()
 async def get_current_user_info(
     current_user: User = Depends(get_current_user)
 ):
-    """Get current user information"""
     return current_user
 
 
@@ -24,9 +23,34 @@ async def update_current_user(
     current_user: User = Depends(get_current_user),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Update current user information"""
     updated_user = await user_service.update_user(current_user.id, user_data)
     return updated_user
+
+
+@router.get("/pending", response_model=List[UserResponse])
+async def list_pending_users(
+    current_user: User = Depends(get_current_active_superuser),
+    user_service: UserService = Depends(get_user_service)
+):
+    return await user_service.list_pending_users()
+
+
+@router.post("/{user_id}/approve", response_model=UserResponse)
+async def approve_user(
+    user_id: int,
+    current_user: User = Depends(get_current_active_superuser),
+    user_service: UserService = Depends(get_user_service)
+):
+    return await user_service.approve_user(user_id)
+
+
+@router.post("/{user_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
+async def reject_user(
+    user_id: int,
+    current_user: User = Depends(get_current_active_superuser),
+    user_service: UserService = Depends(get_user_service)
+):
+    await user_service.reject_user(user_id)
 
 
 @router.get("/", response_model=List[UserResponse])
@@ -36,9 +60,7 @@ async def list_users(
     current_user: User = Depends(get_current_active_superuser),
     user_service: UserService = Depends(get_user_service)
 ):
-    """List all users (admin only)"""
-    users = await user_service.list_users(skip=skip, limit=limit)
-    return users
+    return await user_service.list_users(skip=skip, limit=limit)
 
 
 @router.get("/{user_id}", response_model=UserResponse)
@@ -47,9 +69,7 @@ async def get_user(
     current_user: User = Depends(get_current_active_superuser),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Get user by ID (admin only)"""
-    user = await user_service.get_user(user_id)
-    return user
+    return await user_service.get_user(user_id)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -58,6 +78,5 @@ async def delete_user(
     current_user: User = Depends(get_current_active_superuser),
     user_service: UserService = Depends(get_user_service)
 ):
-    """Delete user (admin only)"""
     await user_service.delete_user(user_id)
     return None

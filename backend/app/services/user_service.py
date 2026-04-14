@@ -27,10 +27,11 @@ class UserService:
         # Hash password
         hashed_password = get_password_hash(user_data.password)
         
-        # Create user
         user_dict = user_data.model_dump(exclude={"password"})
         user_dict["password"] = hashed_password
-        
+        user_dict["is_active"] = False
+        user_dict["is_approved"] = False
+
         user = await self.repository.create(user_dict)
         return user
     
@@ -93,5 +94,24 @@ class UserService:
         return await self.repository.delete(user_id)
     
     async def list_users(self, skip: int = 0, limit: int = 100):
-        """List all users"""
         return await self.repository.get_all(skip=skip, limit=limit)
+
+    async def list_pending_users(self):
+        from sqlalchemy import select
+        result = await self.db.execute(
+            select(User).where(User.is_approved.is_(False)).order_by(User.created_at.asc())
+        )
+        return list(result.scalars().all())
+
+    async def approve_user(self, user_id: int) -> User:
+        user = await self.repository.get_by_id(user_id)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        updated = await self.repository.update(user_id, {"is_active": True, "is_approved": True})
+        return updated
+
+    async def reject_user(self, user_id: int) -> None:
+        user = await self.repository.get_by_id(user_id)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        await self.repository.delete(user_id)

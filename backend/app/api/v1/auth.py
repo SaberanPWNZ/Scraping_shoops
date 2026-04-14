@@ -9,6 +9,7 @@ from app.domain.schemas.user import Token, UserCreate, UserResponse
 from app.services.user_service import UserService
 from app.api.deps import get_user_service
 from app.core.config import settings
+from app.infrastructure.external.telegram import telegram_service
 
 router = APIRouter()
 
@@ -18,8 +19,20 @@ async def register(
     user_data: UserCreate,
     user_service: UserService = Depends(get_user_service)
 ):
-    """Register a new user"""
     user = await user_service.create_user(user_data)
+
+    name_parts = [user_data.first_name, user_data.last_name]
+    name = " ".join(p for p in name_parts if p) or "—"
+    phone = user_data.user_phone or "—"
+    message = (
+        f"👤 <b>Новий користувач зареєструвався</b>\n\n"
+        f"📧 {user_data.email}\n"
+        f"👤 {name}\n"
+        f"📱 {phone}\n\n"
+        f"Очікує підтвердження в адмін-панелі."
+    )
+    await telegram_service.send_to_admins(message)
+
     return user
 
 
@@ -37,7 +50,13 @@ async def login(
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
+    if not user.is_approved:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="pending_approval"
+        )
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

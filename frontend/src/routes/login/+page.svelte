@@ -61,7 +61,9 @@
           disabled={$authStore.loading}
         />
 
-        {#if $authStore.error}
+        {#if $authStore.error === 'pending_approval'}
+          <p class="text-sm text-amber-400 text-center">Ваш акаунт очікує підтвердження адміністратора</p>
+        {:else if $authStore.error}
           <p class="text-sm text-red-400 text-center">{$authStore.error}</p>
         {:else if username && !validEmail}
           <p class="text-sm text-slate-500 text-center">Введіть коректну електронну пошту</p>
@@ -79,5 +81,10 @@
         </div>
       </form>
     </div>
+
+    <p class="text-center text-sm text-slate-500 mt-6">
+      Немає акаунту?
+      <a href="/register" class="text-violet-400 hover:text-violet-300 font-medium transition-colors">Зареєструватись</a>
+    </p>
   </div>
 </div>
