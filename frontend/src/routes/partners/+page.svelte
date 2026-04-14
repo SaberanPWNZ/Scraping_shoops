@@ -37,7 +37,9 @@
     if (!confirm(`Видалити партнера "${name}"?`)) return;
     try {
       await partnersStore.delete(id);
-    } catch {}
+    } catch (e: any) {
+      alert(e.response?.data?.detail || 'Не вдалось видалити партнера');
+    }
   }
 </script>
 

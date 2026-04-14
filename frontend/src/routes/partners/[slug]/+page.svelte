@@ -2,16 +2,15 @@
   import { partnersStore } from '$lib/stores/partners';
   import { partnersApi } from '$lib/api/partners';
   import { page } from '$app/stores';
-  import { onMount, onDestroy } from 'svelte';
+  import { onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
+  import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
 
-  $: slug = $page.params.slug;
+  $: slug = $page.params.slug as string;
 
   let polling = false;
   let pollInterval: ReturnType<typeof setInterval> | null = null;
   let pollCount = 0;
-  const POLL_MAX = 30;
-  const POLL_MS = 3000;
 
   let editing = false;
   let editName = '';
@@ -21,13 +20,10 @@
   let editError = '';
   let editLogoUrl = '';
 
-  onMount(() => {
-    partnersStore.loadPartner(slug);
-  });
-
   onDestroy(() => stopPolling());
 
   $: if (slug) {
+    stopPolling();
     partnersStore.loadPartner(slug);
   }
 
@@ -86,9 +82,11 @@
       pollInterval = setInterval(async () => {
         pollCount++;
         await partnersStore.loadPartnerSilent(slug);
-        if (pollCount >= POLL_MAX) stopPolling();
-      }, POLL_MS);
-    } catch {}
+        if (pollCount >= POLL_MAX_ATTEMPTS) stopPolling();
+      }, POLL_INTERVAL_MS);
+    } catch (e: any) {
+      partnersStore.loadPartner(slug);
+    }
   }
 
   function priceCompare(price: number | null, rrp: number | null): string {

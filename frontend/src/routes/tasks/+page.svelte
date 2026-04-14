@@ -3,6 +3,7 @@
   import { onMount, onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
+  import { POLL_INTERVAL_MS } from '$lib/config';
 
   let expandedId: number | null = null;
   let progressInterval: ReturnType<typeof setInterval> | null = null;
@@ -28,7 +29,7 @@
         stopPolling();
         tasksStore.load();
       }
-    }, 3000);
+    }, POLL_INTERVAL_MS);
   }
 
   function stopPolling() {
@@ -38,14 +39,12 @@
     }
   }
 
-  onMount(() => {
-    tasksStore.load();
-  });
-
   async function handleImport() {
     try {
       await tasksStore.importSheets();
-    } catch {}
+    } catch (e: any) {
+      alert(e.response?.data?.detail || 'Не вдалось імпортувати дані');
+    }
   }
 
   async function handleScrapeAll() {

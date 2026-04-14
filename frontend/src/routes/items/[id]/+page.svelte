@@ -7,6 +7,7 @@
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
+  import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
 
   let item: ItemDetail | null = null;
   let partners: Partner[] = [];
@@ -17,8 +18,6 @@
   let pollingStartedAt: Date | null = null;
   let pollInterval: ReturnType<typeof setInterval> | null = null;
   let pollCount = 0;
-  const POLL_MAX = 30;
-  const POLL_MS = 3000;
 
   let linkPartnerId: number | '' = '';
   let linkUrl = '';
@@ -63,7 +62,9 @@
       newDeviceType = '';
       deviceTypeSaved = true;
       setTimeout(() => deviceTypeSaved = false, 2000);
-    } catch {}
+    } catch (e: any) {
+      error = e.response?.data?.detail || 'Не вдалось зберегти тип пристрою';
+    }
     deviceTypeSaving = false;
   }
 
@@ -143,13 +144,17 @@
       pollInterval = setInterval(async () => {
         pollCount++;
         await silentReload();
-        if (allUpdated() || pollCount >= POLL_MAX) stopPolling();
-      }, POLL_MS);
-    } catch {}
+        if (allUpdated() || pollCount >= POLL_MAX_ATTEMPTS) stopPolling();
+      }, POLL_INTERVAL_MS);
+    } catch (e: any) {
+      error = e.response?.data?.detail || 'Не вдалось запустити оновлення цін';
+    }
   }
 
+  $: validLinkUrl = /^https?:\/\/.+/.test(linkUrl.trim());
+
   async function handleAddLink() {
-    if (!linkPartnerId || !linkUrl.trim()) return;
+    if (!linkPartnerId || !validLinkUrl) return;
     linkSaving = true;
     linkError = '';
     try {
@@ -214,7 +219,9 @@
       });
       editingLinkId = null;
       await loadItem();
-    } catch {}
+    } catch (e: any) {
+      error = e.response?.data?.detail || 'Не вдалось оновити посилання';
+    }
     editLinkSaving = false;
   }
 
@@ -584,12 +591,15 @@
 
         <Input bind:value={linkUrl} placeholder="URL товару на сайті партнера *" />
         <Input bind:value={linkArticle} placeholder="Артикул партнера (необов'язково)" />
+        {#if linkUrl.trim() && !validLinkUrl}
+          <p class="text-sm text-slate-500">URL має починатися з http:// або https://</p>
+        {/if}
         {#if linkError}
           <p class="text-sm text-red-400">{linkError}</p>
         {/if}
         <Button
           on:click={handleAddLink}
-          disabled={linkSaving || !linkPartnerId || !linkUrl.trim()}
+          disabled={linkSaving || !linkPartnerId || !validLinkUrl}
           fullWidth
         >
           {linkSaving ? 'Зберігається...' : 'Додати посилання'}

@@ -3,19 +3,12 @@
   import { page, navigating } from '$app/stores';
   import { goto } from '$app/navigation';
   import { fly } from 'svelte/transition';
-  import { onMount } from 'svelte';
   import { browser } from '$app/environment';
   import { isAuthenticated } from '$lib/stores/auth';
   import Header from '$lib/components/layout/Header.svelte';
   import Footer from '$lib/components/layout/Footer.svelte';
 
   $: isLoginPage = $page.url.pathname === '/login';
-
-  onMount(() => {
-    if (browser && !$isAuthenticated && !isLoginPage) {
-      goto('/login');
-    }
-  });
 
   $: if (browser && !$isAuthenticated && !isLoginPage) {
     goto('/login');

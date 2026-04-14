@@ -9,8 +9,12 @@
   let password = '';
   let shaking = false;
 
+  $: validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username);
+  $: canSubmit = validEmail && password.length >= 1 && !$authStore.loading;
+
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
+    if (!canSubmit) return;
     const ok = await authStore.login(username, password);
     if (ok) {
       goto('/');
@@ -59,12 +63,14 @@
 
         {#if $authStore.error}
           <p class="text-sm text-red-400 text-center">{$authStore.error}</p>
+        {:else if username && !validEmail}
+          <p class="text-sm text-slate-500 text-center">Введіть коректну електронну пошту</p>
         {/if}
 
         <div class="pt-1">
           <Button
             type="submit"
-            disabled={$authStore.loading || !username || !password}
+            disabled={!canSubmit}
             fullWidth
             size="lg"
           >

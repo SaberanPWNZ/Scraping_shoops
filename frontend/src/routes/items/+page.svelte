@@ -4,16 +4,16 @@
   import { itemsApi } from '$lib/api/items';
   import { onMount, onDestroy } from 'svelte';
   import Input from '$lib/components/ui/Input.svelte';
+  import { SCRAPE_POLL_MAX_ATTEMPTS, SCRAPE_POLL_INTERVAL_MS, ITEMS_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from '$lib/config';
 
   let searchQuery = '';
   let searchTimeout: ReturnType<typeof setTimeout>;
 
   let scraping = false;
   let scrapeCount = 0;
+  let scrapeError = '';
   let scrapeInterval: ReturnType<typeof setInterval> | null = null;
   let scrapeQueued = 0;
-  const SCRAPE_POLL_MAX = 60;
-  const SCRAPE_POLL_MS = 5000;
   const SCRAPE_STORAGE_KEY = 'scrapeAllState';
   const FILTER_STORAGE_KEY = 'itemsFilterState';
 
@@ -28,7 +28,6 @@
   let filterDeviceType = '';
 
   let currentPage = 1;
-  const PAGE_SIZE = 50;
 
   const COL_DEFAULTS = { article: 132, name: 300, brand: 108, type: 104, ean: 92, rrp: 120, status: 136, links: 72 };
   let colWidths = { ...COL_DEFAULTS };
@@ -91,8 +90,8 @@
 
   $: if (initialized) { filterBrand; filterAvail; filterDeviceType; sortField; sortDir; searchQuery; currentPage = 1; }
   $: if (initialized && typeof sessionStorage !== 'undefined') { searchQuery; sortField; sortDir; filterAvail; filterBrand; filterDeviceType; currentPage; saveFilters(); }
-  $: pagedItems = displayItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  $: totalPages = Math.ceil(displayItems.length / PAGE_SIZE);
+  $: pagedItems = displayItems.slice((currentPage - 1) * ITEMS_PAGE_SIZE, currentPage * ITEMS_PAGE_SIZE);
+  $: totalPages = Math.ceil(displayItems.length / ITEMS_PAGE_SIZE);
 
   function toggleSort(field: SortField) {
     if (sortField === field) {
@@ -137,16 +136,16 @@
       try {
         const { startedAt, queued } = JSON.parse(saved);
         const elapsed = Date.now() - startedAt;
-        const maxMs = SCRAPE_POLL_MAX * SCRAPE_POLL_MS;
+        const maxMs = SCRAPE_POLL_MAX_ATTEMPTS * SCRAPE_POLL_INTERVAL_MS;
         if (elapsed < maxMs) {
           scrapeQueued = queued;
           scraping = true;
-          scrapeCount = Math.floor(elapsed / SCRAPE_POLL_MS);
+          scrapeCount = Math.floor(elapsed / SCRAPE_POLL_INTERVAL_MS);
           scrapeInterval = setInterval(async () => {
             scrapeCount++;
             await itemsStore.loadItems(0, 500);
-            if (scrapeCount >= SCRAPE_POLL_MAX) stopScrape();
-          }, SCRAPE_POLL_MS);
+            if (scrapeCount >= SCRAPE_POLL_MAX_ATTEMPTS) stopScrape();
+          }, SCRAPE_POLL_INTERVAL_MS);
         } else {
           localStorage.removeItem(SCRAPE_STORAGE_KEY);
         }
@@ -166,7 +165,7 @@
       } else {
         itemsStore.loadItems(0, 500);
       }
-    }, 300);
+    }, SEARCH_DEBOUNCE_MS);
   }
 
   function stopScrape() {
@@ -188,9 +187,11 @@
       scrapeInterval = setInterval(async () => {
         scrapeCount++;
         await itemsStore.loadItems(0, 500);
-        if (scrapeCount >= SCRAPE_POLL_MAX) stopScrape();
-      }, SCRAPE_POLL_MS);
-    } catch {}
+        if (scrapeCount >= SCRAPE_POLL_MAX_ATTEMPTS) stopScrape();
+      }, SCRAPE_POLL_INTERVAL_MS);
+    } catch (e: any) {
+      scrapeError = e.response?.data?.detail || 'Не вдалось запустити оновлення цін';
+    }
   }
 </script>
 
@@ -220,6 +221,10 @@
       {/if}
     </button>
   </div>
+
+  {#if scrapeError}
+    <p class="text-sm text-red-400 mb-4">{scrapeError}</p>
+  {/if}
 
   <div class="flex flex-wrap gap-3 mb-4">
     <div class="flex-1 min-w-48">
@@ -377,7 +382,7 @@
     {#if totalPages > 1}
       <div class="flex items-center justify-between mt-4 px-1">
         <span class="text-xs text-slate-500">
-          {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, displayItems.length)} з {displayItems.length}
+          {(currentPage - 1) * ITEMS_PAGE_SIZE + 1}–{Math.min(currentPage * ITEMS_PAGE_SIZE, displayItems.length)} з {displayItems.length}
         </span>
         <div class="flex items-center gap-1">
           <button
