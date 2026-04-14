@@ -2,11 +2,12 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { onMount, onDestroy } from 'svelte';
-  import { itemsApi, type ItemDetail } from '$lib/api/items';
+  import { itemsApi, type ItemDetail, type PriceHistoryPoint } from '$lib/api/items';
   import { partnersApi, type Partner } from '$lib/api/partners';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
+  import PriceHistoryChart from '$lib/components/PriceHistoryChart.svelte';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
 
   let item: ItemDetail | null = null;
@@ -38,6 +39,19 @@
   let editLinkSaving = false;
 
   let deleting = false;
+
+  let priceHistory: PriceHistoryPoint[] = [];
+  let historyDays = 90;
+  let historyLoading = false;
+
+  async function loadPriceHistory() {
+    historyLoading = true;
+    try {
+      const res = await itemsApi.priceHistory(itemId, historyDays);
+      priceHistory = res.data;
+    } catch {}
+    historyLoading = false;
+  }
 
   async function loadDeviceTypes() {
     try {
@@ -85,7 +99,7 @@
     : new Set<number | null>();
 
   onMount(async () => {
-    await Promise.all([loadItem(), loadPartners(), loadDeviceTypes()]);
+    await Promise.all([loadItem(), loadPartners(), loadDeviceTypes(), loadPriceHistory()]);
   });
 
   onDestroy(() => stopPolling());
@@ -387,6 +401,26 @@
         {#if item.description}
           <p class="mt-4 text-sm text-slate-400">{item.description}</p>
         {/if}
+    </div>
+
+    <div class="mb-6 bg-slate-900 rounded-lg border border-slate-700 p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-semibold text-slate-100">Динаміка цін</h2>
+        <div class="flex items-center gap-2">
+          {#each [30, 90, 180, 365] as d}
+            <button
+              on:click={() => { historyDays = d; loadPriceHistory(); }}
+              class="px-2.5 py-1 rounded text-xs font-medium transition-colors
+                {historyDays === d ? 'bg-violet-600 text-white' : 'text-slate-400 hover:bg-slate-700'}"
+            >{d === 365 ? '1р' : `${d}д`}</button>
+          {/each}
+        </div>
+      </div>
+      {#if historyLoading}
+        <div class="flex items-center justify-center h-[340px] text-slate-500 text-sm">Завантаження...</div>
+      {:else}
+        <PriceHistoryChart data={priceHistory} rrpPrice={item.rrp_price} />
+      {/if}
     </div>
 
     <div class="mb-6">

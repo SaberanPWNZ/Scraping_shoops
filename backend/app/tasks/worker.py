@@ -381,7 +381,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
     from decimal import Decimal
 
     from app.core.database import AsyncSessionLocal
-    from app.domain.models.item import ItemPartnerLink, ItemPrice
+    from app.domain.models.item import ItemPartnerLink, ItemPrice, ItemPriceHistory
     from app.services.scraping.product_scraper import ProductScraper
 
     async with AsyncSessionLocal() as db:
@@ -440,6 +440,14 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 price=price_val or Decimal("0"),
                 is_available=is_available,
                 last_checked=now,
+            ))
+
+        if price_val is not None:
+            db.add(ItemPriceHistory(
+                item_id=link.item_id,
+                partner_id=link.partner_id,
+                price=price_val,
+                is_available=is_available,
             ))
 
         await db.commit()

@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.domain.models.item import Item, ItemPrice, ItemPartnerLink, ScrapingTask
+from app.domain.models.item import Item, ItemPrice, ItemPartnerLink, ItemPriceHistory, ScrapingTask
 from app.domain.models.partner import Partner
 from app.domain.models.user import User
 from app.domain.schemas.item import ItemResponse, ItemCreate, ItemUpdate
@@ -66,6 +66,50 @@ class ItemDetailOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class PriceHistoryPointOut(BaseModel):
+    partner_id: int
+    partner_name: str
+    price: float
+    is_available: bool
+    recorded_at: datetime
+
+
+@router.get("/{item_id}/price-history", response_model=List[PriceHistoryPointOut])
+async def get_item_price_history(
+    item_id: int,
+    days: int = Query(default=90, ge=1, le=365),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    item = await db.get(Item, item_id)
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+
+    from datetime import timedelta
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+
+    result = await db.execute(
+        select(ItemPriceHistory, Partner.name)
+        .join(Partner, ItemPriceHistory.partner_id == Partner.id)
+        .where(
+            ItemPriceHistory.item_id == item_id,
+            ItemPriceHistory.recorded_at >= since,
+        )
+        .order_by(ItemPriceHistory.recorded_at)
+    )
+
+    return [
+        PriceHistoryPointOut(
+            partner_id=row.ItemPriceHistory.partner_id,
+            partner_name=row.name,
+            price=float(row.ItemPriceHistory.price),
+            is_available=row.ItemPriceHistory.is_available,
+            recorded_at=row.ItemPriceHistory.recorded_at,
+        )
+        for row in result.all()
+    ]
 
 
 @router.get("/", response_model=List[ItemListOut])

@@ -58,6 +58,25 @@ class ItemPrice(Base):
         return f"<ItemPrice(item_id={self.item_id}, partner_id={self.partner_id}, price={self.price})>"
 
 
+class ItemPriceHistory(Base):
+    __tablename__ = "items_itempricehistory"
+
+    id = Column(Integer, primary_key=True, index=True)
+    item_id = Column(Integer, ForeignKey("items_item.id", ondelete="CASCADE"), nullable=False)
+    partner_id = Column(Integer, ForeignKey("checker_partner.id", ondelete="CASCADE"), nullable=False)
+    price = Column(Numeric(10, 2), nullable=False)
+    is_available = Column(Boolean, default=True, nullable=False)
+    recorded_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    item = relationship("Item")
+    partner = relationship("Partner")
+
+    __table_args__ = (
+        Index("idx_iph_item_partner", "item_id", "partner_id"),
+        Index("idx_iph_recorded_at", "recorded_at"),
+    )
+
+
 class ItemPartnerLink(Base):
     """Item-Partner link model"""
     __tablename__ = "items_itempartnerlink"
