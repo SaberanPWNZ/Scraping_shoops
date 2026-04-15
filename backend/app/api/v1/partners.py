@@ -120,7 +120,11 @@ async def list_partners(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/", response_model=PartnerOut, status_code=status.HTTP_201_CREATED)
-async def create_partner(body: PartnerCreate, db: AsyncSession = Depends(get_db)):
+async def create_partner(
+    body: PartnerCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
     slug = _slugify(body.name)
     existing = await db.execute(select(Partner).where(Partner.slug == slug))
     if existing.scalar_one_or_none():
@@ -133,7 +137,11 @@ async def create_partner(body: PartnerCreate, db: AsyncSession = Depends(get_db)
 
 
 @router.delete("/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_link(link_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_link(
+    link_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
     link = await db.get(ItemPartnerLink, link_id)
     if not link:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Link not found")
@@ -151,7 +159,12 @@ async def delete_link(link_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/links/{link_id}", response_model=LinkOut)
-async def update_link(link_id: int, body: LinkUpdate, db: AsyncSession = Depends(get_db)):
+async def update_link(
+    link_id: int,
+    body: LinkUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
     link = await db.get(ItemPartnerLink, link_id)
     if not link:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Link not found")
@@ -286,7 +299,10 @@ async def export_partner_csv(
 
 @router.put("/{partner_id}", response_model=PartnerOut)
 async def update_partner(
-    partner_id: int, body: PartnerUpdate, db: AsyncSession = Depends(get_db)
+    partner_id: int,
+    body: PartnerUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
 ):
     partner = await db.get(Partner, partner_id)
     if not partner:
@@ -306,7 +322,11 @@ async def update_partner(
 
 
 @router.delete("/{partner_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_partner(partner_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_partner(
+    partner_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
     partner = await db.get(Partner, partner_id)
     if not partner:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
@@ -316,7 +336,10 @@ async def delete_partner(partner_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.post("/{partner_id}/links", response_model=LinkOut, status_code=status.HTTP_201_CREATED)
 async def create_link(
-    partner_id: int, body: LinkCreate, db: AsyncSession = Depends(get_db)
+    partner_id: int,
+    body: LinkCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
 ):
     partner = await db.get(Partner, partner_id)
     if not partner:

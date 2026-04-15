@@ -144,7 +144,10 @@ async def get_schedule(
             )
 
     import redis as _redis
-    r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
+    if settings.REDIS_PASSWORD:
+        _r_kwargs["password"] = settings.REDIS_PASSWORD
+    r = _redis.Redis(**_r_kwargs)
     try:
         beat_active = r.exists("refresh_all_lock") == 0
     except Exception:
@@ -290,7 +293,10 @@ async def get_scrape_progress(
     current_user: User = Depends(get_current_user),
 ):
     import redis as _redis
-    r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
+    if settings.REDIS_PASSWORD:
+        _r_kwargs["password"] = settings.REDIS_PASSWORD
+    r = _redis.Redis(**_r_kwargs)
     try:
         total = int(r.get("scrape_progress_total") or 0)
         done = int(r.get("scrape_progress_done") or 0)

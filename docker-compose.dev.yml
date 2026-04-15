@@ -1,0 +1,32 @@
+services:
+  nginx:
+    profiles:
+      - donotstart
+
+  db:
+    ports:
+      - "5437:5432"
+
+  redis:
+    command: redis-server
+    ports:
+      - "6379:6379"
+
+  backend:
+    volumes:
+      - ./backend:/app
+      - backend_media:/app/media
+      - app_logs:/app/logs
+    ports:
+      - "8002:8000"
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  celery_worker:
+    volumes:
+      - ./backend:/app
+      - app_logs:/app/logs
+    command: celery -A app.tasks.worker worker --beat --loglevel=info --concurrency=2 --max-memory-per-child=512000
+
+  frontend:
+    ports:
+      - "3002:3000"

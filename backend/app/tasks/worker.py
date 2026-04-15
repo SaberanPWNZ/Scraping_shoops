@@ -19,7 +19,10 @@ class ScrapeEmptyError(Exception):
 def _increment_scrape_progress():
     try:
         import redis as _redis
-        r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+        kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
+        if settings.REDIS_PASSWORD:
+            kwargs["password"] = settings.REDIS_PASSWORD
+        r = _redis.Redis(**kwargs)
         r.incr("scrape_progress_done")
         r.close()
     except Exception as exc:
@@ -87,7 +90,10 @@ def scrape_product_url(self, product_url_id: int):
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")
 def refresh_all_tracked_urls():
     import redis
-    r = redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
+    if settings.REDIS_PASSWORD:
+        kwargs["password"] = settings.REDIS_PASSWORD
+    r = redis.Redis(**kwargs)
     lock = r.lock("refresh_all_lock", timeout=3600, blocking=False)
     if not lock.acquire(blocking=False):
         logger.info("refresh_all_tracked_urls: skipped — previous run still active")
@@ -288,7 +294,10 @@ async def _async_refresh_all() -> None:
     total = len(url_ids) + len(link_ids)
 
     import redis as _redis
-    r = _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
+    if settings.REDIS_PASSWORD:
+        _r_kwargs["password"] = settings.REDIS_PASSWORD
+    r = _redis.Redis(**_r_kwargs)
     r.set("scrape_progress_total", total)
     r.set("scrape_progress_done", 0)
     r.expire("scrape_progress_total", 7200)

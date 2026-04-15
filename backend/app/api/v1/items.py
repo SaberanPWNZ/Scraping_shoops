@@ -27,7 +27,10 @@ router = APIRouter()
 
 def _get_redis():
     import redis as _redis
-    return _redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0)
+    kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
+    if settings.REDIS_PASSWORD:
+        kwargs["password"] = settings.REDIS_PASSWORD
+    return _redis.Redis(**kwargs)
 
 
 def _init_scrape_progress(total: int):

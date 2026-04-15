@@ -4,6 +4,7 @@ from sqlalchemy import select, func, text, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.dependencies import get_current_user
 from app.api.v1 import auth, users, items, tracking, partners, tasks
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
 from app.domain.models.partner import Partner
@@ -30,7 +31,10 @@ async def health_check(db: AsyncSession = Depends(get_db)):
 
     try:
         import redis
-        r = redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0, socket_timeout=2)
+        kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0, "socket_timeout": 2}
+        if settings.REDIS_PASSWORD:
+            kwargs["password"] = settings.REDIS_PASSWORD
+        r = redis.Redis(**kwargs)
         r.ping()
         r.close()
         status_map["redis"] = True
@@ -50,7 +54,10 @@ async def health_check(db: AsyncSession = Depends(get_db)):
 
 
 @api_router.get("/stats")
-async def get_stats(db: AsyncSession = Depends(get_db)):
+async def get_stats(
+    db: AsyncSession = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
     total_items = (await db.execute(select(func.count()).select_from(Item))).scalar_one()
     active_partners = (await db.execute(
         select(func.count()).select_from(Partner).where(Partner.is_active.is_(True))
