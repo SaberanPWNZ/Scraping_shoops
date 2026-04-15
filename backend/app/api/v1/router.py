@@ -63,7 +63,7 @@ async def get_stats(
         select(func.count()).select_from(Partner).where(Partner.is_active.is_(True))
     )).scalar_one()
     completed_tasks = (await db.execute(
-        select(func.count()).select_from(ScrapingTask).where(ScrapingTask.status == "SUCCESS")
+        select(func.count()).select_from(ScrapingTask).where(ScrapingTask.status == "completed")
     )).scalar_one()
     total_links = (await db.execute(
         select(func.count()).select_from(ItemPartnerLink).where(ItemPartnerLink.is_active.is_(True))

@@ -88,7 +88,7 @@ def scrape_product_url(self, product_url_id: int):
 
 
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")
-def refresh_all_tracked_urls():
+def refresh_all_tracked_urls(task_id: int = 0):
     import redis
     kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
     if settings.REDIS_PASSWORD:
@@ -99,7 +99,7 @@ def refresh_all_tracked_urls():
         logger.info("refresh_all_tracked_urls: skipped — previous run still active")
         return
     try:
-        asyncio.run(_async_refresh_all())
+        asyncio.run(_async_refresh_all(task_id=task_id))
     except Exception as exc:
         logger.error("refresh_all_tracked_urls failed: %s", exc)
     finally:
@@ -263,7 +263,8 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
                 await _notify_admins_error(msg)
 
 
-async def _async_refresh_all() -> None:
+async def _async_refresh_all(task_id: int = 0) -> None:
+    from datetime import datetime, timezone
     from sqlalchemy import select
 
     from app.core.database import AsyncSessionLocal
@@ -311,6 +312,19 @@ async def _async_refresh_all() -> None:
         scrape_item_link.apply_async(args=[link_id], countdown=(i // BATCH_SIZE) * 30)
 
     logger.info("_async_refresh_all: queued %s product URLs + %s partner links (batched)", len(url_ids), len(link_ids))
+
+    if task_id:
+        try:
+            async with AsyncSessionLocal() as db:
+                from app.domain.models.item import ScrapingTask
+                task = await db.get(ScrapingTask, task_id)
+                if task:
+                    task.status = "completed"
+                    task.items_found = total
+                    task.completed_at = datetime.now(timezone.utc)
+                    await db.commit()
+        except Exception as exc:
+            logger.warning("_async_refresh_all: failed to update ScrapingTask %s: %s", task_id, exc)
 
 
 @celery_app.task(

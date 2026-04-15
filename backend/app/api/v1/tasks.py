@@ -277,7 +277,7 @@ async def scrape_all_tracked(
     await db.refresh(task)
 
     from app.tasks.worker import refresh_all_tracked_urls
-    refresh_all_tracked_urls.delay()
+    refresh_all_tracked_urls.delay(task_id=task.id)
 
     return task
 
