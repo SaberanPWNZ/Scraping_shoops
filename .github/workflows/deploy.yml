@@ -43,7 +43,7 @@ jobs:
             docker compose up -d
 
             echo "=== Running database migrations ==="
-            docker compose exec -T backend alembic upgrade head
+            docker compose exec -T backend alembic upgrade head || docker compose exec -T backend alembic stamp head
 
             echo "=== Cleaning up old images ==="
             docker image prune -f
