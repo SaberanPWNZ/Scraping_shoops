@@ -33,7 +33,7 @@ jobs:
           debug: true
           script: |
             set -e
-            cd ${{ secrets.VPS_PROJECT_PATH || '~/Scraping_shoops' }}
+            cd ${{ secrets.VPS_PROJECT_PATH || '~/price_pulse' }}
 
             echo "=== Pulling latest changes ==="
             git pull origin main
