@@ -28,5 +28,10 @@ services:
     command: celery -A app.tasks.worker worker --beat --loglevel=info --concurrency=2 --max-memory-per-child=512000
 
   frontend:
+    build:
+      args:
+        - VITE_API_URL=http://localhost:8002/api/v1
+    environment:
+      - VITE_API_URL=http://localhost:8002/api/v1
     ports:
       - "3002:3000"
