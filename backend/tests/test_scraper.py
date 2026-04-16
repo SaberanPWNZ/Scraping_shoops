@@ -90,17 +90,22 @@ def testFromJsonldReturnsNoneMalformedJson():
 
 
 def testFromJsonldGraphStructure():
-    html = """<html><head><script type="application/ld+json">
-    {"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Graph Product","offers":{"price":"1500","availability":"https://schema.org/InStock"}}]}  # noqa: E501
-    </script></head></html>"""
+    json_ld = (
+        '{"@context":"https://schema.org","@graph":[{"@type":"Product",'
+        '"name":"Graph Product","offers":{"price":"1500",'
+        '"availability":"https://schema.org/InStock"}}]}'
+    )
+    html = f'<html><head><script type="application/ld+json">{json_ld}</script></head></html>'
     result = ProductScraper()._from_jsonld(html)
     assert result is not None and result.price == 1500.0
 
 
 def testFromJsonldHighPriceBecomesRrp():
-    html = """<html><head><script type="application/ld+json">
-    {"@type":"Product","name":"Item","offers":{"price":"1000","highPrice":"1500","availability":"InStock"}}  # noqa: E501
-    </script></head></html>"""
+    json_ld = (
+        '{"@type":"Product","name":"Item",'
+        '"offers":{"price":"1000","highPrice":"1500","availability":"InStock"}}'
+    )
+    html = f'<html><head><script type="application/ld+json">{json_ld}</script></head></html>'
     result = ProductScraper()._from_jsonld(html)
     assert result.price == 1000.0 and result.rrp_price == 1500.0
 
