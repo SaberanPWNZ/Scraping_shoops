@@ -1,4 +1,5 @@
 """API v1 router"""
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import select, func, text, and_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,7 +32,13 @@ async def health_check(db: AsyncSession = Depends(get_db)):
 
     try:
         import redis
-        kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0, "socket_timeout": 2}
+
+        kwargs = {
+            "host": settings.REDIS_HOST,
+            "port": settings.REDIS_PORT,
+            "db": 0,
+            "socket_timeout": 2,
+        }
         if settings.REDIS_PASSWORD:
             kwargs["password"] = settings.REDIS_PASSWORD
         r = redis.Redis(**kwargs)
@@ -43,6 +50,7 @@ async def health_check(db: AsyncSession = Depends(get_db)):
 
     try:
         from app.tasks.worker import celery_app
+
         insp = celery_app.control.inspect(timeout=2)
         workers = insp.active_queues() or {}
         status_map["celery"] = len(workers) > 0
@@ -59,31 +67,45 @@ async def get_stats(
     current_user=Depends(get_current_user),
 ):
     total_items = (await db.execute(select(func.count()).select_from(Item))).scalar_one()
-    active_partners = (await db.execute(
-        select(func.count()).select_from(Partner).where(Partner.is_active.is_(True))
-    )).scalar_one()
-    completed_tasks = (await db.execute(
-        select(func.count()).select_from(ScrapingTask).where(ScrapingTask.status == "completed")
-    )).scalar_one()
-    total_links = (await db.execute(
-        select(func.count()).select_from(ItemPartnerLink).where(ItemPartnerLink.is_active.is_(True))
-    )).scalar_one()
-    available_items = (await db.execute(
-        select(func.count(Item.id.distinct())).select_from(Item)
-        .join(ItemPrice, ItemPrice.item_id == Item.id)
-        .where(ItemPrice.is_available.is_(True))
-    )).scalar_one()
-    dumping_count = (await db.execute(
-        select(func.count()).select_from(ItemPrice)
-        .join(Item, Item.id == ItemPrice.item_id)
-        .where(
-            and_(
-                ItemPrice.price < Item.rrp_price,
-                ItemPrice.is_available.is_(True),
-                Item.rrp_price.isnot(None),
+    active_partners = (
+        await db.execute(
+            select(func.count()).select_from(Partner).where(Partner.is_active.is_(True))
+        )
+    ).scalar_one()
+    completed_tasks = (
+        await db.execute(
+            select(func.count()).select_from(ScrapingTask).where(ScrapingTask.status == "completed")
+        )
+    ).scalar_one()
+    total_links = (
+        await db.execute(
+            select(func.count())
+            .select_from(ItemPartnerLink)
+            .where(ItemPartnerLink.is_active.is_(True))
+        )
+    ).scalar_one()
+    available_items = (
+        await db.execute(
+            select(func.count(Item.id.distinct()))
+            .select_from(Item)
+            .join(ItemPrice, ItemPrice.item_id == Item.id)
+            .where(ItemPrice.is_available.is_(True))
+        )
+    ).scalar_one()
+    dumping_count = (
+        await db.execute(
+            select(func.count())
+            .select_from(ItemPrice)
+            .join(Item, Item.id == ItemPrice.item_id)
+            .where(
+                and_(
+                    ItemPrice.price < Item.rrp_price,
+                    ItemPrice.is_available.is_(True),
+                    Item.rrp_price.isnot(None),
+                )
             )
         )
-    )).scalar_one()
+    ).scalar_one()
     return {
         "total_items": total_items,
         "active_partners": active_partners,

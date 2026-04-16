@@ -29,10 +29,11 @@ class PartnerOut(BaseModel):
 
     @classmethod
     def from_orm_with_logo(cls, partner: "Partner") -> "PartnerOut":
-        if partner.logo and partner.logo.startswith('http'):
+        if partner.logo and partner.logo.startswith("http"):
             logo = partner.logo
         elif partner.web_site:
             import re as _re
+
             m = _re.search(r"https?://([^/]+)", partner.web_site)
             domain = m.group(1) if m else ""
             logo = f"https://www.google.com/s2/favicons?domain={domain}&sz=64" if domain else None
@@ -123,7 +124,7 @@ async def list_partners(db: AsyncSession = Depends(get_db)):
 async def create_partner(
     body: PartnerCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     slug = _slugify(body.name)
     existing = await db.execute(select(Partner).where(Partner.slug == slug))
@@ -138,9 +139,7 @@ async def create_partner(
 
 @router.delete("/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_link(
-    link_id: int,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    link_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     link = await db.get(ItemPartnerLink, link_id)
     if not link:
@@ -163,7 +162,7 @@ async def update_link(
     link_id: int,
     body: LinkUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     link = await db.get(ItemPartnerLink, link_id)
     if not link:
@@ -211,7 +210,7 @@ async def get_partner(slug: str, db: AsyncSession = Depends(get_db)):
         price = float(item_price.price) if item_price and item_price.price is not None else None
         availability = None
         if item_price:
-            availability = 'in_stock' if item_price.is_available else 'out_of_stock'
+            availability = "in_stock" if item_price.is_available else "out_of_stock"
 
         items_out.append(
             PartnerItemOut(
@@ -248,8 +247,7 @@ async def export_partner_csv(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Partner not found")
 
     links_result = await db.execute(
-        select(ItemPartnerLink)
-        .where(
+        select(ItemPartnerLink).where(
             ItemPartnerLink.partner_id == partner.id,
             ItemPartnerLink.is_active == True,
         )
@@ -257,9 +255,21 @@ async def export_partner_csv(
     links = links_result.scalars().all()
 
     buf = io.StringIO()
-    buf.write('\ufeff')
+    buf.write("\ufeff")
     writer = csv.writer(buf)
-    writer.writerow(["Артикул", "Назва товару", "Бренд", "EAN", "РРЦ", "Ціна партнера", "Різниця", "Наявність", "URL"])
+    writer.writerow(
+        [
+            "Артикул",
+            "Назва товару",
+            "Бренд",
+            "EAN",
+            "РРЦ",
+            "Ціна партнера",
+            "Різниця",
+            "Наявність",
+            "URL",
+        ]
+    )
 
     for link in links:
         item = await db.get(Item, link.item_id)
@@ -276,17 +286,19 @@ async def export_partner_csv(
         rrp = float(item.rrp_price) if item.rrp_price else None
         diff = round(price - rrp, 2) if price is not None and rrp is not None else None
         avail = "Так" if ip and ip.is_available else "Ні"
-        writer.writerow([
-            item.article or "",
-            item.name,
-            item.brand or "",
-            item.ean or "",
-            rrp or "",
-            price or "",
-            diff if diff is not None else "",
-            avail,
-            link.partner_url,
-        ])
+        writer.writerow(
+            [
+                item.article or "",
+                item.name,
+                item.brand or "",
+                item.ean or "",
+                rrp or "",
+                price or "",
+                diff if diff is not None else "",
+                avail,
+                link.partner_url,
+            ]
+        )
 
     buf.seek(0)
     filename = f"{partner.slug}_{datetime.now().strftime('%Y-%m-%d')}.csv"
@@ -302,7 +314,7 @@ async def update_partner(
     partner_id: int,
     body: PartnerUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     partner = await db.get(Partner, partner_id)
     if not partner:
@@ -325,7 +337,7 @@ async def update_partner(
 async def delete_partner(
     partner_id: int,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     partner = await db.get(Partner, partner_id)
     if not partner:
@@ -339,7 +351,7 @@ async def create_link(
     partner_id: int,
     body: LinkCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     partner = await db.get(Partner, partner_id)
     if not partner:
@@ -369,6 +381,7 @@ async def create_link(
     await db.refresh(link)
 
     from app.tasks.worker import scrape_item_link
+
     scrape_item_link.delay(link.id)
 
     return link
@@ -391,6 +404,7 @@ async def scrape_partner_links(
     )
     links = result.scalars().all()
     from app.tasks.worker import scrape_item_link
+
     for link in links:
         scrape_item_link.delay(link.id)
     task = ScrapingTask(

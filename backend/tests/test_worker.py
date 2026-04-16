@@ -12,45 +12,51 @@ def _makeSessionMock(db):
     return MagicMock(return_value=cm)
 
 
-def _makeLink(url='https://shop.com/product', item_id=1, partner_id=2):
+def _makeLink(url="https://shop.com/product", item_id=1, partner_id=2):
     link = MagicMock()
     link.partner_url = url
     link.is_active = True
     link.item_id = item_id
     link.partner_id = partner_id
-    link.partner_article = 'ART-001'
+    link.partner_article = "ART-001"
     return link
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkUpdatesExistingItemPrice():
     from app.tasks.worker import _async_scrape_item_link
+
     link = _makeLink()
     existing_price = MagicMock()
-    existing_price.price = Decimal('500')
+    existing_price.price = Decimal("500")
     existing_price.is_available = True
-    scraped = ScrapedProduct(title='Product', price=900.0, availability='in_stock')
+    scraped = ScrapedProduct(title="Product", price=900.0, availability="in_stock")
     execute_result = MagicMock()
     execute_result.scalar_one_or_none.return_value = existing_price
 
     mock_item = MagicMock()
     mock_item.rrp_price = None
-    mock_item.name = 'Test Item'
+    mock_item.name = "Test Item"
     mock_partner = MagicMock()
-    mock_partner.name = 'Shop'
+    mock_partner.name = "Shop"
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
     db.execute = AsyncMock(return_value=execute_result)
 
-    with patch('app.core.database.AsyncSessionLocal', _makeSessionMock(db)), \
-         patch('app.services.scraping.product_scraper.ProductScraper.scrape',
-               new_callable=AsyncMock, return_value=scraped), \
-         patch('app.tasks.worker._notify_admins_error', new_callable=AsyncMock), \
-         patch('app.tasks.worker._send_telegram_message', new_callable=AsyncMock):
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=scraped,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
+        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock),
+    ):
         await _async_scrape_item_link(1)
 
-    assert existing_price.price == Decimal('900')
+    assert existing_price.price == Decimal("900")
     assert existing_price.is_available is True
     db.commit.assert_awaited_once()
 
@@ -58,27 +64,33 @@ async def testScrapeLinkUpdatesExistingItemPrice():
 @pytest.mark.asyncio
 async def testScrapeLinkCreatesNewItemPrice():
     from app.tasks.worker import _async_scrape_item_link
+
     link = _makeLink()
-    scraped = ScrapedProduct(title='Product', price=1200.0, availability='in_stock')
+    scraped = ScrapedProduct(title="Product", price=1200.0, availability="in_stock")
     execute_result = MagicMock()
     execute_result.scalar_one_or_none.return_value = None
 
     mock_item = MagicMock()
     mock_item.rrp_price = None
-    mock_item.name = 'Test Item'
+    mock_item.name = "Test Item"
     mock_partner = MagicMock()
-    mock_partner.name = 'Shop'
+    mock_partner.name = "Shop"
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
     db.execute = AsyncMock(return_value=execute_result)
     db.add = MagicMock()
 
-    with patch('app.core.database.AsyncSessionLocal', _makeSessionMock(db)), \
-         patch('app.services.scraping.product_scraper.ProductScraper.scrape',
-               new_callable=AsyncMock, return_value=scraped), \
-         patch('app.tasks.worker._notify_admins_error', new_callable=AsyncMock), \
-         patch('app.tasks.worker._send_telegram_message', new_callable=AsyncMock):
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=scraped,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
+        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock),
+    ):
         await _async_scrape_item_link(1)
 
     db.commit.assert_awaited_once()
@@ -87,15 +99,21 @@ async def testScrapeLinkCreatesNewItemPrice():
 @pytest.mark.asyncio
 async def testScrapeLinkNoDataRaisesScrapeEmptyError():
     from app.tasks.worker import _async_scrape_item_link
+
     link = _makeLink()
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=link)
 
-    with patch('app.core.database.AsyncSessionLocal', _makeSessionMock(db)), \
-         patch('app.services.scraping.product_scraper.ProductScraper.scrape',
-               new_callable=AsyncMock, return_value=None), \
-         patch('app.tasks.worker._notify_admins_error', new_callable=AsyncMock):
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
+    ):
         with pytest.raises(ScrapeEmptyError):
             await _async_scrape_item_link(1)
 
@@ -105,15 +123,21 @@ async def testScrapeLinkNoDataRaisesScrapeEmptyError():
 @pytest.mark.asyncio
 async def testScrapeLinkExceptionSkipsCommitAndNotifies():
     from app.tasks.worker import _async_scrape_item_link
+
     link = _makeLink()
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=link)
 
-    with patch('app.core.database.AsyncSessionLocal', _makeSessionMock(db)), \
-         patch('app.services.scraping.product_scraper.ProductScraper.scrape',
-               new_callable=AsyncMock, side_effect=ConnectionError('timeout')), \
-         patch('app.tasks.worker._notify_admins_error', new_callable=AsyncMock) as mock_notify:
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            side_effect=ConnectionError("timeout"),
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+    ):
         await _async_scrape_item_link(1)
 
     db.commit.assert_not_awaited()
@@ -123,30 +147,36 @@ async def testScrapeLinkExceptionSkipsCommitAndNotifies():
 @pytest.mark.asyncio
 async def testScrapeLinkPriceChangeSendsTelegram():
     from app.tasks.worker import _async_scrape_item_link
+
     link = _makeLink()
-    scraped = ScrapedProduct(title='Product', price=800.0, availability='in_stock')
+    scraped = ScrapedProduct(title="Product", price=800.0, availability="in_stock")
 
     existing_price = MagicMock()
-    existing_price.price = Decimal('1000')
+    existing_price.price = Decimal("1000")
     existing_price.is_available = True
     execute_result = MagicMock()
     execute_result.scalar_one_or_none.return_value = existing_price
 
     mock_item = MagicMock()
-    mock_item.rrp_price = Decimal('1000')
-    mock_item.name = 'Test Item'
+    mock_item.rrp_price = Decimal("1000")
+    mock_item.name = "Test Item"
     mock_partner = MagicMock()
-    mock_partner.name = 'Shop'
+    mock_partner.name = "Shop"
 
     db = AsyncMock()
     db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
     db.execute = AsyncMock(return_value=execute_result)
 
-    with patch('app.core.database.AsyncSessionLocal', _makeSessionMock(db)), \
-         patch('app.services.scraping.product_scraper.ProductScraper.scrape',
-               new_callable=AsyncMock, return_value=scraped), \
-         patch('app.tasks.worker._notify_admins_error', new_callable=AsyncMock), \
-         patch('app.tasks.worker._send_telegram_message', new_callable=AsyncMock) as mock_tg:
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=scraped,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
+        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock) as mock_tg,
+    ):
         await _async_scrape_item_link(1)
 
     mock_tg.assert_awaited()

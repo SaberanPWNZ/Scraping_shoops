@@ -1,4 +1,5 @@
 """User endpoints"""
+
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.dependencies import get_current_user, get_current_active_superuser
@@ -11,9 +12,7 @@ router = APIRouter()
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_current_user_info(
-    current_user: User = Depends(get_current_user)
-):
+async def get_current_user_info(current_user: User = Depends(get_current_user)):
     return current_user
 
 
@@ -21,7 +20,7 @@ async def get_current_user_info(
 async def update_current_user(
     user_data: UserUpdate,
     current_user: User = Depends(get_current_user),
-    user_service: UserService = Depends(get_user_service)
+    user_service: UserService = Depends(get_user_service),
 ):
     updated_user = await user_service.update_user(current_user.id, user_data)
     return updated_user
@@ -30,7 +29,7 @@ async def update_current_user(
 @router.get("/pending", response_model=List[UserResponse])
 async def list_pending_users(
     current_user: User = Depends(get_current_active_superuser),
-    user_service: UserService = Depends(get_user_service)
+    user_service: UserService = Depends(get_user_service),
 ):
     return await user_service.list_pending_users()
 
@@ -39,7 +38,7 @@ async def list_pending_users(
 async def approve_user(
     user_id: int,
     current_user: User = Depends(get_current_active_superuser),
-    user_service: UserService = Depends(get_user_service)
+    user_service: UserService = Depends(get_user_service),
 ):
     return await user_service.approve_user(user_id)
 
@@ -48,7 +47,7 @@ async def approve_user(
 async def reject_user(
     user_id: int,
     current_user: User = Depends(get_current_active_superuser),
-    user_service: UserService = Depends(get_user_service)
+    user_service: UserService = Depends(get_user_service),
 ):
     await user_service.reject_user(user_id)
 
@@ -58,7 +57,7 @@ async def list_users(
     skip: int = 0,
     limit: int = 100,
     current_user: User = Depends(get_current_active_superuser),
-    user_service: UserService = Depends(get_user_service)
+    user_service: UserService = Depends(get_user_service),
 ):
     return await user_service.list_users(skip=skip, limit=limit)
 
@@ -67,7 +66,7 @@ async def list_users(
 async def get_user(
     user_id: int,
     current_user: User = Depends(get_current_active_superuser),
-    user_service: UserService = Depends(get_user_service)
+    user_service: UserService = Depends(get_user_service),
 ):
     return await user_service.get_user(user_id)
 
@@ -76,7 +75,7 @@ async def get_user(
 async def delete_user(
     user_id: int,
     current_user: User = Depends(get_current_active_superuser),
-    user_service: UserService = Depends(get_user_service)
+    user_service: UserService = Depends(get_user_service),
 ):
     await user_service.delete_user(user_id)
     return None

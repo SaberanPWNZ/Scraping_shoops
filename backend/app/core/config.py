@@ -43,11 +43,11 @@ class Settings(BaseSettings):
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""
     GOOGLE_SHEET_GIDS: str = ""
-    
+
     @property
     def DATABASE_URL(self) -> str:
         return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
-    
+
     @property
     def SYNC_DATABASE_URL(self) -> str:
         return f"postgresql://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"

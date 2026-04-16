@@ -27,6 +27,7 @@ router = APIRouter()
 
 def _get_redis():
     import redis as _redis
+
     kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
     if settings.REDIS_PASSWORD:
         kwargs["password"] = settings.REDIS_PASSWORD
@@ -109,6 +110,7 @@ async def get_item_price_history(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
 
     from datetime import timedelta
+
     since = datetime.now(timezone.utc) - timedelta(days=days)
 
     result = await db.execute(
@@ -191,8 +193,11 @@ async def list_device_types(
     db: AsyncSession = Depends(get_db),
 ):
     from sqlalchemy import distinct
+
     result = await db.execute(
-        select(distinct(Item.device_type)).where(Item.device_type.isnot(None)).order_by(Item.device_type)
+        select(distinct(Item.device_type))
+        .where(Item.device_type.isnot(None))
+        .order_by(Item.device_type)
     )
     return [row[0] for row in result.all()]
 
@@ -205,6 +210,7 @@ async def search_items(
     db: AsyncSession = Depends(get_db),
 ):
     from sqlalchemy import or_
+
     result = await db.execute(
         select(Item)
         .options(selectinload(Item.prices), selectinload(Item.partner_links))
@@ -250,8 +256,12 @@ async def dumping_csv(
 ):
     dumping_result = await db.execute(
         select(
-            Item.article, Item.name, Item.brand, Item.rrp_price,
-            ItemPrice.price, ItemPrice.is_available,
+            Item.article,
+            Item.name,
+            Item.brand,
+            Item.rrp_price,
+            ItemPrice.price,
+            ItemPrice.is_available,
             Partner.name.label("partner_name"),
         )
         .join(ItemPrice, ItemPrice.item_id == Item.id)
@@ -268,23 +278,27 @@ async def dumping_csv(
     rows = dumping_result.all()
 
     buf = io.StringIO()
-    buf.write('\ufeff')
+    buf.write("\ufeff")
     writer = csv.writer(buf)
-    writer.writerow(["Партнер", "Артикул", "Назва", "Бренд", "Ціна партнера", "РРЦ", "Різниця", "Наявність"])
+    writer.writerow(
+        ["Партнер", "Артикул", "Назва", "Бренд", "Ціна партнера", "РРЦ", "Різниця", "Наявність"]
+    )
 
     for row in rows:
         rrp = float(row.rrp_price)
         price = float(row.price)
-        writer.writerow([
-            row.partner_name,
-            row.article or "",
-            row.name,
-            row.brand or "",
-            price,
-            rrp,
-            round(price - rrp, 2),
-            "Так" if row.is_available else "Ні",
-        ])
+        writer.writerow(
+            [
+                row.partner_name,
+                row.article or "",
+                row.name,
+                row.brand or "",
+                price,
+                rrp,
+                round(price - rrp, 2),
+                "Так" if row.is_available else "Ні",
+            ]
+        )
 
     buf.seek(0)
     filename = f"dumping_{datetime.now().strftime('%Y-%m-%d')}.csv"
@@ -302,9 +316,15 @@ async def dumping_report(
 ):
     dumping_result = await db.execute(
         select(
-            Item.id, Item.article, Item.name, Item.brand, Item.rrp_price,
-            ItemPrice.price, ItemPrice.is_available,
-            Partner.id.label("partner_id"), Partner.name.label("partner_name"),
+            Item.id,
+            Item.article,
+            Item.name,
+            Item.brand,
+            Item.rrp_price,
+            ItemPrice.price,
+            ItemPrice.is_available,
+            Partner.id.label("partner_id"),
+            Partner.name.label("partner_name"),
         )
         .join(ItemPrice, ItemPrice.item_id == Item.id)
         .join(Partner, Partner.id == ItemPrice.partner_id)
@@ -345,9 +365,7 @@ async def get_item(
     if not item:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
 
-    prices_result = await db.execute(
-        select(ItemPrice).where(ItemPrice.item_id == item_id)
-    )
+    prices_result = await db.execute(select(ItemPrice).where(ItemPrice.item_id == item_id))
     item_prices = prices_result.scalars().all()
 
     links_result = await db.execute(
@@ -361,9 +379,7 @@ async def get_item(
     prices_by_partner = {ip.partner_id: ip for ip in item_prices}
 
     all_partner_ids = set(links.keys()) | set(prices_by_partner.keys())
-    partners_result = await db.execute(
-        select(Partner).where(Partner.id.in_(all_partner_ids))
-    )
+    partners_result = await db.execute(select(Partner).where(Partner.id.in_(all_partner_ids)))
     partners_map = {p.id: p for p in partners_result.scalars().all()}
 
     seen_partner_ids = set()
@@ -375,17 +391,19 @@ async def get_item(
             continue
         ip = prices_by_partner.get(link.partner_id)
         seen_partner_ids.add(link.partner_id)
-        partner_prices.append(PartnerPriceOut(
-            link_id=link.id,
-            partner_id=partner.id,
-            partner_name=partner.name,
-            partner_slug=partner.slug,
-            price=float(ip.price) if ip and ip.price else None,
-            is_available=ip.is_available if ip else False,
-            partner_url=link.partner_url,
-            partner_article=link.partner_article,
-            last_checked=ip.last_checked if ip else None,
-        ))
+        partner_prices.append(
+            PartnerPriceOut(
+                link_id=link.id,
+                partner_id=partner.id,
+                partner_name=partner.name,
+                partner_slug=partner.slug,
+                price=float(ip.price) if ip and ip.price else None,
+                is_available=ip.is_available if ip else False,
+                partner_url=link.partner_url,
+                partner_article=link.partner_article,
+                last_checked=ip.last_checked if ip else None,
+            )
+        )
 
     for ip in item_prices:
         if ip.partner_id in seen_partner_ids:
@@ -393,17 +411,19 @@ async def get_item(
         partner = partners_map.get(ip.partner_id)
         if not partner:
             continue
-        partner_prices.append(PartnerPriceOut(
-            link_id=None,
-            partner_id=partner.id,
-            partner_name=partner.name,
-            partner_slug=partner.slug,
-            price=float(ip.price) if ip.price else None,
-            is_available=ip.is_available,
-            partner_url=None,
-            partner_article=None,
-            last_checked=ip.last_checked,
-        ))
+        partner_prices.append(
+            PartnerPriceOut(
+                link_id=None,
+                partner_id=partner.id,
+                partner_name=partner.name,
+                partner_slug=partner.slug,
+                price=float(ip.price) if ip.price else None,
+                is_available=ip.is_available,
+                partner_url=None,
+                partner_article=None,
+                last_checked=ip.last_checked,
+            )
+        )
 
     return ItemDetailOut(
         id=item.id,
@@ -429,12 +449,11 @@ async def scrape_all_items(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True)
-    )
+    result = await db.execute(select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True))
     link_ids = [row[0] for row in result.all()]
     _init_scrape_progress(len(link_ids))
     from app.tasks.worker import scrape_item_link
+
     for link_id in link_ids:
         scrape_item_link.delay(link_id)
     task = ScrapingTask(
@@ -453,6 +472,7 @@ async def scrape_all_items(
 @router.get("/scrape-progress")
 async def scrape_progress_sse(token: str = Query(...)):
     from app.core.security import decode_token, verify_token_type
+
     try:
         token_payload = decode_token(token)
         verify_token_type(token_payload, "access")
@@ -477,7 +497,11 @@ async def scrape_progress_sse(token: str = Query(...)):
                 break
             await asyncio.sleep(2)
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/scrape-bulk", status_code=status.HTTP_202_ACCEPTED)
@@ -498,6 +522,7 @@ async def scrape_bulk_items(
     link_ids = [row[0] for row in result.all()]
     _init_scrape_progress(len(link_ids))
     from app.tasks.worker import scrape_item_link
+
     for link_id in link_ids:
         scrape_item_link.delay(link_id)
     task = ScrapingTask(
@@ -554,6 +579,7 @@ async def scrape_item_links(
         return {"queued": 0}
 
     from app.tasks.worker import scrape_item_link
+
     for link in links:
         scrape_item_link.delay(link.id)
 

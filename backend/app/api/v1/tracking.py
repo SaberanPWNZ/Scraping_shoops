@@ -58,12 +58,12 @@ class TrackedURLOut(BaseModel):
 class AddURLIn(BaseModel):
     url: str
 
-    @field_validator('url')
+    @field_validator("url")
     @classmethod
     def validate_url(cls, v: str) -> str:
         v = v.strip()
-        if not v.startswith(('http://', 'https://')):
-            raise ValueError('URL must start with http:// or https://')
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("URL must start with http:// or https://")
         return v
 
 
@@ -80,10 +80,12 @@ async def _build_tracked_url_out(url_obj: ProductURL, db: AsyncSession) -> Track
     linked_item = None
     if scraped:
         match_result = await db.execute(
-            select(URLMatch).where(
+            select(URLMatch)
+            .where(
                 URLMatch.product_data_id == scraped.id,
                 URLMatch.is_confirmed == True,
-            ).limit(1)
+            )
+            .limit(1)
         )
         match = match_result.scalar_one_or_none()
         if match:
@@ -138,6 +140,7 @@ async def add_tracked_url(
     await db.refresh(product_url)
 
     from app.tasks.worker import scrape_product_url
+
     scrape_product_url.delay(product_url.id)
 
     return TrackedURLOut(
@@ -177,9 +180,7 @@ async def link_url_to_item(
     if not url_obj.is_processed:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "URL has not been scraped yet")
 
-    pd_result = await db.execute(
-        select(ProductData).where(ProductData.product_url_id == url_id)
-    )
+    pd_result = await db.execute(select(ProductData).where(ProductData.product_url_id == url_id))
     scraped = pd_result.scalar_one_or_none()
     if not scraped:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No scraped data available")
@@ -188,13 +189,11 @@ async def link_url_to_item(
     if not item:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
 
-    partner_result = await db.execute(
-        select(Partner).where(Partner.slug == url_obj.partner)
-    )
+    partner_result = await db.execute(select(Partner).where(Partner.slug == url_obj.partner))
     partner = partner_result.scalar_one_or_none()
     if not partner:
         partner = Partner(
-            name=url_obj.partner.replace('-', ' ').title(),
+            name=url_obj.partner.replace("-", " ").title(),
             slug=url_obj.partner,
             web_site=None,
             is_active=True,
@@ -202,10 +201,10 @@ async def link_url_to_item(
         db.add(partner)
         await db.flush()
 
-    url_path_parts = url_obj.url.rstrip('/').split('/')
-    article = scraped.article or next(
-        (seg for seg in reversed(url_path_parts) if seg), 'unknown'
-    )[:50]
+    url_path_parts = url_obj.url.rstrip("/").split("/")
+    article = (
+        scraped.article or next((seg for seg in reversed(url_path_parts) if seg), "unknown")[:50]
+    )
 
     pi_result = await db.execute(
         select(PartnerItem).where(
@@ -219,7 +218,7 @@ async def link_url_to_item(
             partner_id=partner.id,
             article=article,
             price=scraped.price,
-            availability=scraped.availability or 'unknown',
+            availability=scraped.availability or "unknown",
         )
         db.add(partner_item)
         await db.flush()
@@ -237,8 +236,8 @@ async def link_url_to_item(
             is_active=True,
         )
         .on_conflict_do_update(
-            index_elements=['item_id', 'partner_id', 'partner_article'],
-            set_={'partner_url': url_obj.url, 'is_active': True},
+            index_elements=["item_id", "partner_id", "partner_article"],
+            set_={"partner_url": url_obj.url, "is_active": True},
         )
     )
     await db.execute(stmt)
@@ -251,14 +250,16 @@ async def link_url_to_item(
     )
     item_price = ip_result.scalar_one_or_none()
     if scraped.price is not None:
-        is_available = scraped.availability == 'in_stock'
+        is_available = scraped.availability == "in_stock"
         if not item_price:
-            db.add(ItemPrice(
-                item_id=body.item_id,
-                partner_id=partner.id,
-                price=scraped.price,
-                is_available=is_available,
-            ))
+            db.add(
+                ItemPrice(
+                    item_id=body.item_id,
+                    partner_id=partner.id,
+                    price=scraped.price,
+                    is_available=is_available,
+                )
+            )
         else:
             item_price.price = scraped.price
             item_price.is_available = is_available
@@ -271,20 +272,22 @@ async def link_url_to_item(
     )
     match = um_result.scalar_one_or_none()
     if not match:
-        db.add(URLMatch(
-            product_data_id=scraped.id,
-            item_id=body.item_id,
-            item_name=item.name,
-            confidence_level='manual',
-            confidence_score=1.0,
-            match_reasons=['manual'],
-            is_confirmed=True,
-            confirmed_by_id=current_user.id,
-            confirmed_at=datetime.now(timezone.utc),
-        ))
+        db.add(
+            URLMatch(
+                product_data_id=scraped.id,
+                item_id=body.item_id,
+                item_name=item.name,
+                confidence_level="manual",
+                confidence_score=1.0,
+                match_reasons=["manual"],
+                is_confirmed=True,
+                confirmed_by_id=current_user.id,
+                confirmed_at=datetime.now(timezone.utc),
+            )
+        )
     else:
         match.is_confirmed = True
-        match.confidence_level = 'manual'
+        match.confidence_level = "manual"
         match.confidence_score = 1.0
         match.confirmed_by_id = current_user.id
         match.confirmed_at = datetime.now(timezone.utc)
@@ -306,9 +309,7 @@ async def unlink_url_from_item(
     if not url_obj or url_obj.user_id != current_user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "URL not found")
 
-    pd_result = await db.execute(
-        select(ProductData).where(ProductData.product_url_id == url_id)
-    )
+    pd_result = await db.execute(select(ProductData).where(ProductData.product_url_id == url_id))
     scraped = pd_result.scalar_one_or_none()
     if scraped:
         match_result = await db.execute(
@@ -344,6 +345,7 @@ async def refresh_tracked_url(
     await db.commit()
 
     from app.tasks.worker import scrape_product_url
+
     scrape_product_url.delay(url_id)
 
     return await _build_tracked_url_out(url_obj, db)

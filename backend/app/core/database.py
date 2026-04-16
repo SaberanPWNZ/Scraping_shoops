@@ -1,4 +1,5 @@
 """Database connection and session management"""
+
 import os
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
@@ -61,6 +62,7 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         # Import all models here to ensure they are registered
         from app.domain import models  # noqa
+
         await conn.run_sync(Base.metadata.create_all)
 
 

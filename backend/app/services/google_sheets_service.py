@@ -17,9 +17,24 @@ logger = logging.getLogger(__name__)
 _ARTICLE_COL = "ГРАФІЧНІ ПЛАНШЕТИ WACOM        "
 
 _WACOM_ARTICLE_PREFIXES = (
-    "ACK", "ACP", "CTL", "CTH", "CDS", "DTK", "DTH", "DTC",
-    "PTH", "PTZ", "KP", "LP", "PHO", "FUZ", "EC",
-    "DTHW", "CIS", "ETK",
+    "ACK",
+    "ACP",
+    "CTL",
+    "CTH",
+    "CDS",
+    "DTK",
+    "DTH",
+    "DTC",
+    "PTH",
+    "PTZ",
+    "KP",
+    "LP",
+    "PHO",
+    "FUZ",
+    "EC",
+    "DTHW",
+    "CIS",
+    "ETK",
 )
 
 _WACOM_EAN_PREFIX = "4949268"
@@ -38,7 +53,9 @@ class GoogleSheetsService:
             url += f"&sheet={sheet_name}"
         return url
 
-    async def fetch_sheet_data(self, sheet_id: str, sheet_name: str = "", gid: str = "") -> List[Dict[str, str]]:
+    async def fetch_sheet_data(
+        self, sheet_id: str, sheet_name: str = "", gid: str = ""
+    ) -> List[Dict[str, str]]:
         url = self.build_csv_url(sheet_id, sheet_name, gid)
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
             response = await client.get(url)
@@ -47,7 +64,9 @@ class GoogleSheetsService:
         lines = text.splitlines(keepends=True)
         if lines:
             first_row = next(csv.reader([lines[0]]))
-            non_trivial = [c for c in first_row if c.strip() and not re.match(r'^[\d./\s]+$', c.strip())]
+            non_trivial = [
+                c for c in first_row if c.strip() and not re.match(r"^[\d./\s]+$", c.strip())
+            ]
             if len(non_trivial) < 2:
                 text = "".join(lines[1:])
         reader = csv.DictReader(io.StringIO(text))
@@ -83,12 +102,15 @@ class GoogleSheetsService:
     def _extract(self, row: Dict[str, str], sheet_name: str = "") -> Optional[Dict]:
         headers = list(row.keys())
         article_key = next(
-            (k for k in headers if k.upper() == "АРТИКУЛ" or "WACOM" in k.upper() or k == _ARTICLE_COL),
-            headers[0] if headers else ""
+            (
+                k
+                for k in headers
+                if k.upper() == "АРТИКУЛ" or "WACOM" in k.upper() or k == _ARTICLE_COL
+            ),
+            headers[0] if headers else "",
         )
         name_key = next(
-            (k for k in headers if "НАЗВА" in k.upper()),
-            headers[1] if len(headers) > 1 else ""
+            (k for k in headers if "НАЗВА" in k.upper()), headers[1] if len(headers) > 1 else ""
         )
 
         article = row.get(article_key, "").strip()
@@ -106,8 +128,12 @@ class GoogleSheetsService:
         return {
             "article": article,
             "name": name,
-            "availability": self._get(row, "НАЯВНІСТЬ", "Наявність", "availability", "Availability"),
-            "rrp_price": self._parse_price(self._get(row, "RRP(грн)", "RRP", "Роздріб", "rrp_price", "price")),
+            "availability": self._get(
+                row, "НАЯВНІСТЬ", "Наявність", "availability", "Availability"
+            ),
+            "rrp_price": self._parse_price(
+                self._get(row, "RRP(грн)", "RRP", "Роздріб", "rrp_price", "price")
+            ),
             "warranty": self._get(row, "Гар, місяців", "Гарантія", "warranty", "Warranty") or None,
             "ean": ean,
             "brand": brand,
@@ -145,9 +171,7 @@ class GoogleSheetsService:
                     skipped += 1
                     continue
 
-                result = await self.db.execute(
-                    select(Item).where(Item.article == data["article"])
-                )
+                result = await self.db.execute(select(Item).where(Item.article == data["article"]))
                 existing = result.scalars().first()
 
                 if existing:

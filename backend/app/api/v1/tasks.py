@@ -58,10 +58,7 @@ async def list_tasks(
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
-        select(ScrapingTask)
-        .order_by(ScrapingTask.created_at.desc())
-        .offset(skip)
-        .limit(limit)
+        select(ScrapingTask).order_by(ScrapingTask.created_at.desc()).offset(skip).limit(limit)
     )
     return list(result.scalars().all())
 
@@ -94,8 +91,12 @@ async def get_schedule(
     db: AsyncSession = Depends(get_db),
 ):
     schedules = [
-        ScheduleItemOut(name="Оновлення цін партнерів", task="refresh_all_tracked_urls", schedule="Щогодини"),
-        ScheduleItemOut(name="Синхронізація Google Sheets", task="sync_sheets_from_env", schedule="Кожні 10 хв"),
+        ScheduleItemOut(
+            name="Оновлення цін партнерів", task="refresh_all_tracked_urls", schedule="Щогодини"
+        ),
+        ScheduleItemOut(
+            name="Синхронізація Google Sheets", task="sync_sheets_from_env", schedule="Кожні 10 хв"
+        ),
         ScheduleItemOut(name="Звіт демпінг", task="send_dumping_report", schedule="Щодня о 8:00"),
     ]
 
@@ -104,14 +105,10 @@ async def get_schedule(
     )
     total_links = link_count_result.scalar() or 0
 
-    last_check_result = await db.execute(
-        select(func.max(ItemPrice.last_checked))
-    )
+    last_check_result = await db.execute(select(func.max(ItemPrice.last_checked)))
     last_price_check = last_check_result.scalar()
 
-    oldest_check_result = await db.execute(
-        select(func.min(ItemPrice.last_checked))
-    )
+    oldest_check_result = await db.execute(select(func.min(ItemPrice.last_checked)))
     oldest_price_check = oldest_check_result.scalar()
 
     oldest_link = None
@@ -144,6 +141,7 @@ async def get_schedule(
             )
 
     import redis as _redis
+
     _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
     if settings.REDIS_PASSWORD:
         _r_kwargs["password"] = settings.REDIS_PASSWORD
@@ -204,7 +202,9 @@ async def import_from_sheets(
         else:
             sheet_names = [
                 s.strip()
-                for s in (_settings.GOOGLE_SHEET_NAMES or _settings.GOOGLE_SHEET_NAME or "").split(",")
+                for s in (_settings.GOOGLE_SHEET_NAMES or _settings.GOOGLE_SHEET_NAME or "").split(
+                    ","
+                )
                 if s.strip()
             ] or [""]
 
@@ -277,6 +277,7 @@ async def scrape_all_tracked(
     await db.refresh(task)
 
     from app.tasks.worker import refresh_all_tracked_urls
+
     refresh_all_tracked_urls.delay(task_id=task.id)
 
     return task
@@ -293,6 +294,7 @@ async def get_scrape_progress(
     current_user: User = Depends(get_current_user),
 ):
     import redis as _redis
+
     _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
     if settings.REDIS_PASSWORD:
         _r_kwargs["password"] = settings.REDIS_PASSWORD

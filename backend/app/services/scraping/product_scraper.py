@@ -14,15 +14,15 @@ from scrapling import Selector
 
 logger = logging.getLogger(__name__)
 
-_COMFY_COOKIES_PATH = os.path.join(tempfile.gettempdir(), 'comfy_cookies.json')
-_COMFY_SKU_CACHE_PATH = os.path.join(tempfile.gettempdir(), 'comfy_sku_cache.json')
-_COMFY_API_URL = 'https://im.comfy.ua/api/showcase/list'
+_COMFY_COOKIES_PATH = os.path.join(tempfile.gettempdir(), "comfy_cookies.json")
+_COMFY_SKU_CACHE_PATH = os.path.join(tempfile.gettempdir(), "comfy_sku_cache.json")
+_COMFY_API_URL = "https://im.comfy.ua/api/showcase/list"
 _COMFY_API_HEADERS = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-    'Origin': 'https://comfy.ua',
-    'Referer': 'https://comfy.ua/',
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+    "Origin": "https://comfy.ua",
+    "Referer": "https://comfy.ua/",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
 }
 
 
@@ -36,8 +36,8 @@ def _load_comfy_cookies() -> list:
 
 def _save_comfy_cookies(cookies: list) -> None:
     try:
-        tmp = _COMFY_COOKIES_PATH + '.tmp'
-        with open(tmp, 'w') as f:
+        tmp = _COMFY_COOKIES_PATH + ".tmp"
+        with open(tmp, "w") as f:
             json.dump(cookies, f)
         os.replace(tmp, _COMFY_COOKIES_PATH)
     except Exception:
@@ -54,8 +54,8 @@ def _load_comfy_sku_cache() -> dict:
 
 def _save_comfy_sku_cache(cache: dict) -> None:
     try:
-        tmp = _COMFY_SKU_CACHE_PATH + '.tmp'
-        with open(tmp, 'w') as f:
+        tmp = _COMFY_SKU_CACHE_PATH + ".tmp"
+        with open(tmp, "w") as f:
             json.dump(cache, f)
         os.replace(tmp, _COMFY_SKU_CACHE_PATH)
     except Exception:
@@ -64,39 +64,49 @@ def _save_comfy_sku_cache(cache: dict) -> None:
 
 def _extract_comfy_url_key(url: str) -> str:
     path = urlparse(url).path
-    slug = path.rstrip('/').split('/')[-1]
-    return slug.replace('.html', '')
+    slug = path.rstrip("/").split("/")[-1]
+    return slug.replace(".html", "")
+
 
 _AVAILABILITY_MAP = {
-    'instock': 'in_stock',
-    'in_stock': 'in_stock',
-    'http://schema.org/instock': 'in_stock',
-    'https://schema.org/instock': 'in_stock',
-    'outofstock': 'out_of_stock',
-    'out_of_stock': 'out_of_stock',
-    'http://schema.org/outofstock': 'out_of_stock',
-    'https://schema.org/outofstock': 'out_of_stock',
-    'preorder': 'preorder',
-    'http://schema.org/preorder': 'preorder',
-    'https://schema.org/preorder': 'preorder',
+    "instock": "in_stock",
+    "in_stock": "in_stock",
+    "http://schema.org/instock": "in_stock",
+    "https://schema.org/instock": "in_stock",
+    "outofstock": "out_of_stock",
+    "out_of_stock": "out_of_stock",
+    "http://schema.org/outofstock": "out_of_stock",
+    "https://schema.org/outofstock": "out_of_stock",
+    "preorder": "preorder",
+    "http://schema.org/preorder": "preorder",
+    "https://schema.org/preorder": "preorder",
 }
 
-_IN_STOCK_STRINGS = {'в наявності', 'доступно', 'є в наявності', 'in stock', 'disponible'}
-_OUT_OF_STOCK_STRINGS = {'немає', 'недоступно', 'out of stock', 'sold out', 'нет в наличии', 'закінчився', 'відсутній', 'немає в наявності'}
+_IN_STOCK_STRINGS = {"в наявності", "доступно", "є в наявності", "in stock", "disponible"}
+_OUT_OF_STOCK_STRINGS = {
+    "немає",
+    "недоступно",
+    "out of stock",
+    "sold out",
+    "нет в наличии",
+    "закінчився",
+    "відсутній",
+    "немає в наявності",
+}
 
 _USER_AGENTS = [
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0',
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
 ]
 
 _DEFAULT_HEADERS = {
-    'User-Agent': _USER_AGENTS[0],
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-    'Accept-Language': 'uk-UA,uk;q=0.9,en-US;q=0.8,en;q=0.7',
-    'Referer': 'https://www.google.com/',
+    "User-Agent": _USER_AGENTS[0],
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "uk-UA,uk;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Referer": "https://www.google.com/",
 }
 
 
@@ -117,19 +127,19 @@ def _clean_price(value) -> Optional[float]:
     if value is None:
         return None
     try:
-        cleaned = re.sub(r'[^\d,.]', '', str(value)).replace(',', '.').strip('.')
-        parts = cleaned.split('.')
+        cleaned = re.sub(r"[^\d,.]", "", str(value)).replace(",", ".").strip(".")
+        parts = cleaned.split(".")
         if len(parts) > 2:
-            cleaned = ''.join(parts[:-1]) + '.' + parts[-1]
+            cleaned = "".join(parts[:-1]) + "." + parts[-1]
         return float(cleaned) if cleaned else None
     except (ValueError, TypeError):
         return None
 
 
 def _normalize_availability(value: str) -> str:
-    low = value.lower().strip().rstrip('/')
-    short = low.split('/')[-1]
-    return _AVAILABILITY_MAP.get(short, _AVAILABILITY_MAP.get(low, 'unknown'))
+    low = value.lower().strip().rstrip("/")
+    short = low.split("/")[-1]
+    return _AVAILABILITY_MAP.get(short, _AVAILABILITY_MAP.get(low, "unknown"))
 
 
 _BROWSER_SEMAPHORE = asyncio.Semaphore(3)
@@ -143,6 +153,7 @@ class ProductScraper:
 
     async def _domain_delay(self, url: str) -> None:
         import time
+
         domain = urlparse(url).netloc
         last = self._domain_last_request.get(domain, 0)
         elapsed = time.monotonic() - last
@@ -155,18 +166,18 @@ class ProductScraper:
     def _is_incapsula_blocked(html: str) -> bool:
         if len(html) > 50_000:
             return False
-        return '_Incapsula_Resource' in html or 'Pardon Our Interruption' in html
+        return "_Incapsula_Resource" in html or "Pardon Our Interruption" in html
 
     async def scrape(self, url: str) -> Optional[ScrapedProduct]:
         logger.info("Scraping: %s", url)
         await self._domain_delay(url)
-        if 'comfy.ua' in url:
+        if "comfy.ua" in url:
             result = await self._scrape_comfy(url)
             return result
-        if 'foxtrot.com.ua' in url:
+        if "foxtrot.com.ua" in url:
             result = await self._scrape_foxtrot(url)
             return result
-        if 'exe.ua' in url:
+        if "exe.ua" in url:
             html = await self._fetch_with_impersonation(url)
             if not html:
                 html = await self._fetch(url)
@@ -178,51 +189,65 @@ class ProductScraper:
                     or self._from_meta(html)
                 )
                 if result:
-                    logger.info("Scraped exe.ua: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
+                    logger.info(
+                        "Scraped exe.ua: source=%s price=%s avail=%s title=%.50s",
+                        result.raw_data.get("source"),
+                        result.price,
+                        result.availability,
+                        result.title,
+                    )
                     return result
-        if 'wo.ua' in url or 'lifestore.com.ua' in url:
+        if "wo.ua" in url or "lifestore.com.ua" in url:
             html = await self._fetch_with_impersonation(url)
             if not html:
                 html = await self._fetch(url)
             if html:
-                result = (
-                    self._from_wo_css(html)
-                    or self._from_css(html)
-                    or self._from_meta(html)
-                )
+                result = self._from_wo_css(html) or self._from_css(html) or self._from_meta(html)
                 if result:
-                    logger.info("Scraped wo/lifestore: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
+                    logger.info(
+                        "Scraped wo/lifestore: source=%s price=%s avail=%s title=%.50s",
+                        result.raw_data.get("source"),
+                        result.price,
+                        result.availability,
+                        result.title,
+                    )
                     return result
         html = await self._fetch(url)
         if not html:
             logger.warning("No HTML fetched: %s", url)
             return None
-        result = (
-            self._from_jsonld(html)
-            or self._from_css(html)
-            or self._from_meta(html)
-        )
+        result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
         if result:
-            logger.info("Scraped: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
+            logger.info(
+                "Scraped: source=%s price=%s avail=%s title=%.50s",
+                result.raw_data.get("source"),
+                result.price,
+                result.availability,
+                result.title,
+            )
         else:
             logger.warning("All extraction methods failed: %s", url)
         return result
 
     async def _scrape_foxtrot(self, url: str) -> Optional[ScrapedProduct]:
-        headers = {**_DEFAULT_HEADERS, 'User-Agent': random.choice(_USER_AGENTS)}
+        headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
         try:
-            async with httpx.AsyncClient(timeout=self._timeout, headers=headers, follow_redirects=True) as client:
+            async with httpx.AsyncClient(
+                timeout=self._timeout, headers=headers, follow_redirects=True
+            ) as client:
                 response = await client.get(url)
                 response.raise_for_status()
-                original_path = urlparse(url).path.rstrip('/')
-                final_path = urlparse(str(response.url)).path.rstrip('/')
+                original_path = urlparse(url).path.rstrip("/")
+                final_path = urlparse(str(response.url)).path.rstrip("/")
                 if original_path != final_path:
-                    logger.info("foxtrot.com.ua redirect: %s → %s (out of stock)", url, response.url)
+                    logger.info(
+                        "foxtrot.com.ua redirect: %s → %s (out of stock)", url, response.url
+                    )
                     return ScrapedProduct(
-                        title='',
+                        title="",
                         price=None,
-                        availability='out_of_stock',
-                        raw_data={'source': 'foxtrot_redirect', 'redirected_to': str(response.url)},
+                        availability="out_of_stock",
+                        raw_data={"source": "foxtrot_redirect", "redirected_to": str(response.url)},
                     )
                 html = response.text
         except httpx.HTTPError as e:
@@ -230,7 +255,13 @@ class ProductScraper:
             return None
         result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
         if result:
-            logger.info("Scraped foxtrot.com.ua: source=%s price=%s avail=%s title=%.50s", result.raw_data.get('source'), result.price, result.availability, result.title)
+            logger.info(
+                "Scraped foxtrot.com.ua: source=%s price=%s avail=%s title=%.50s",
+                result.raw_data.get("source"),
+                result.price,
+                result.availability,
+                result.title,
+            )
         return result
 
     async def _scrape_comfy(self, url: str) -> Optional[ScrapedProduct]:
@@ -240,12 +271,22 @@ class ProductScraper:
         if sku:
             result = await self._fetch_comfy_api(sku)
             if result:
-                logger.info("Scraped comfy.ua via API: sku=%s price=%s avail=%s title=%.50s", sku, result.price, result.availability, result.title)
+                logger.info(
+                    "Scraped comfy.ua via API: sku=%s price=%s avail=%s title=%.50s",
+                    sku,
+                    result.price,
+                    result.availability,
+                    result.title,
+                )
                 return result
             logger.warning("comfy.ua API failed for sku=%s, falling back to browser", sku)
-        html = await self._fetch_with_camoufox(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
+        html = await self._fetch_with_camoufox(
+            url, wait_selector='[class*="price"], script[type="application/ld+json"]'
+        )
         if not html or self._is_incapsula_blocked(html):
-            html = await self._fetch_with_browser(url, wait_selector='[class*="price"], script[type="application/ld+json"]')
+            html = await self._fetch_with_browser(
+                url, wait_selector='[class*="price"], script[type="application/ld+json"]'
+            )
         if not html:
             logger.warning("comfy.ua all methods failed: %s", url)
             return None
@@ -255,43 +296,50 @@ class ProductScraper:
             _save_comfy_sku_cache(sku_cache)
             logger.info("comfy.ua cached sku=%s for url_key=%s", result.article, url_key)
         if result:
-            logger.info("Scraped comfy.ua via browser: price=%s avail=%s title=%.50s", result.price, result.availability, result.title)
+            logger.info(
+                "Scraped comfy.ua via browser: price=%s avail=%s title=%.50s",
+                result.price,
+                result.availability,
+                result.title,
+            )
         return result
 
     async def _fetch_comfy_api(self, sku: str) -> Optional[ScrapedProduct]:
         try:
             payload = {
-                'skus': [sku],
-                'include': ['prices', 'remains', 'images'],
+                "skus": [sku],
+                "include": ["prices", "remains", "images"],
             }
-            async with httpx.AsyncClient(timeout=self._timeout, headers=_COMFY_API_HEADERS) as client:
+            async with httpx.AsyncClient(
+                timeout=self._timeout, headers=_COMFY_API_HEADERS
+            ) as client:
                 response = await client.post(
                     _COMFY_API_URL,
-                    params={'storeId': '5', 'cityId': '506'},
+                    params={"storeId": "5", "cityId": "506"},
                     json=payload,
                 )
                 response.raise_for_status()
                 data = response.json()
-            items = data.get('items', [])
+            items = data.get("items", [])
             if not items:
                 return None
             item = items[0]
-            prices = item.get('prices', {})
-            remains = item.get('remains', {})
-            flags = remains.get('flags', {})
-            is_available = flags.get('isAvailable', False)
-            images = item.get('images', [])
-            image_url = ('https://comfy.ua' + images[0]['url']) if images else None
-            price = prices.get('price')
-            old_price = prices.get('oldPrice')
+            prices = item.get("prices", {})
+            remains = item.get("remains", {})
+            flags = remains.get("flags", {})
+            is_available = flags.get("isAvailable", False)
+            images = item.get("images", [])
+            image_url = ("https://comfy.ua" + images[0]["url"]) if images else None
+            price = prices.get("price")
+            old_price = prices.get("oldPrice")
             return ScrapedProduct(
-                title=item.get('name', ''),
+                title=item.get("name", ""),
                 price=float(price) if price else None,
                 rrp_price=float(old_price) if old_price and old_price != price else None,
-                article=str(item.get('sku', '')),
-                availability='in_stock' if is_available else 'out_of_stock',
+                article=str(item.get("sku", "")),
+                availability="in_stock" if is_available else "out_of_stock",
                 image_url=image_url,
-                raw_data={'source': 'comfy_api', 'sku': item.get('sku')},
+                raw_data={"source": "comfy_api", "sku": item.get("sku")},
             )
         except Exception as e:
             logger.warning("comfy.ua API request failed for sku=%s: %s", sku, e)
@@ -300,31 +348,37 @@ class ProductScraper:
     async def _fetch_with_impersonation(self, url: str) -> Optional[str]:
         try:
             from curl_cffi.requests import AsyncSession
+
             async with AsyncSession() as session:
-                response = await session.get(url, impersonate='chrome124', timeout=self._timeout)
+                response = await session.get(url, impersonate="chrome124", timeout=self._timeout)
                 return response.text
         except Exception as e:
             logger.warning("Impersonated fetch failed for %s: %s", url, e)
         return None
 
-    async def _fetch_with_camoufox(self, url: str, wait_selector: Optional[str] = None) -> Optional[str]:
+    async def _fetch_with_camoufox(
+        self, url: str, wait_selector: Optional[str] = None
+    ) -> Optional[str]:
         async with _BROWSER_SEMAPHORE:
             try:
                 from camoufox.async_api import AsyncCamoufox
-                async with AsyncCamoufox(headless=True, geoip=True, locale='uk-UA') as browser:
-                    context = await browser.new_context(locale='uk-UA')
+
+                async with AsyncCamoufox(headless=True, geoip=True, locale="uk-UA") as browser:
+                    context = await browser.new_context(locale="uk-UA")
                     cookies = _load_comfy_cookies()
                     if cookies:
                         await context.add_cookies(cookies)
                     page = await context.new_page()
-                    await page.goto(url, wait_until='domcontentloaded', timeout=self._timeout * 1000)
+                    await page.goto(
+                        url, wait_until="domcontentloaded", timeout=self._timeout * 1000
+                    )
                     if wait_selector:
                         try:
                             await page.wait_for_selector(wait_selector, timeout=15_000)
                         except Exception:
                             await page.wait_for_timeout(5000)
                     else:
-                        await page.wait_for_load_state('networkidle', timeout=self._timeout * 1000)
+                        await page.wait_for_load_state("networkidle", timeout=self._timeout * 1000)
                         await page.wait_for_timeout(2000)
                     html = await page.content()
                     saved = await context.cookies()
@@ -337,30 +391,40 @@ class ProductScraper:
                 logger.warning("Camoufox fetch failed for %s: %s", url, e)
         return None
 
-    async def _fetch_with_browser(self, url: str, wait_selector: Optional[str] = None) -> Optional[str]:
+    async def _fetch_with_browser(
+        self, url: str, wait_selector: Optional[str] = None
+    ) -> Optional[str]:
         async with _BROWSER_SEMAPHORE:
             try:
                 from playwright.async_api import async_playwright
+
                 async with async_playwright() as p:
-                    browser = await p.chromium.launch(headless=True, args=[
-                        '--no-sandbox',
-                        '--disable-blink-features=AutomationControlled',
-                    ])
+                    browser = await p.chromium.launch(
+                        headless=True,
+                        args=[
+                            "--no-sandbox",
+                            "--disable-blink-features=AutomationControlled",
+                        ],
+                    )
                     context = await browser.new_context(
                         user_agent=random.choice(_USER_AGENTS),
-                        locale='uk-UA',
-                        viewport={'width': 1920, 'height': 1080},
+                        locale="uk-UA",
+                        viewport={"width": 1920, "height": 1080},
                     )
                     page = await context.new_page()
-                    await page.add_init_script('Object.defineProperty(navigator, "webdriver", {get: () => undefined});')
-                    await page.goto(url, wait_until='domcontentloaded', timeout=self._timeout * 1000)
+                    await page.add_init_script(
+                        'Object.defineProperty(navigator, "webdriver", {get: () => undefined});'
+                    )
+                    await page.goto(
+                        url, wait_until="domcontentloaded", timeout=self._timeout * 1000
+                    )
                     if wait_selector:
                         try:
                             await page.wait_for_selector(wait_selector, timeout=15_000)
                         except Exception:
                             await page.wait_for_timeout(5000)
                     else:
-                        await page.wait_for_load_state('networkidle', timeout=self._timeout * 1000)
+                        await page.wait_for_load_state("networkidle", timeout=self._timeout * 1000)
                         await page.wait_for_timeout(2000)
                     html = await page.content()
                     await browser.close()
@@ -372,7 +436,7 @@ class ProductScraper:
         return None
 
     async def _fetch(self, url: str) -> Optional[str]:
-        headers = {**_DEFAULT_HEADERS, 'User-Agent': random.choice(_USER_AGENTS)}
+        headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
         for attempt in range(self._max_retries):
             try:
                 async with httpx.AsyncClient(
@@ -382,12 +446,18 @@ class ProductScraper:
                 ) as client:
                     response = await client.get(url)
                     if response.status_code in (429, 503):
-                        wait = min(2 ** attempt * 2, 16) + random.uniform(0, 1)
+                        wait = min(2**attempt * 2, 16) + random.uniform(0, 1)
                         logger.warning("Rate limited on %s, waiting %.1fs", url, wait)
                         await asyncio.sleep(wait)
                         continue
                     response.raise_for_status()
-                    logger.debug("GET %s → HTTP %d (attempt %d/%d)", url, response.status_code, attempt + 1, self._max_retries)
+                    logger.debug(
+                        "GET %s → HTTP %d (attempt %d/%d)",
+                        url,
+                        response.status_code,
+                        attempt + 1,
+                        self._max_retries,
+                    )
                     return response.text
             except httpx.HTTPError as e:
                 logger.warning("Fetch attempt %d failed for %s: %s", attempt + 1, url, e)
@@ -401,7 +471,7 @@ class ProductScraper:
             import ddddocr
             import PIL.Image
 
-            blocks = re.findall(r'const data = (\[\[.*?\]\])\s*;', html, re.DOTALL)
+            blocks = re.findall(r"const data = (\[\[.*?\]\])\s*;", html, re.DOTALL)
             if not blocks:
                 return None
 
@@ -411,7 +481,7 @@ class ProductScraper:
             if not width or not height:
                 return None
 
-            img = PIL.Image.new('RGB', (width, height))
+            img = PIL.Image.new("RGB", (width, height))
             pixels = img.load()
             for y in range(height):
                 for x in range(width):
@@ -419,11 +489,11 @@ class ProductScraper:
 
             img = img.resize((width * 3, height * 3), PIL.Image.LANCZOS)
             buf = _io.BytesIO()
-            img.save(buf, format='PNG')
+            img.save(buf, format="PNG")
 
             ocr = ddddocr.DdddOcr(show_ad=False)
             text = ocr.classification(buf.getvalue())
-            digits = re.sub(r'\D', '', text or '')
+            digits = re.sub(r"\D", "", text or "")
             if len(digits) >= 2:
                 digits = digits[:-1]
             price = float(digits) if digits else None
@@ -433,28 +503,33 @@ class ProductScraper:
 
         try:
             page = Selector(html)
-            h1 = page.css('h1').first
-            title = h1.text.strip() if h1 else ''
+            h1 = page.css("h1").first
+            title = h1.text.strip() if h1 else ""
             if not title:
                 og = page.css('meta[property="og:title"]').first
-                title = (og.attrib.get('content') or '') if og else ''
+                title = (og.attrib.get("content") or "") if og else ""
 
-            availability = 'unknown'
+            availability = "unknown"
             avail_el = page.css('[itemprop="availability"]').first
             if avail_el:
-                val = (avail_el.attrib.get('href') or avail_el.attrib.get('content') or avail_el.text or '').strip()
+                val = (
+                    avail_el.attrib.get("href")
+                    or avail_el.attrib.get("content")
+                    or avail_el.text
+                    or ""
+                ).strip()
                 if val:
                     availability = _normalize_availability(val)
         except Exception as e:
             logger.error("exe.ua page parse failed: %s", e)
-            title = ''
-            availability = 'unknown'
+            title = ""
+            availability = "unknown"
 
         return ScrapedProduct(
-            title=title or 'exe.ua product',
+            title=title or "exe.ua product",
             price=price,
             availability=availability,
-            raw_data={'source': 'exe_canvas'},
+            raw_data={"source": "exe_canvas"},
         )
 
     def _from_wo_css(self, html: str) -> Optional[ScrapedProduct]:
@@ -462,63 +537,81 @@ class ProductScraper:
             page = Selector(html)
             price = None
             for sel in (
-                'h3.special-price',
-                '.special-price',
-                'h3.product-price',
+                "h3.special-price",
+                ".special-price",
+                "h3.product-price",
                 '[class*="PriceAndBuy__price-new"]',
                 '[class*="price-current"]',
             ):
                 el = page.css(sel).first
                 if el:
-                    price = _clean_price(re.sub(r'[^\d,.]', '', el.text or ''))
+                    price = _clean_price(re.sub(r"[^\d,.]", "", el.text or ""))
                     if price:
                         logger.debug("wo/lifestore %r → price=%s", sel, price)
                         break
             if not price:
                 return None
-            h1 = page.css('h1').first
-            title = h1.text.strip() if h1 else ''
+            h1 = page.css("h1").first
+            title = h1.text.strip() if h1 else ""
             if not title:
                 og = page.css('meta[property="og:title"]').first
-                title = (og.attrib.get('content') or '') if og else ''
+                title = (og.attrib.get("content") or "") if og else ""
             if not title:
                 return None
-            availability = 'unknown'
+            availability = "unknown"
             avail_el = page.css('[itemprop="availability"]').first
             if avail_el:
-                val = (avail_el.attrib.get('href') or avail_el.attrib.get('content') or avail_el.text or '').strip()
+                val = (
+                    avail_el.attrib.get("href")
+                    or avail_el.attrib.get("content")
+                    or avail_el.text
+                    or ""
+                ).strip()
                 if val:
                     availability = _normalize_availability(val)
-            if availability == 'unknown':
-                for el in page.css('button,a'):
-                    if any(w in (el.text or '').lower() for w in ('купити', 'в кошик', 'замовити', 'в 1 клік', 'add to cart')):
-                        availability = 'in_stock'
+            if availability == "unknown":
+                for el in page.css("button,a"):
+                    if any(
+                        w in (el.text or "").lower()
+                        for w in ("купити", "в кошик", "замовити", "в 1 клік", "add to cart")
+                    ):
+                        availability = "in_stock"
                         break
-            if availability == 'unknown':
+            if availability == "unknown":
                 for s in page.css('script[type="application/ld+json"]'):
                     try:
                         d = json.loads(s.text)
-                        cands = d.get('@graph', [d]) if isinstance(d, dict) else d
-                        if not isinstance(cands, list): cands = [cands]
+                        cands = d.get("@graph", [d]) if isinstance(d, dict) else d
+                        if not isinstance(cands, list):
+                            cands = [cands]
                         for item in cands:
-                            if isinstance(item, dict) and item.get('@type') in ('Product', 'product'):
-                                offers = item.get('offers', {})
-                                if isinstance(offers, list): offers = offers[0] if offers else {}
-                                avail = offers.get('availability', '')
+                            if isinstance(item, dict) and item.get("@type") in (
+                                "Product",
+                                "product",
+                            ):
+                                offers = item.get("offers", {})
+                                if isinstance(offers, list):
+                                    offers = offers[0] if offers else {}
+                                avail = offers.get("availability", "")
                                 if avail:
                                     availability = _normalize_availability(avail)
                                     break
                     except Exception:
                         pass
             og_img = page.css('meta[property="og:image"]').first
-            image = og_img.attrib.get('content') if og_img else None
-            logger.debug("wo/lifestore CSS extracted: price=%s avail=%s title=%.50s", price, availability, title)
+            image = og_img.attrib.get("content") if og_img else None
+            logger.debug(
+                "wo/lifestore CSS extracted: price=%s avail=%s title=%.50s",
+                price,
+                availability,
+                title,
+            )
             return ScrapedProduct(
                 title=title,
                 price=price,
                 availability=availability,
                 image_url=image,
-                raw_data={'source': 'wo_css'},
+                raw_data={"source": "wo_css"},
             )
         except Exception as e:
             logger.error("wo.ua CSS extraction failed: %s", e)
@@ -530,14 +623,20 @@ class ProductScraper:
             for script in page.css('script[type="application/ld+json"]'):
                 try:
                     data = json.loads(script.text)
-                    candidates = data.get('@graph', [data]) if isinstance(data, dict) else data
+                    candidates = data.get("@graph", [data]) if isinstance(data, dict) else data
                     if not isinstance(candidates, list):
                         candidates = [candidates]
                     for item in candidates:
-                        if isinstance(item, dict) and item.get('@type') in ('Product', 'product'):
+                        if isinstance(item, dict) and item.get("@type") in ("Product", "product"):
                             product = self._parse_jsonld(item)
                             if product:
-                                logger.debug("JSON-LD: price=%s rrp=%s avail=%s title=%.50s", product.price, product.rrp_price, product.availability, product.title)
+                                logger.debug(
+                                    "JSON-LD: price=%s rrp=%s avail=%s title=%.50s",
+                                    product.price,
+                                    product.rrp_price,
+                                    product.availability,
+                                    product.title,
+                                )
                                 return product
                 except (json.JSONDecodeError, AttributeError):
                     continue
@@ -546,43 +645,43 @@ class ProductScraper:
         return None
 
     def _parse_jsonld(self, data: dict) -> Optional[ScrapedProduct]:
-        title = data.get('name') or ''
+        title = data.get("name") or ""
         if not title:
             return None
 
         price = rrp_price = availability = None
-        offers = data.get('offers')
+        offers = data.get("offers")
         if isinstance(offers, list):
             offers = offers[0] if offers else None
         if isinstance(offers, dict):
-            offer_type = (offers.get('@type') or '').strip()
+            offer_type = (offers.get("@type") or "").strip()
 
-            if offer_type == 'AggregateOffer':
-                price = _clean_price(offers.get('lowPrice'))
-                high = _clean_price(offers.get('highPrice'))
+            if offer_type == "AggregateOffer":
+                price = _clean_price(offers.get("lowPrice"))
+                high = _clean_price(offers.get("highPrice"))
                 if high and price and high > price:
                     rrp_price = high
             else:
-                price = _clean_price(offers.get('price'))
+                price = _clean_price(offers.get("price"))
 
                 if price is None:
                     _LIST_PRICE_TYPES = {
-                        'https://schema.org/listprice',
-                        'https://schema.org/msrp',
-                        'listprice',
-                        'msrp',
+                        "https://schema.org/listprice",
+                        "https://schema.org/msrp",
+                        "listprice",
+                        "msrp",
                     }
                     sale_price = None
                     list_price = None
-                    specs = offers.get('priceSpecification', [])
+                    specs = offers.get("priceSpecification", [])
                     if isinstance(specs, dict):
                         specs = [specs]
                     if isinstance(specs, list):
                         for spec in specs:
                             if not isinstance(spec, dict):
                                 continue
-                            pt = (spec.get('priceType') or '').lower().rstrip('/')
-                            p = _clean_price(spec.get('price'))
+                            pt = (spec.get("priceType") or "").lower().rstrip("/")
+                            p = _clean_price(spec.get("price"))
                             if pt in _LIST_PRICE_TYPES:
                                 if list_price is None:
                                     list_price = p
@@ -597,45 +696,51 @@ class ProductScraper:
                         price = list_price
                 else:
                     _LIST_PRICE_TYPES = {
-                        'https://schema.org/listprice',
-                        'https://schema.org/msrp',
-                        'listprice',
-                        'msrp',
+                        "https://schema.org/listprice",
+                        "https://schema.org/msrp",
+                        "listprice",
+                        "msrp",
                     }
-                    specs = offers.get('priceSpecification', [])
+                    specs = offers.get("priceSpecification", [])
                     if isinstance(specs, dict):
                         specs = [specs]
                     if isinstance(specs, list):
                         for spec in specs:
                             if not isinstance(spec, dict):
                                 continue
-                            pt = (spec.get('priceType') or '').lower().rstrip('/')
-                            p = _clean_price(spec.get('price'))
+                            pt = (spec.get("priceType") or "").lower().rstrip("/")
+                            p = _clean_price(spec.get("price"))
                             if pt in _LIST_PRICE_TYPES and p and rrp_price is None:
                                 rrp_price = p
                             elif p and p > price and rrp_price is None:
                                 rrp_price = p
 
                 if rrp_price is None:
-                    high = _clean_price(offers.get('highPrice'))
+                    high = _clean_price(offers.get("highPrice"))
                     if high and price and high > price:
                         rrp_price = high
 
-            availability = _normalize_availability(offers.get('availability', ''))
-            logger.debug("JSON-LD offer: type=%r → price=%s rrp=%s avail=%s", offers.get('@type'), price, rrp_price, availability)
+            availability = _normalize_availability(offers.get("availability", ""))
+            logger.debug(
+                "JSON-LD offer: type=%r → price=%s rrp=%s avail=%s",
+                offers.get("@type"),
+                price,
+                rrp_price,
+                availability,
+            )
 
-        image = data.get('image')
+        image = data.get("image")
         if isinstance(image, list):
             image = image[0]
         if isinstance(image, dict):
-            image = image.get('url') or image.get('@id')
+            image = image.get("url") or image.get("@id")
 
-        ean = data.get('gtin') or data.get('gtin13') or data.get('gtin8')
-        article = data.get('sku') or data.get('mpn') or data.get('productID')
+        ean = data.get("gtin") or data.get("gtin13") or data.get("gtin8")
+        article = data.get("sku") or data.get("mpn") or data.get("productID")
 
-        description = data.get('description', '')
+        description = data.get("description", "")
         if isinstance(description, list):
-            description = description[0] if description else ''
+            description = description[0] if description else ""
 
         return ScrapedProduct(
             title=str(title).strip(),
@@ -654,12 +759,11 @@ class ProductScraper:
             page = Selector(html)
 
             title_el = (
-                page.css('meta[property="og:title"]').first
-                or page.css('meta[name="title"]').first
+                page.css('meta[property="og:title"]').first or page.css('meta[name="title"]').first
             )
-            title = title_el.attrib.get('content') if title_el else None
+            title = title_el.attrib.get("content") if title_el else None
             if not title:
-                h1 = page.css('h1').first
+                h1 = page.css("h1").first
                 title = h1.text.strip() if h1 else None
             if not title:
                 return None
@@ -668,17 +772,17 @@ class ProductScraper:
                 page.css('meta[property="product:price:amount"]').first
                 or page.css('meta[property="og:price:amount"]').first
             )
-            price = _clean_price(price_el.attrib.get('content')) if price_el else None
+            price = _clean_price(price_el.attrib.get("content")) if price_el else None
 
             image_el = page.css('meta[property="og:image"]').first
-            image = image_el.attrib.get('content') if image_el else None
+            image = image_el.attrib.get("content") if image_el else None
 
             return ScrapedProduct(
                 title=title.strip(),
                 price=price,
                 image_url=image,
-                availability='unknown',
-                raw_data={'source': 'og_meta'},
+                availability="unknown",
+                raw_data={"source": "og_meta"},
             )
         except Exception as e:
             logger.error("Meta extraction failed: %s", e)
@@ -688,24 +792,24 @@ class ProductScraper:
         try:
             page = Selector(html)
 
-            h1 = page.css('h1').first
+            h1 = page.css("h1").first
             title = h1.text.strip() if h1 else None
             if not title:
                 og = page.css('meta[property="og:title"]').first
                 if og:
-                    raw = og.attrib.get('content', '') or ''
-                    raw = re.sub(r'\s+купити\s+в\s+магазині.*', '', raw, flags=re.IGNORECASE)
-                    title = re.sub(r'^купити\s+', '', raw, flags=re.IGNORECASE).strip()
+                    raw = og.attrib.get("content", "") or ""
+                    raw = re.sub(r"\s+купити\s+в\s+магазині.*", "", raw, flags=re.IGNORECASE)
+                    title = re.sub(r"^купити\s+", "", raw, flags=re.IGNORECASE).strip()
             if not title:
                 return None
 
             price = None
             rrp_price = None
 
-            woo_sale = page.css('p.price ins .woocommerce-Price-amount').first
-            woo_regular = page.css('p.price del .woocommerce-Price-amount').first
+            woo_sale = page.css("p.price ins .woocommerce-Price-amount").first
+            woo_regular = page.css("p.price del .woocommerce-Price-amount").first
             if not woo_sale:
-                woo_sale = page.css('p.price .woocommerce-Price-amount').first
+                woo_sale = page.css("p.price .woocommerce-Price-amount").first
 
             if woo_sale:
                 price = _clean_price(woo_sale.text)
@@ -714,65 +818,72 @@ class ProductScraper:
 
             if not price:
                 for sel in (
-                    'h3.special-price',
-                    '.special-price',
+                    "h3.special-price",
+                    ".special-price",
                     '[itemprop="price"]',
                     '[class*="price-new"]',
                     '[class*="price_new"]',
                     '[class*="sale-price"]',
                     '[class*="discount-price"]',
-                    'h3.product-price',
-                    '.product-price',
-                    '[data-price]',
+                    "h3.product-price",
+                    ".product-price",
+                    "[data-price]",
                     '[class*="price"]',
                 ):
                     el = page.css(sel).first
                     if el:
-                        raw = (
-                            el.attrib.get('content')
-                            or el.attrib.get('data-price')
-                            or el.text
-                        )
-                        price = _clean_price(re.sub(r'[^\d,.]', '', raw or ''))
+                        raw = el.attrib.get("content") or el.attrib.get("data-price") or el.text
+                        price = _clean_price(re.sub(r"[^\d,.]", "", raw or ""))
                         if price:
                             logger.debug("CSS %r → price=%s", sel, price)
                             break
 
-            availability = 'unknown'
+            availability = "unknown"
 
             el = page.css('[itemprop="availability"]').first
             if el:
-                val = (el.attrib.get('href') or el.attrib.get('content') or el.text or '').strip()
+                val = (el.attrib.get("href") or el.attrib.get("content") or el.text or "").strip()
                 if val:
                     availability = _normalize_availability(val)
 
-            if availability == 'unknown':
-                for sel in ('[class*="in-stock"]', '[class*="instock"]', '[class*="product-in-stock"]'):
+            if availability == "unknown":
+                for sel in (
+                    '[class*="in-stock"]',
+                    '[class*="instock"]',
+                    '[class*="product-in-stock"]',
+                ):
                     if page.css(sel).first:
-                        availability = 'in_stock'
+                        availability = "in_stock"
                         break
 
-            if availability == 'unknown':
+            if availability == "unknown":
                 for sel in ('[class*="avail"]', '[class*="stock"]'):
                     for el in page.css(sel):
-                        parent_cls = (el.parent.attrib.get('class', '') if el.parent else '').lower()
-                        if any(p in parent_cls for p in ('image', 'thumbnail', 'card', 'related', 'suggest')):
+                        parent_cls = (
+                            el.parent.attrib.get("class", "") if el.parent else ""
+                        ).lower()
+                        if any(
+                            p in parent_cls
+                            for p in ("image", "thumbnail", "card", "related", "suggest")
+                        ):
                             continue
-                        low = (el.text or '').lower().strip()
+                        low = (el.text or "").lower().strip()
                         if low:
                             if any(s in low for s in _IN_STOCK_STRINGS):
-                                availability = 'in_stock'
+                                availability = "in_stock"
                             elif any(s in low for s in _OUT_OF_STOCK_STRINGS):
-                                availability = 'out_of_stock'
+                                availability = "out_of_stock"
                             break
-                    if availability != 'unknown':
+                    if availability != "unknown":
                         break
 
-            if availability == 'unknown':
-                for el in page.css('button'):
-                    txt = (el.text or '').lower()
-                    if any(w in txt for w in ('купити', 'купить', 'add to cart', 'в кошик', 'замовити')):
-                        availability = 'in_stock'
+            if availability == "unknown":
+                for el in page.css("button"):
+                    txt = (el.text or "").lower()
+                    if any(
+                        w in txt for w in ("купити", "купить", "add to cart", "в кошик", "замовити")
+                    ):
+                        availability = "in_stock"
                         break
 
             article = None
@@ -785,9 +896,9 @@ class ProductScraper:
                 el = page.css(sel).first
                 if el:
                     text = re.sub(
-                        r'^(Артикул|SKU|Код|Article)[:：\s]+',
-                        '',
-                        el.text or '',
+                        r"^(Артикул|SKU|Код|Article)[:：\s]+",
+                        "",
+                        el.text or "",
                         flags=re.IGNORECASE,
                     ).strip()
                     if text and len(text) < 50:
@@ -797,14 +908,14 @@ class ProductScraper:
             image = None
             og = page.css('meta[property="og:image"]').first
             if og:
-                image = og.attrib.get('content')
+                image = og.attrib.get("content")
             if not image:
                 img = (
                     page.css('[class*="product"] img').first
                     or page.css('[class*="gallery"] img').first
                 )
                 if img:
-                    image = img.attrib.get('src')
+                    image = img.attrib.get("src")
 
             logger.debug("CSS extracted: price=%s avail=%s title=%.50s", price, availability, title)
             return ScrapedProduct(
@@ -814,7 +925,7 @@ class ProductScraper:
                 article=article,
                 availability=availability,
                 image_url=image,
-                raw_data={'source': 'css'},
+                raw_data={"source": "css"},
             )
         except Exception as e:
             logger.error("CSS extraction failed: %s", e)

@@ -1,4 +1,5 @@
 """FastAPI main application"""
+
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -22,11 +23,13 @@ async def lifespan(app: FastAPI):
 async def _start_bot() -> None:
     try:
         from app.infrastructure.external.telegram_bot import start_bot
+
         await start_bot()
     except asyncio.CancelledError:
         pass
     except Exception as exc:
         import logging
+
         logging.getLogger(__name__).error("Telegram bot crashed: %s", exc)
 
 
@@ -65,4 +68,5 @@ async def health_check():
 
 # Import and include routers
 from app.api.v1.router import api_router
+
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)

@@ -19,6 +19,7 @@ class ScrapeEmptyError(Exception):
 def _increment_scrape_progress():
     try:
         import redis as _redis
+
         kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
         if settings.REDIS_PASSWORD:
             kwargs["password"] = settings.REDIS_PASSWORD
@@ -82,14 +83,22 @@ def scrape_product_url(self, product_url_id: int):
             asyncio.run(_notify_scrape_failure(product_url_id))
             _increment_scrape_progress()
             return
-        countdown = 2 ** self.request.retries * 60
-        logger.warning("scrape_product_url retry %d/%d for id=%s (in %ss): %s", self.request.retries + 1, self.max_retries, product_url_id, countdown, exc)
+        countdown = 2**self.request.retries * 60
+        logger.warning(
+            "scrape_product_url retry %d/%d for id=%s (in %ss): %s",
+            self.request.retries + 1,
+            self.max_retries,
+            product_url_id,
+            countdown,
+            exc,
+        )
         raise self.retry(exc=exc, countdown=countdown)
 
 
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")
 def refresh_all_tracked_urls(task_id: int = 0):
     import redis
+
     kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
     if settings.REDIS_PASSWORD:
         kwargs["password"] = settings.REDIS_PASSWORD
@@ -112,26 +121,24 @@ def refresh_all_tracked_urls(task_id: int = 0):
 async def _notify_scrape_failure(product_url_id: int) -> None:
     from app.core.database import AsyncSessionLocal
     from app.domain.models.partner import ProductURL
+
     async with AsyncSessionLocal() as db:
         url_obj = await db.get(ProductURL, product_url_id)
         url_str = url_obj.url if url_obj else str(product_url_id)
-    if 'telemart' in url_str:
+    if "telemart" in url_str:
         logger.info("Suppressed failure notification for telemart URL: %s", url_str)
         return
-    await _notify_admins_error(
-        f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані"
-    )
+    await _notify_admins_error(f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані")
 
 
 async def _notify_link_scrape_failure(link_id: int) -> None:
     from app.core.database import AsyncSessionLocal
     from app.domain.models.item import ItemPartnerLink
+
     async with AsyncSessionLocal() as db:
         link = await db.get(ItemPartnerLink, link_id)
         url_str = link.partner_url if link else str(link_id)
-    await _notify_admins_error(
-        f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані"
-    )
+    await _notify_admins_error(f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані")
 
 
 async def _async_scrape(product_url_id: int) -> None:
@@ -192,7 +199,9 @@ async def _async_scrape(product_url_id: int) -> None:
         try:
             await db.commit()
         except Exception as exc:
-            logger.error("_async_scrape commit failed for product_url_id=%s: %s", product_url_id, exc)
+            logger.error(
+                "_async_scrape commit failed for product_url_id=%s: %s", product_url_id, exc
+            )
             raise
 
 
@@ -203,33 +212,40 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
     from app.domain.models.partner import Partner, PartnerItem, PriceHistory, URLMatch
 
     match_result = await db.execute(
-        select(URLMatch).where(
+        select(URLMatch)
+        .where(
             URLMatch.product_data_id == product_data.id,
             URLMatch.is_confirmed == True,
-        ).limit(1)
+        )
+        .limit(1)
     )
     if not match_result.scalar_one_or_none():
         return
 
     link_result = await db.execute(
-        select(ItemPartnerLink).where(
+        select(ItemPartnerLink)
+        .where(
             ItemPartnerLink.partner_url == url,
             ItemPartnerLink.is_active == True,
-        ).limit(1)
+        )
+        .limit(1)
     )
     link = link_result.scalar_one_or_none()
     if not link:
         return
 
     pi_result = await db.execute(
-        select(PartnerItem).where(
+        select(PartnerItem)
+        .where(
             PartnerItem.partner_id == link.partner_id,
             PartnerItem.article == link.partner_article,
-        ).limit(1)
+        )
+        .limit(1)
     )
     partner_item = pi_result.scalar_one_or_none()
     if partner_item:
         from decimal import Decimal
+
         old_pi_price = partner_item.price
         partner_item.price = scraped.price
         partner_item.availability = scraped.availability or partner_item.availability
@@ -238,7 +254,7 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
         if old_pi_price is not None and scraped.price is not None:
             new_dec = Decimal(str(scraped.price))
             if old_pi_price != new_dec:
-                if 'telemart' in url and scraped.availability != 'in_stock':
+                if "telemart" in url and scraped.availability != "in_stock":
                     return
                 direction = "📈" if new_dec > old_pi_price else "📉"
                 item_obj = await db.get(Item, link.item_id)
@@ -288,13 +304,16 @@ async def _async_refresh_all(task_id: int = 0) -> None:
             link_ids = [row[0] for row in link_result.all()]
     except Exception as exc:
         logger.error("_async_refresh_all: DB query failed: %s", exc)
-        await _notify_admins_error(f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {exc}")
+        await _notify_admins_error(
+            f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {exc}"
+        )
         return
 
     BATCH_SIZE = 50
     total = len(url_ids) + len(link_ids)
 
     import redis as _redis
+
     _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
     if settings.REDIS_PASSWORD:
         _r_kwargs["password"] = settings.REDIS_PASSWORD
@@ -311,12 +330,17 @@ async def _async_refresh_all(task_id: int = 0) -> None:
     for i, link_id in enumerate(link_ids):
         scrape_item_link.apply_async(args=[link_id], countdown=(i // BATCH_SIZE) * 30)
 
-    logger.info("_async_refresh_all: queued %s product URLs + %s partner links (batched)", len(url_ids), len(link_ids))
+    logger.info(
+        "_async_refresh_all: queued %s product URLs + %s partner links (batched)",
+        len(url_ids),
+        len(link_ids),
+    )
 
     if task_id:
         try:
             async with AsyncSessionLocal() as db:
                 from app.domain.models.item import ScrapingTask
+
                 task = await db.get(ScrapingTask, task_id)
                 if task:
                     task.status = "completed"
@@ -343,8 +367,15 @@ def scrape_item_link(self, link_id: int):
             asyncio.run(_notify_link_scrape_failure(link_id))
             _increment_scrape_progress()
             return
-        countdown = 2 ** self.request.retries * 60
-        logger.warning("scrape_item_link retry %d/%d for link_id=%s (in %ss): %s", self.request.retries + 1, self.max_retries, link_id, countdown, exc)
+        countdown = 2**self.request.retries * 60
+        logger.warning(
+            "scrape_item_link retry %d/%d for link_id=%s (in %ss): %s",
+            self.request.retries + 1,
+            self.max_retries,
+            link_id,
+            countdown,
+            exc,
+        )
         raise self.retry(exc=exc, countdown=countdown)
 
 
@@ -361,10 +392,13 @@ async def _send_telegram_to(chat_id: str, text: str) -> None:
     if not settings.TELEGRAM_BOT_TOKEN or not chat_id:
         return
     import httpx as _httpx
+
     api_url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
     try:
         async with _httpx.AsyncClient(timeout=10) as client:
-            await client.post(api_url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
+            await client.post(
+                api_url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
+            )
     except Exception as e:
         logger.warning("Telegram DM to %s failed: %s", chat_id, e)
 
@@ -419,23 +453,28 @@ async def _async_scrape_item_link(link_id: int) -> None:
         try:
             scraped = await scraper.scrape(link.partner_url)
         except Exception as exc:
-            logger.error("scrape_item_link: exception for link_id=%s url=%s: %s", link_id, link.partner_url, exc)
-            await _notify_admins_error(
-                f"❌ <b>Помилка парсингу</b>\n{link.partner_url}\n{exc}"
+            logger.error(
+                "scrape_item_link: exception for link_id=%s url=%s: %s",
+                link_id,
+                link.partner_url,
+                exc,
             )
+            await _notify_admins_error(f"❌ <b>Помилка парсингу</b>\n{link.partner_url}\n{exc}")
             return
 
         if not scraped:
-            logger.warning("scrape_item_link: no data for link_id=%s url=%s", link_id, link.partner_url)
+            logger.warning(
+                "scrape_item_link: no data for link_id=%s url=%s", link_id, link.partner_url
+            )
             raise ScrapeEmptyError(f"No data scraped for link {link_id}: {link.partner_url}")
 
         price_val = Decimal(str(scraped.price)) if scraped.price is not None else None
         if price_val is None:
-            await _notify_admins_error(
-                f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}"
-            )
+            await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
 
-        is_available = (scraped.availability or "").startswith("in_stock") or scraped.availability == "in_stock"
+        is_available = (scraped.availability or "").startswith(
+            "in_stock"
+        ) or scraped.availability == "in_stock"
 
         result = await db.execute(
             select(ItemPrice).where(
@@ -449,6 +488,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
         old_available = existing_price.is_available if existing_price else None
 
         from datetime import datetime, timezone
+
         now = datetime.now(timezone.utc)
 
         if existing_price:
@@ -457,27 +497,37 @@ async def _async_scrape_item_link(link_id: int) -> None:
             existing_price.is_available = is_available
             existing_price.last_checked = now
         else:
-            db.add(ItemPrice(
-                item_id=link.item_id,
-                partner_id=link.partner_id,
-                price=price_val or Decimal("0"),
-                is_available=is_available,
-                last_checked=now,
-            ))
+            db.add(
+                ItemPrice(
+                    item_id=link.item_id,
+                    partner_id=link.partner_id,
+                    price=price_val or Decimal("0"),
+                    is_available=is_available,
+                    last_checked=now,
+                )
+            )
 
         if price_val is not None:
-            db.add(ItemPriceHistory(
-                item_id=link.item_id,
-                partner_id=link.partner_id,
-                price=price_val,
-                is_available=is_available,
-            ))
+            db.add(
+                ItemPriceHistory(
+                    item_id=link.item_id,
+                    partner_id=link.partner_id,
+                    price=price_val,
+                    is_available=is_available,
+                )
+            )
 
         await db.commit()
-        logger.info("scrape_item_link done: link_id=%s price=%s available=%s", link_id, price_val, is_available)
+        logger.info(
+            "scrape_item_link done: link_id=%s price=%s available=%s",
+            link_id,
+            price_val,
+            is_available,
+        )
 
         from app.domain.models.item import Item
         from app.domain.models.partner import Partner
+
         item = await db.get(Item, link.item_id)
         partner = await db.get(Partner, link.partner_id)
         partner_name = partner.name if partner else str(link.partner_id)
@@ -509,8 +559,8 @@ async def _async_scrape_item_link(link_id: int) -> None:
         if old_available is not None and old_available != is_available:
             old_circle = "🟢" if old_available else "🔴"
             new_circle = "🟢" if is_available else "🔴"
-            old_str = 'є в наявності' if old_available else 'відсутній'
-            new_str = 'є в наявності' if is_available else 'відсутній'
+            old_str = "є в наявності" if old_available else "відсутній"
+            new_str = "є в наявності" if is_available else "відсутній"
             msg = (
                 f"📦 <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
                 f"{old_circle} {old_str} → {new_circle} {new_str}\n"
@@ -558,16 +608,9 @@ async def _async_sync_sheets() -> None:
         if s.strip()
     ] or [""]
 
-    gids = [
-        s.strip()
-        for s in (settings.GOOGLE_SHEET_GIDS or "").split(",")
-        if s.strip()
-    ]
+    gids = [s.strip() for s in (settings.GOOGLE_SHEET_GIDS or "").split(",") if s.strip()]
 
-    pairs = [
-        (name, gids[i] if i < len(gids) else "")
-        for i, name in enumerate(sheet_names)
-    ]
+    pairs = [(name, gids[i] if i < len(gids) else "") for i, name in enumerate(sheet_names)]
 
     async with AsyncSessionLocal() as db:
         service = GoogleSheetsService(db)

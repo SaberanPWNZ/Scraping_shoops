@@ -6,6 +6,7 @@ import sys
 
 def setup_logging() -> None:
     from app.core.config import settings
+
     level = getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO)
     formatter = logging.Formatter(
         fmt="%(asctime)s %(levelname)-8s [%(name)s] %(message)s",
@@ -25,5 +26,14 @@ def setup_logging() -> None:
         file_handler.setFormatter(formatter)
         root.addHandler(file_handler)
     logging.getLogger("app.services.scraping").setLevel(logging.DEBUG)
-    for noisy in ("httpx", "httpcore", "asyncio", "urllib3", "hpack", "h2", "multipart", "celery.utils.functional"):
+    for noisy in (
+        "httpx",
+        "httpcore",
+        "asyncio",
+        "urllib3",
+        "hpack",
+        "h2",
+        "multipart",
+        "celery.utils.functional",
+    ):
         logging.getLogger(noisy).setLevel(logging.WARNING)
