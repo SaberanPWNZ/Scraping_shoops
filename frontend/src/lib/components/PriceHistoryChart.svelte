@@ -95,7 +95,7 @@
             callbacks: {
               title(items) {
                 if (!items.length) return '';
-                return new Date(items[0].parsed.x).toLocaleDateString('uk-UA', {
+                return new Date(items[0].parsed.x ?? 0).toLocaleDateString('uk-UA', {
                   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
                 });
               },

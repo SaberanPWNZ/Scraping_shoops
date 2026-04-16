@@ -12,15 +12,15 @@
 </script>
 
 {#if label}
-    <label class="block text-xs font-semibold tracking-wide text-slate-400 mb-1.5 uppercase">{label}</label>
+    <label for={id || name} class="block text-xs font-semibold tracking-wide text-slate-400 mb-1.5 uppercase">{label}</label>
 {/if}
 
 {#if type === 'email'}
-    <input type="email" {name} {id} {placeholder} {disabled} {required} bind:value on:input on:change class={cls} />
+    <input type="email" {name} id={id || name} {placeholder} {disabled} {required} bind:value on:input on:change class={cls} />
 {:else if type === 'password'}
-    <input type="password" {name} {id} {placeholder} {disabled} {required} bind:value on:input on:change class={cls} />
+    <input type="password" {name} id={id || name} {placeholder} {disabled} {required} bind:value on:input on:change class={cls} />
 {:else if type === 'number'}
-    <input type="number" {name} {id} {placeholder} {disabled} {required} bind:value on:input on:change class={cls} />
+    <input type="number" {name} id={id || name} {placeholder} {disabled} {required} bind:value on:input on:change class={cls} />
 {:else}
-    <input type="text" {name} {id} {placeholder} {disabled} {required} bind:value on:input on:change class={cls} />
+    <input type="text" {name} id={id || name} {placeholder} {disabled} {required} bind:value on:input on:change class={cls} />
 {/if}
