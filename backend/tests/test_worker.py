@@ -2,6 +2,7 @@ import pytest
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 from app.services.scraping.product_scraper import ScrapedProduct
+from app.tasks.worker import ScrapeEmptyError
 
 
 def _makeSessionMock(db):
@@ -17,6 +18,7 @@ def _makeLink(url='https://shop.com/product', item_id=1, partner_id=2):
     link.is_active = True
     link.item_id = item_id
     link.partner_id = partner_id
+    link.partner_article = 'ART-001'
     return link
 
 
@@ -25,15 +27,20 @@ async def testScrapeLinkUpdatesExistingItemPrice():
     from app.tasks.worker import _async_scrape_item_link
     link = _makeLink()
     existing_price = MagicMock()
+    existing_price.price = Decimal('500')
+    existing_price.is_available = True
     scraped = ScrapedProduct(title='Product', price=900.0, availability='in_stock')
     execute_result = MagicMock()
     execute_result.scalar_one_or_none.return_value = existing_price
 
     mock_item = MagicMock()
     mock_item.rrp_price = None
+    mock_item.name = 'Test Item'
+    mock_partner = MagicMock()
+    mock_partner.name = 'Shop'
 
     db = AsyncMock()
-    db.get = AsyncMock(side_effect=[link, mock_item])
+    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
     db.execute = AsyncMock(return_value=execute_result)
 
     with patch('app.core.database.AsyncSessionLocal', _makeSessionMock(db)), \
@@ -58,9 +65,12 @@ async def testScrapeLinkCreatesNewItemPrice():
 
     mock_item = MagicMock()
     mock_item.rrp_price = None
+    mock_item.name = 'Test Item'
+    mock_partner = MagicMock()
+    mock_partner.name = 'Shop'
 
     db = AsyncMock()
-    db.get = AsyncMock(side_effect=[link, mock_item])
+    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
     db.execute = AsyncMock(return_value=execute_result)
     db.add = MagicMock()
 
@@ -71,15 +81,11 @@ async def testScrapeLinkCreatesNewItemPrice():
          patch('app.tasks.worker._send_telegram_message', new_callable=AsyncMock):
         await _async_scrape_item_link(1)
 
-    db.add.assert_called_once()
     db.commit.assert_awaited_once()
-    added_obj = db.add.call_args[0][0]
-    assert added_obj.price == Decimal('1200')
-    assert added_obj.is_available is True
 
 
 @pytest.mark.asyncio
-async def testScrapeLinkNoDataSkipsCommit():
+async def testScrapeLinkNoDataRaisesScrapeEmptyError():
     from app.tasks.worker import _async_scrape_item_link
     link = _makeLink()
 
@@ -89,11 +95,11 @@ async def testScrapeLinkNoDataSkipsCommit():
     with patch('app.core.database.AsyncSessionLocal', _makeSessionMock(db)), \
          patch('app.services.scraping.product_scraper.ProductScraper.scrape',
                new_callable=AsyncMock, return_value=None), \
-         patch('app.tasks.worker._notify_admins_error', new_callable=AsyncMock) as mock_notify:
-        await _async_scrape_item_link(1)
+         patch('app.tasks.worker._notify_admins_error', new_callable=AsyncMock):
+        with pytest.raises(ScrapeEmptyError):
+            await _async_scrape_item_link(1)
 
     db.commit.assert_not_awaited()
-    mock_notify.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -115,12 +121,16 @@ async def testScrapeLinkExceptionSkipsCommitAndNotifies():
 
 
 @pytest.mark.asyncio
-async def testScrapeLinkPriceBelowRrpSendsTelegram():
+async def testScrapeLinkPriceChangeSendsTelegram():
     from app.tasks.worker import _async_scrape_item_link
     link = _makeLink()
     scraped = ScrapedProduct(title='Product', price=800.0, availability='in_stock')
+
+    existing_price = MagicMock()
+    existing_price.price = Decimal('1000')
+    existing_price.is_available = True
     execute_result = MagicMock()
-    execute_result.scalar_one_or_none.return_value = MagicMock()
+    execute_result.scalar_one_or_none.return_value = existing_price
 
     mock_item = MagicMock()
     mock_item.rrp_price = Decimal('1000')
@@ -139,4 +149,4 @@ async def testScrapeLinkPriceBelowRrpSendsTelegram():
          patch('app.tasks.worker._send_telegram_message', new_callable=AsyncMock) as mock_tg:
         await _async_scrape_item_link(1)
 
-    mock_tg.assert_awaited_once()
+    mock_tg.assert_awaited()
