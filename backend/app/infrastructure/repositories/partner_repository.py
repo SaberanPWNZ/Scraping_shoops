@@ -3,7 +3,6 @@
 from typing import Optional, List
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from app.domain.models.partner import Partner, PartnerItem, ProductURL, ProductData
 from app.infrastructure.repositories.base import BaseRepository
 
@@ -27,7 +26,7 @@ class PartnerRepository(BaseRepository[Partner]):
     async def get_active_partners(self) -> List[Partner]:
         """Get all active partners"""
         result = await self.db.execute(
-            select(Partner).where(Partner.is_active == True).order_by(Partner.name)
+            select(Partner).where(Partner.is_active.is_(True)).order_by(Partner.name)
         )
         return list(result.scalars().all())
 
@@ -73,7 +72,7 @@ class ProductURLRepository(BaseRepository[ProductURL]):
         """Get unprocessed URLs"""
         result = await self.db.execute(
             select(ProductURL)
-            .where(ProductURL.is_processed == False)
+            .where(ProductURL.is_processed.is_(False))
             .order_by(ProductURL.created_at)
             .limit(limit)
         )

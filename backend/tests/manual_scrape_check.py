@@ -1,8 +1,13 @@
 import asyncio
+import json
+import re
 import sys
 
+import httpx
+from parsel import Selector
+
 sys.path.insert(0, "/app")
-from app.services.scraping.product_scraper import ProductScraper
+from app.services.scraping.product_scraper import ProductScraper  # noqa: E402
 
 
 async def main():
@@ -31,7 +36,7 @@ asyncio.run(main())
 async def test_exe():
     print("=== EXE.UA ===")
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"  # noqa: E501
     }
     async with httpx.AsyncClient(timeout=30, headers=headers, follow_redirects=True) as c:
         r = await c.get("https://exe.ua/product/p697941/")
@@ -47,7 +52,7 @@ async def test_exe():
 
     ocr = ddddocr.DdddOcr(show_ad=False)
     for i, b in enumerate(blocks):
-        data = j.loads(b)
+        data = json.loads(b)
         height = len(data)
         width = len(data[0]) if height > 0 else 0
         img = PIL.Image.new("RGB", (width, height))
@@ -63,7 +68,7 @@ async def test_exe():
         if len(digits) >= 2:
             digits = digits[:-1]
         print(
-            f"  block {i} ({width}x{height}): OCR={text!r} -> digits={digits!r} -> price={float(digits) if digits else None}"
+            f"  block {i} ({width}x{height}): OCR={text!r} -> digits={digits!r} -> price={float(digits) if digits else None}"  # noqa: E501
         )
 
     print("itemprop price:", [el.attrib.get("content") for el in page.css('[itemprop="price"]')])
@@ -72,7 +77,7 @@ async def test_exe():
 async def test_wo():
     print("\n=== WO.UA ===")
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",  # noqa: E501
         "Accept-Language": "uk-UA,uk;q=0.9",
     }
     async with httpx.AsyncClient(timeout=30, headers=headers, follow_redirects=True) as c:

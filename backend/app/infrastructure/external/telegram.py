@@ -1,6 +1,6 @@
 """Telegram notification service"""
 
-from typing import Optional, List
+from typing import Optional
 import logging
 from aiogram import Bot
 from app.core.config import settings

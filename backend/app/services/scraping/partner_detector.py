@@ -1,7 +1,4 @@
 """Partner detector service"""
-
-import re
-from typing import Optional
 from urllib.parse import urlparse
 import logging
 

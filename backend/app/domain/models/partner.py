@@ -98,7 +98,7 @@ class PriceHistory(Base):
     partner_item = relationship("PartnerItem", back_populates="price_history")
 
     def __repr__(self):
-        return f"<PriceHistory(id={self.id}, partner_item_id={self.partner_item_id}, price={self.price})>"
+        return f"<PriceHistory(id={self.id}, partner_item_id={self.partner_item_id}, price={self.price})>"  # noqa: E501
 
 
 class ProductURL(Base):
@@ -195,7 +195,7 @@ class URLMatch(Base):
     )
 
     def __repr__(self):
-        return f"<URLMatch(id={self.id}, product_data_id={self.product_data_id}, item_id={self.item_id})>"
+        return f"<URLMatch(id={self.id}, product_data_id={self.product_data_id}, item_id={self.item_id})>"  # noqa: E501
 
 
 class TaskLog(Base):
@@ -250,4 +250,4 @@ class ArticleMapping(Base):
     )
 
     def __repr__(self):
-        return f"<ArticleMapping(partner_id={self.partner_id}, partner='{self.partner_article}', internal='{self.internal_article}')>"
+        return f"<ArticleMapping(partner_id={self.partner_id}, partner='{self.partner_article}', internal='{self.internal_article}')>"  # noqa: E501

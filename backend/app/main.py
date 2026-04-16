@@ -67,6 +67,6 @@ async def health_check():
 
 
 # Import and include routers
-from app.api.v1.router import api_router
+from app.api.v1.router import api_router  # noqa: E402
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)

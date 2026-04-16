@@ -3,7 +3,7 @@
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException, status
-from app.domain.models.item import Item, ItemPrice
+from app.domain.models.item import Item
 from app.domain.schemas.item import ItemCreate, ItemUpdate
 from app.infrastructure.repositories.item_repository import ItemRepository, ItemPriceRepository
 

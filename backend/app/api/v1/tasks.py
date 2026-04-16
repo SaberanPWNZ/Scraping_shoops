@@ -101,7 +101,7 @@ async def get_schedule(
     ]
 
     link_count_result = await db.execute(
-        select(func.count(ItemPartnerLink.id)).where(ItemPartnerLink.is_active == True)
+        select(func.count(ItemPartnerLink.id)).where(ItemPartnerLink.is_active.is_(True))
     )
     total_links = link_count_result.scalar() or 0
 
@@ -128,7 +128,7 @@ async def get_schedule(
                 .where(
                     ItemPartnerLink.item_id == price_obj.item_id,
                     ItemPartnerLink.partner_id == price_obj.partner_id,
-                    ItemPartnerLink.is_active == True,
+                    ItemPartnerLink.is_active.is_(True),
                 )
                 .limit(1)
             )

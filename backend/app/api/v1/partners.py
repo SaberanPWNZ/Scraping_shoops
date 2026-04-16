@@ -187,7 +187,7 @@ async def get_partner(slug: str, db: AsyncSession = Depends(get_db)):
         select(ItemPartnerLink)
         .where(
             ItemPartnerLink.partner_id == partner.id,
-            ItemPartnerLink.is_active == True,
+            ItemPartnerLink.is_active.is_(True),
         )
         .order_by(ItemPartnerLink.created_at.desc())
     )
@@ -249,7 +249,7 @@ async def export_partner_csv(
     links_result = await db.execute(
         select(ItemPartnerLink).where(
             ItemPartnerLink.partner_id == partner.id,
-            ItemPartnerLink.is_active == True,
+            ItemPartnerLink.is_active.is_(True),
         )
     )
     links = links_result.scalars().all()
@@ -399,7 +399,7 @@ async def scrape_partner_links(
     result = await db.execute(
         select(ItemPartnerLink).where(
             ItemPartnerLink.partner_id == partner_id,
-            ItemPartnerLink.is_active == True,
+            ItemPartnerLink.is_active.is_(True),
         )
     )
     links = result.scalars().all()

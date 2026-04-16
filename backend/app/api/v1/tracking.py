@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, HttpUrl, field_validator
+from pydantic import BaseModel, field_validator
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,7 +83,7 @@ async def _build_tracked_url_out(url_obj: ProductURL, db: AsyncSession) -> Track
             select(URLMatch)
             .where(
                 URLMatch.product_data_id == scraped.id,
-                URLMatch.is_confirmed == True,
+                URLMatch.is_confirmed.is_(True),
             )
             .limit(1)
         )
@@ -315,7 +315,7 @@ async def unlink_url_from_item(
         match_result = await db.execute(
             select(URLMatch).where(
                 URLMatch.product_data_id == scraped.id,
-                URLMatch.is_confirmed == True,
+                URLMatch.is_confirmed.is_(True),
             )
         )
         for match in match_result.scalars().all():

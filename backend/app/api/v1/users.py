@@ -1,7 +1,7 @@
 """User endpoints"""
 
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from app.core.dependencies import get_current_user, get_current_active_superuser
 from app.domain.models.user import User
 from app.domain.schemas.user import UserResponse, UserUpdate

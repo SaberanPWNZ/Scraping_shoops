@@ -215,7 +215,7 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
         select(URLMatch)
         .where(
             URLMatch.product_data_id == product_data.id,
-            URLMatch.is_confirmed == True,
+            URLMatch.is_confirmed.is_(True),
         )
         .limit(1)
     )
@@ -226,7 +226,7 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
         select(ItemPartnerLink)
         .where(
             ItemPartnerLink.partner_url == url,
-            ItemPartnerLink.is_active == True,
+            ItemPartnerLink.is_active.is_(True),
         )
         .limit(1)
     )
@@ -293,19 +293,19 @@ async def _async_refresh_all(task_id: int = 0) -> None:
                 select(ProductURL.id)
                 .join(ProductData, ProductData.product_url_id == ProductURL.id)
                 .join(URLMatch, URLMatch.product_data_id == ProductData.id)
-                .where(URLMatch.is_confirmed == True)
+                .where(URLMatch.is_confirmed.is_(True))
                 .distinct()
             )
             url_ids = [row[0] for row in result.all()]
 
             link_result = await db.execute(
-                select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True)
+                select(ItemPartnerLink.id).where(ItemPartnerLink.is_active.is_(True))
             )
             link_ids = [row[0] for row in link_result.all()]
     except Exception as exc:
         logger.error("_async_refresh_all: DB query failed: %s", exc)
         await _notify_admins_error(
-            f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {exc}"
+            f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {exc}"  # noqa: E501
         )
         return
 
@@ -418,9 +418,9 @@ async def _notify_admins_error(text: str) -> None:
         async with AsyncSessionLocal() as db:
             result = await db.execute(
                 select(User.telegram_id).where(
-                    User.is_active == True,
+                    User.is_active.is_(True),
                     User.telegram_id.isnot(None),
-                    (User.is_staff == True) | (User.is_superuser == True),
+                    (User.is_staff.is_(True)) | (User.is_superuser.is_(True)),
                 )
             )
             for (tid,) in result.all():
@@ -654,7 +654,7 @@ async def _async_dumping_report() -> None:
                 and_(
                     Item.rrp_price.isnot(None),
                     ItemPrice.price < Item.rrp_price,
-                    ItemPrice.is_available == True,
+                    ItemPrice.is_available.is_(True),
                 )
             )
             .order_by(Item.article, Partner.name)
@@ -667,7 +667,7 @@ async def _async_dumping_report() -> None:
             .join(Partner, Partner.id == ItemPrice.partner_id)
             .where(
                 and_(
-                    ItemPrice.is_available == True,
+                    ItemPrice.is_available.is_(True),
                     Item.status.notin_(["у наявності"]),
                     Item.status.isnot(None),
                 )

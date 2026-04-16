@@ -1,15 +1,11 @@
 """Authentication endpoints"""
 
-from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.database import get_db
 from app.core.security import create_access_token, create_refresh_token
 from app.domain.schemas.user import Token, UserCreate, UserResponse
 from app.services.user_service import UserService
 from app.api.deps import get_user_service
-from app.core.config import settings
 from app.infrastructure.external.telegram import telegram_service
 
 router = APIRouter()

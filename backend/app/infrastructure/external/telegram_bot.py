@@ -53,7 +53,7 @@ async def _build_excel() -> io.BytesIO:
                 and_(
                     Item.rrp_price.isnot(None),
                     ItemPrice.price < Item.rrp_price,
-                    ItemPrice.is_available == True,
+                    ItemPrice.is_available.is_(True),
                 )
             )
             .order_by(Partner.name, Item.article)
@@ -68,7 +68,7 @@ async def _build_excel() -> io.BytesIO:
                 and_(
                     Item.rrp_price.isnot(None),
                     ItemPrice.price > Item.rrp_price,
-                    ItemPrice.is_available == True,
+                    ItemPrice.is_available.is_(True),
                 )
             )
             .order_by(Partner.name, Item.article)
@@ -81,7 +81,7 @@ async def _build_excel() -> io.BytesIO:
             .join(Partner, Partner.id == ItemPrice.partner_id)
             .where(
                 and_(
-                    ItemPrice.is_available == True,
+                    ItemPrice.is_available.is_(True),
                     Item.status.notin_(["у наявності"]),
                     Item.status.isnot(None),
                 )

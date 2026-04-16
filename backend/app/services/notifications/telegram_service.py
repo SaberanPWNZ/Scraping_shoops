@@ -46,5 +46,6 @@ class TelegramNotificationService:
         """Notify about item out of stock"""
         message = (
             f"\u26a0\ufe0f <b>{partner_name}</b> \u2014 {item_name}\n"
-            f"\u041d\u0435\u043c\u0430\u0454 \u0432 \u043d\u0430\u044f\u0432\u043d\u043e\u0441\u0442\u0456"
+            f"\u041d\u0435\u043c\u0430\u0454 \u0432 \u043d\u0430\u044f\u0432\u043d\u043e\u0441\u0442\u0456"  # noqa: E501
         )
+        await self.telegram.send_to_admins(message)

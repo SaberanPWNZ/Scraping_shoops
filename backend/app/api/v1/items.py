@@ -180,7 +180,7 @@ async def list_items(
             rrp_price=float(item.rrp_price) if item.rrp_price else None,
             status=item.status,
             any_available=any(p.is_available for p in item.prices) if item.prices else None,
-            partner_link_count=len([l for l in item.partner_links if l.is_active]),
+            partner_link_count=len([lnk for lnk in item.partner_links if lnk.is_active]),
             device_type=item.device_type,
         )
         for item in seen_articles.values()
@@ -242,7 +242,7 @@ async def search_items(
             rrp_price=float(item.rrp_price) if item.rrp_price else None,
             status=item.status,
             any_available=any(p.is_available for p in item.prices) if item.prices else None,
-            partner_link_count=len([l for l in item.partner_links if l.is_active]),
+            partner_link_count=len([lnk for lnk in item.partner_links if lnk.is_active]),
             device_type=item.device_type,
         )
         for item in seen_articles.values()
@@ -270,7 +270,7 @@ async def dumping_csv(
             and_(
                 Item.rrp_price.isnot(None),
                 ItemPrice.price < Item.rrp_price,
-                ItemPrice.is_available == True,
+                ItemPrice.is_available.is_(True),
             )
         )
         .order_by(Partner.name, Item.article)
@@ -332,7 +332,7 @@ async def dumping_report(
             and_(
                 Item.rrp_price.isnot(None),
                 ItemPrice.price < Item.rrp_price,
-                ItemPrice.is_available == True,
+                ItemPrice.is_available.is_(True),
             )
         )
         .order_by(Partner.name, Item.article)
@@ -371,7 +371,7 @@ async def get_item(
     links_result = await db.execute(
         select(ItemPartnerLink).where(
             ItemPartnerLink.item_id == item_id,
-            ItemPartnerLink.is_active == True,
+            ItemPartnerLink.is_active.is_(True),
         )
     )
     links = {link.partner_id: link for link in links_result.scalars().all()}
@@ -449,7 +449,7 @@ async def scrape_all_items(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(ItemPartnerLink.id).where(ItemPartnerLink.is_active == True))
+    result = await db.execute(select(ItemPartnerLink.id).where(ItemPartnerLink.is_active.is_(True)))
     link_ids = [row[0] for row in result.all()]
     _init_scrape_progress(len(link_ids))
     from app.tasks.worker import scrape_item_link
@@ -516,7 +516,7 @@ async def scrape_bulk_items(
     result = await db.execute(
         select(ItemPartnerLink.id).where(
             ItemPartnerLink.item_id.in_(item_ids),
-            ItemPartnerLink.is_active == True,
+            ItemPartnerLink.is_active.is_(True),
         )
     )
     link_ids = [row[0] for row in result.all()]
@@ -571,7 +571,7 @@ async def scrape_item_links(
     result = await db.execute(
         select(ItemPartnerLink).where(
             ItemPartnerLink.item_id == item_id,
-            ItemPartnerLink.is_active == True,
+            ItemPartnerLink.is_active.is_(True),
         )
     )
     links = result.scalars().all()
