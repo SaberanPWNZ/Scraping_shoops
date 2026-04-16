@@ -1,71 +1,107 @@
 name: CI
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
-  backend-test:
+  backend-lint:
+    name: Backend Lint
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: test_db
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+
       - name: Install dependencies
-        run: |
-          cd backend
-          pip install -r requirements.txt
-          
+        run: pip install -r requirements.txt
+
+      - name: Check formatting with black
+        run: black --check --diff .
+
+      - name: Lint with flake8
+        run: flake8 app/ tests/ --max-line-length=100 --exclude=__pycache__,alembic
+
+  backend-test:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
       - name: Run tests
         env:
           POSTGRES_SERVER: localhost
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: test_db
-          SECRET_KEY: test-secret-key
-        run: |
-          cd backend
-          pytest -v
+          SECRET_KEY: test-secret-key-for-ci
+          LOG_FILE: /tmp/test.log
+        run: pytest -v --tb=short
 
-  frontend-build:
+  frontend-check:
+    name: Frontend Check & Build
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
       - name: Install dependencies
-        run: |
-          cd frontend
-          npm ci
-          
-      - name: Build
-        run: |
-          cd frontend
-          npm run build
-          
+        run: npm ci
+
       - name: Type check
-        run: |
-          cd frontend
-          npm run check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+  docker-build:
+    name: Docker Build Validation
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-check]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -t scraping-backend ./backend
+
+      - name: Build frontend image
+        run: docker build -t scraping-frontend ./frontend
+
+      - name: Build nginx image
+        run: docker build -t scraping-nginx ./nginx
+
+      - name: Verify docker-compose config
+        run: docker compose config --quiet
