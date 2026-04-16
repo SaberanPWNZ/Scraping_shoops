@@ -22,6 +22,9 @@ api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 
 @api_router.get("/health")
 async def health_check(db: AsyncSession = Depends(get_db)):
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
     status_map: dict = {"api": True}
 
     try:
@@ -30,32 +33,43 @@ async def health_check(db: AsyncSession = Depends(get_db)):
     except Exception:
         status_map["database"] = False
 
-    try:
-        import redis
+    def _check_redis() -> bool:
+        import redis as _redis
 
         kwargs = {
             "host": settings.REDIS_HOST,
             "port": settings.REDIS_PORT,
             "db": 0,
-            "socket_timeout": 2,
+            "socket_timeout": 1,
         }
         if settings.REDIS_PASSWORD:
             kwargs["password"] = settings.REDIS_PASSWORD
-        r = redis.Redis(**kwargs)
+        r = _redis.Redis(**kwargs)
         r.ping()
         r.close()
-        status_map["redis"] = True
-    except Exception:
-        status_map["redis"] = False
+        return True
 
-    try:
+    def _check_celery() -> bool:
         from app.tasks.worker import celery_app
 
-        insp = celery_app.control.inspect(timeout=2)
+        insp = celery_app.control.inspect(timeout=1)
         workers = insp.active_queues() or {}
-        status_map["celery"] = len(workers) > 0
-    except Exception:
-        status_map["celery"] = False
+        return len(workers) > 0
+
+    loop = asyncio.get_running_loop()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        redis_fut = loop.run_in_executor(pool, _check_redis)
+        celery_fut = loop.run_in_executor(pool, _check_celery)
+
+        try:
+            status_map["redis"] = await asyncio.wait_for(redis_fut, timeout=2)
+        except Exception:
+            status_map["redis"] = False
+
+        try:
+            status_map["celery"] = await asyncio.wait_for(celery_fut, timeout=2)
+        except Exception:
+            status_map["celery"] = False
 
     status_map["healthy"] = all(status_map.values())
     return status_map
