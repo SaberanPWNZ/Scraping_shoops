@@ -37,11 +37,11 @@ services:
   redis:
     image: redis:7-alpine
     container_name: scraping_redis
-    command: redis-server ${REDIS_PASSWORD:+--requirepass $REDIS_PASSWORD}
+    command: ["sh", "-c", "redis-server $${REDIS_PASSWORD:+--requirepass $$REDIS_PASSWORD}"]
     networks:
       - scraping_network
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli ${REDIS_PASSWORD:+-a $REDIS_PASSWORD} ping"]
+      test: ["CMD-SHELL", "redis-cli $${REDIS_PASSWORD:+-a $$REDIS_PASSWORD} ping"]
       interval: 10s
       timeout: 5s
       retries: 5
