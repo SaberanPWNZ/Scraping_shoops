@@ -80,7 +80,17 @@ async def get_stats(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    total_items = (await db.execute(select(func.count()).select_from(Item))).scalar_one()
+    total_items = (
+        await db.execute(
+            text("""
+                SELECT COUNT(DISTINCT CASE
+                    WHEN TRIM(COALESCE(article, '')) = '' THEN CAST(id AS TEXT)
+                    ELSE UPPER(TRIM(article))
+                END)
+                FROM items_item
+            """)
+        )
+    ).scalar_one()
     active_partners = (
         await db.execute(
             select(func.count()).select_from(Partner).where(Partner.is_active.is_(True))
