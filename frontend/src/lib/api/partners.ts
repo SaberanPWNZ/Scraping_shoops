@@ -34,10 +34,10 @@ export interface LinkOut {
 }
 
 export const partnersApi = {
-    list: () => api.get<Partner[]>('/partners'),
+    list: () => api.get<Partner[]>('/partners/'),
     get: (slug: string) => api.get<PartnerDetail>(`/partners/${slug}`),
     create: (data: { name: string; web_site?: string }) =>
-        api.post<Partner>('/partners', data),
+        api.post<Partner>('/partners/', data),
     update: (id: number, data: { name?: string; web_site?: string; is_active?: boolean; logo_url?: string | null }) =>
         api.put<Partner>(`/partners/${id}`, data),
     delete: (id: number) => api.delete(`/partners/${id}`),

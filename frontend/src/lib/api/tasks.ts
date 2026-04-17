@@ -68,7 +68,7 @@ export interface ScrapeProgress {
 
 export const tasksApi = {
     list: (skip = 0, limit = 50) =>
-        api.get<Task[]>(`/tasks?skip=${skip}&limit=${limit}`),
+        api.get<Task[]>(`/tasks/?skip=${skip}&limit=${limit}`),
     get: (id: number) =>
         api.get<Task>(`/tasks/${id}`),
     importSheets: () =>

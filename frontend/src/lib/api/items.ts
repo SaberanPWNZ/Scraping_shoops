@@ -58,13 +58,13 @@ export interface DumpingRow {
 
 export const itemsApi = {
     list: (skip = 0, limit = 100) =>
-        api.get<Item[]>(`/items?skip=${skip}&limit=${limit}`),
+        api.get<Item[]>(`/items/?skip=${skip}&limit=${limit}`),
     search: (name: string, limit = 20) =>
         api.get<Item[]>(`/items/search?name=${encodeURIComponent(name)}&limit=${limit}`),
     get: (id: number) =>
         api.get<ItemDetail>(`/items/${id}`),
     create: (data: Partial<Item>) =>
-        api.post<Item>('/items', data),
+        api.post<Item>('/items/', data),
     update: (id: number, data: Partial<Item>) =>
         api.put<Item>(`/items/${id}`, data),
     delete: (id: number) =>
