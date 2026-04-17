@@ -36,7 +36,9 @@ jobs:
             cd ~/price_pulse
 
             echo "=== Pulling latest changes ==="
+            git stash --include-untracked || true
             git pull origin main
+            git stash pop || true
 
             echo "=== Building and restarting services ==="
             docker compose build
