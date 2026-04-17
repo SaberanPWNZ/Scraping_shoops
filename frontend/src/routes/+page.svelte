@@ -38,8 +38,8 @@
   let stats: Stats | null = null;
   let statsLoading = true;
 
-  onMount(async () => {
-    await Promise.all([
+  onMount(() => {
+    Promise.all([
       itemsStore.loadItems(0, 5),
       partnersStore.load(),
       tasksStore.load(),
