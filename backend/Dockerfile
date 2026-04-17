@@ -15,6 +15,7 @@ RUN playwright install --with-deps chromium firefox \
     && python -m camoufox fetch
 
 COPY . .
+RUN rm -f .env .env.*
 
 RUN mkdir -p media
 
