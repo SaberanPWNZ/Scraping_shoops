@@ -38,7 +38,6 @@ app = FastAPI(
     version=settings.APP_VERSION,
     debug=settings.DEBUG,
     lifespan=lifespan,
-    redirect_slashes=False,
 )
 
 # CORS middleware
