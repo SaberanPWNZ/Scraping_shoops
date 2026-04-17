@@ -46,6 +46,13 @@
       loadHealth(),
       loadStats(),
     ]);
+
+    const interval = setInterval(() => {
+      loadHealth();
+      loadStats();
+    }, 30000);
+
+    return () => clearInterval(interval);
   });
 
   async function loadHealth() {
