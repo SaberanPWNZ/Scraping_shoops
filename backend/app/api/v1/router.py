@@ -82,13 +82,15 @@ async def get_stats(
 ):
     total_items = (
         await db.execute(
-            text("""
+            text(
+                """
                 SELECT COUNT(DISTINCT CASE
                     WHEN TRIM(COALESCE(article, '')) = '' THEN CAST(id AS TEXT)
                     ELSE UPPER(TRIM(article))
                 END)
                 FROM items_item
-            """)
+            """
+            )
         )
     ).scalar_one()
     active_partners = (
