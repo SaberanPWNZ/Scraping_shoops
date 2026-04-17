@@ -28,7 +28,7 @@
     <Header />
     <main class="flex-1">
       {#key $page.url.pathname}
-        <div in:fly={{ y: 20, duration: 280, opacity: 0 }}>
+        <div in:fly={{ y: 8, duration: 200, opacity: 0 }}>
           <slot />
         </div>
       {/key}

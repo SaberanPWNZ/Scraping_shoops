@@ -34,6 +34,8 @@
 						<img
 							src={partner.logo_url}
 							alt={partner.name}
+							width="120"
+							height="28"
 							class="h-7 w-auto max-w-[120px] object-contain opacity-50 group-hover:opacity-100 transition-all duration-300 filter grayscale group-hover:grayscale-0"
 						/>
 					{:else}

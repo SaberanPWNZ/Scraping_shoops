@@ -112,11 +112,13 @@
       <a href="/items" class="group block col-span-1">
         <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
           <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">Товарів</p>
-          {#if statsLoading}
-            <Skeleton height="h-10" width="w-20" />
-          {:else}
-            <div class="text-4xl font-black text-white tabular-nums">{Math.round($itemCount)}</div>
-          {/if}
+          <div class="h-10 flex items-center">
+            {#if statsLoading}
+              <Skeleton height="h-10" width="w-20" />
+            {:else}
+              <div class="text-4xl font-black text-white tabular-nums">{Math.round($itemCount)}</div>
+            {/if}
+          </div>
           <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
       </a>
@@ -124,11 +126,13 @@
       <a href="/partners" class="group block col-span-1">
         <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
           <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">Партнери</p>
-          {#if statsLoading}
-            <Skeleton height="h-10" width="w-20" />
-          {:else}
-            <div class="text-4xl font-black text-white tabular-nums">{Math.round($partnerCount)}</div>
-          {/if}
+          <div class="h-10 flex items-center">
+            {#if statsLoading}
+              <Skeleton height="h-10" width="w-20" />
+            {:else}
+              <div class="text-4xl font-black text-white tabular-nums">{Math.round($partnerCount)}</div>
+            {/if}
+          </div>
           <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
       </a>
@@ -136,11 +140,13 @@
       <a href="/items?filter=available" class="group block col-span-1">
         <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
           <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">В наявності</p>
-          {#if statsLoading}
-            <Skeleton height="h-10" width="w-20" />
-          {:else}
-            <div class="text-4xl font-black text-emerald-400 tabular-nums">{stats?.available_items ?? 0}</div>
-          {/if}
+          <div class="h-10 flex items-center">
+            {#if statsLoading}
+              <Skeleton height="h-10" width="w-20" />
+            {:else}
+              <div class="text-4xl font-black text-emerald-400 tabular-nums">{stats?.available_items ?? 0}</div>
+            {/if}
+          </div>
           <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
       </a>
@@ -148,11 +154,13 @@
       <a href="/tasks" class="group block col-span-1">
         <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
           <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">Завдань виконано</p>
-          {#if statsLoading}
-            <Skeleton height="h-10" width="w-20" />
-          {:else}
-            <div class="text-4xl font-black text-white tabular-nums">{Math.round($taskCount)}</div>
-          {/if}
+          <div class="h-10 flex items-center">
+            {#if statsLoading}
+              <Skeleton height="h-10" width="w-20" />
+            {:else}
+              <div class="text-4xl font-black text-white tabular-nums">{Math.round($taskCount)}</div>
+            {/if}
+          </div>
           <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
       </a>
@@ -160,18 +168,20 @@
       <a href="/dumping" class="group block col-span-1">
         <div class="glass-card rounded-xl p-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-glow cursor-pointer h-full">
           <p class="text-xs font-semibold tracking-[0.13em] uppercase text-slate-500 mb-3">Демпінг</p>
-          {#if statsLoading}
-            <Skeleton height="h-10" width="w-20" />
-          {:else}
-            <div class="text-4xl font-black tabular-nums {($dumpingCount > 0) ? 'text-red-400' : 'text-emerald-400'}">{Math.round($dumpingCount)}</div>
-          {/if}
+          <div class="h-10 flex items-center">
+            {#if statsLoading}
+              <Skeleton height="h-10" width="w-20" />
+            {:else}
+              <div class="text-4xl font-black tabular-nums {($dumpingCount > 0) ? 'text-red-400' : 'text-emerald-400'}">{Math.round($dumpingCount)}</div>
+            {/if}
+          </div>
           <p class="text-xs text-violet-400 mt-3 font-medium group-hover:text-violet-300 transition-colors">Переглянути →</p>
         </div>
       </a>
     </div>
 
-    {#if health}
-      <div class="flex items-center justify-center gap-4 mb-14 flex-wrap">
+    <div class="min-h-[44px] flex items-center justify-center gap-4 mb-14 flex-wrap">
+      {#if health}
         {#each ['api', 'database', 'redis', 'celery'] as key}
           {@const ok = key === 'api' ? health.api : key === 'database' ? health.database : key === 'redis' ? health.redis : health.celery}
           {@const label = serviceLabels[key]}
@@ -180,25 +190,25 @@
             <span class="text-xs font-medium {ok ? 'text-slate-400' : 'text-red-400'}">{label}</span>
           </div>
         {/each}
-      </div>
-    {/if}
+      {/if}
+    </div>
 
-    {#if $partnersStore.partners.length > 0}
-      <div class="mb-14 -mx-4 sm:-mx-6 lg:-mx-8" use:scrollReveal>
-        <div class="flex items-center gap-4 px-4 sm:px-6 lg:px-8 mb-5">
-          <p class="text-xs font-semibold tracking-[0.18em] uppercase text-slate-500">Партнери</p>
-          <div class="flex-1 h-px bg-white/5"></div>
-          <a href="/partners" class="text-xs text-violet-400 hover:text-violet-300 transition-colors font-medium">Всі →</a>
+    <div class="mb-14 -mx-4 sm:-mx-6 lg:-mx-8 min-h-[98px]">
+      {#if $partnersStore.partners.length > 0}
+        <div use:scrollReveal>
+          <div class="flex items-center gap-4 px-4 sm:px-6 lg:px-8 mb-5">
+            <p class="text-xs font-semibold tracking-[0.18em] uppercase text-slate-500">Партнери</p>
+            <div class="flex-1 h-px bg-white/5"></div>
+            <a href="/partners" class="text-xs text-violet-400 hover:text-violet-300 transition-colors font-medium">Всі →</a>
+          </div>
+          <div class="border-y border-white/5">
+            <PartnerCarousel partners={$partnersStore.partners} />
+          </div>
         </div>
-        <div class="border-y border-white/5">
-          <PartnerCarousel partners={$partnersStore.partners} />
-        </div>
-      </div>
-    {:else if $partnersStore.loading}
-      <div class="mb-14">
+      {:else if $partnersStore.loading}
         <Skeleton height="h-14" rounded="rounded-none" />
-      </div>
-    {/if}
+      {/if}
+    </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div use:scrollReveal={{ delay: 0 }}>
