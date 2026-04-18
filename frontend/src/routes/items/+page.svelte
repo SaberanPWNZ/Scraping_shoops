@@ -356,7 +356,7 @@
     </div>
     <select
       bind:value={filterBrand}
-      class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+      class="min-w-[140px] px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
       <option value="">Всі бренди</option>
       {#each brands as brand}
@@ -365,7 +365,7 @@
     </select>
     <select
       bind:value={filterDeviceType}
-      class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+      class="min-w-[120px] px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
       <option value="">Всі типи</option>
       {#each deviceTypes as dt}
@@ -374,7 +374,7 @@
     </select>
     <select
       bind:value={filterAvail}
-      class="px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+      class="min-w-[160px] px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
       <option value="all">Всі статуси</option>
       <option value="available">В наявності</option>
@@ -383,11 +383,17 @@
   </div>
 
   {#if $itemsStore.loading}
-    <p class="text-center text-slate-400 py-16">Завантаження...</p>
+    <div class="min-h-[60vh] flex items-center justify-center">
+      <p class="text-center text-slate-400">Завантаження...</p>
+    </div>
   {:else if $itemsStore.error}
-    <p class="text-center text-red-400 py-16">{$itemsStore.error}</p>
+    <div class="min-h-[60vh] flex items-center justify-center">
+      <p class="text-center text-red-400">{$itemsStore.error}</p>
+    </div>
   {:else if displayItems.length === 0}
-    <p class="text-center text-slate-500 py-16">Товарів не знайдено</p>
+    <div class="min-h-[60vh] flex items-center justify-center">
+      <p class="text-center text-slate-500">Товарів не знайдено</p>
+    </div>
   {:else}
     <div class="bg-slate-900 rounded-lg border border-slate-700 overflow-x-auto">
       <table

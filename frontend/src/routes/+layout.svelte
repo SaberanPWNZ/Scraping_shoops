@@ -2,7 +2,6 @@
   import '../app.css';
   import { page, navigating } from '$app/stores';
   import { goto } from '$app/navigation';
-  import { fly } from 'svelte/transition';
   import { browser } from '$app/environment';
   import { isAuthenticated } from '$lib/stores/auth';
   import Header from '$lib/components/layout/Header.svelte';
@@ -26,12 +25,8 @@
 {:else if $isAuthenticated}
   <div class="min-h-screen flex flex-col">
     <Header />
-    <main class="flex-1">
-      {#key $page.url.pathname}
-        <div in:fly={{ y: 8, duration: 200, opacity: 0 }}>
-          <slot />
-        </div>
-      {/key}
+    <main class="flex-1 min-h-[80vh]">
+      <slot />
     </main>
     <Footer />
   </div>
