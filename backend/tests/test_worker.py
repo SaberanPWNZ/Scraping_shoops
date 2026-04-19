@@ -180,3 +180,132 @@ async def testScrapeLinkPriceChangeSendsTelegram():
         await _async_scrape_item_link(1)
 
     mock_tg.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkOutOfStockDoesNotSendPriceNotification():
+    """When a scraped item is out of stock, no price-related notifications should be sent."""
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink(url="https://foxtrot.com.ua/product")
+    # Foxtrot redirect case: price is None, availability is out_of_stock
+    scraped = ScrapedProduct(title="", price=None, availability="out_of_stock")
+
+    existing_price = MagicMock()
+    existing_price.price = Decimal("5000")
+    existing_price.is_available = True  # was in stock before
+    execute_result = MagicMock()
+    execute_result.scalar_one_or_none.return_value = existing_price
+
+    mock_item = MagicMock()
+    mock_item.rrp_price = Decimal("6000")
+    mock_item.name = "Test Item"
+    mock_partner = MagicMock()
+    mock_partner.name = "Foxtrot"
+
+    db = AsyncMock()
+    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
+    db.execute = AsyncMock(return_value=execute_result)
+
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=scraped,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_err,
+        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock) as mock_tg,
+    ):
+        await _async_scrape_item_link(1)
+
+    # "price not found" notification must NOT be sent when item is out of stock
+    mock_err.assert_not_awaited()
+    # The availability-change notification IS expected (in_stock → out_of_stock)
+    mock_tg.assert_awaited_once()
+    sent_msg = mock_tg.call_args[0][0]
+    assert "📦" in sent_msg  # availability change message
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkOutOfStockPriceNotUpdated():
+    """When a scraped item is out of stock, the stored price should not be overwritten."""
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink(url="https://foxtrot.com.ua/product")
+    # Out-of-stock page may still expose a (potentially stale) price
+    scraped = ScrapedProduct(title="Product", price=1.0, availability="out_of_stock")
+
+    existing_price = MagicMock()
+    existing_price.price = Decimal("5000")
+    existing_price.is_available = True
+    execute_result = MagicMock()
+    execute_result.scalar_one_or_none.return_value = existing_price
+
+    mock_item = MagicMock()
+    mock_item.rrp_price = None
+    mock_item.name = "Test Item"
+    mock_partner = MagicMock()
+    mock_partner.name = "Foxtrot"
+
+    db = AsyncMock()
+    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
+    db.execute = AsyncMock(return_value=execute_result)
+
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=scraped,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
+        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock),
+    ):
+        await _async_scrape_item_link(1)
+
+    # The stored price must remain untouched when item is out of stock
+    assert existing_price.price == Decimal("5000")
+    # Availability must be updated
+    assert existing_price.is_available is False
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkOutOfStockNoPriceChangeNotification():
+    """Price-change Telegram message must not be sent when item is out of stock."""
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink(url="https://telemart.ua/product")
+    scraped = ScrapedProduct(title="Product", price=300.0, availability="out_of_stock")
+
+    existing_price = MagicMock()
+    existing_price.price = Decimal("500")
+    existing_price.is_available = False  # already out of stock, no availability change
+    execute_result = MagicMock()
+    execute_result.scalar_one_or_none.return_value = existing_price
+
+    mock_item = MagicMock()
+    mock_item.rrp_price = None
+    mock_item.name = "Test Item"
+    mock_partner = MagicMock()
+    mock_partner.name = "Telemart"
+
+    db = AsyncMock()
+    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
+    db.execute = AsyncMock(return_value=execute_result)
+
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=scraped,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_err,
+        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock) as mock_tg,
+    ):
+        await _async_scrape_item_link(1)
+
+    # No notifications of any kind should fire
+    mock_err.assert_not_awaited()
+    mock_tg.assert_not_awaited()

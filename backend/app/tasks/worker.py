@@ -254,7 +254,9 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
         if old_pi_price is not None and scraped.price is not None:
             new_dec = Decimal(str(scraped.price))
             if old_pi_price != new_dec:
-                if "telemart" in url and scraped.availability != "in_stock":
+                # Do not send price-change notifications when the item is out of stock;
+                # out-of-stock pages often expose stale or zeroed prices.
+                if scraped.availability != "in_stock":
                     return
                 direction = "📈" if new_dec > old_pi_price else "📉"
                 item_obj = await db.get(Item, link.item_id)
@@ -469,12 +471,14 @@ async def _async_scrape_item_link(link_id: int) -> None:
             raise ScrapeEmptyError(f"No data scraped for link {link_id}: {link.partner_url}")
 
         price_val = Decimal(str(scraped.price)) if scraped.price is not None else None
-        if price_val is None:
-            await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
 
         is_available = (scraped.availability or "").startswith(
             "in_stock"
         ) or scraped.availability == "in_stock"
+
+        # Only warn about missing price when the item is actually in stock
+        if price_val is None and is_available:
+            await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
 
         result = await db.execute(
             select(ItemPrice).where(
@@ -492,7 +496,9 @@ async def _async_scrape_item_link(link_id: int) -> None:
         now = datetime.now(timezone.utc)
 
         if existing_price:
-            if price_val is not None:
+            # Only update the stored price when the item is in stock;
+            # out-of-stock pages often return a stale or zeroed price.
+            if price_val is not None and is_available:
                 existing_price.price = price_val
             existing_price.is_available = is_available
             existing_price.last_checked = now
@@ -507,7 +513,8 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 )
             )
 
-        if price_val is not None:
+        # Only record price history when the item is in stock
+        if price_val is not None and is_available:
             db.add(
                 ItemPriceHistory(
                     item_id=link.item_id,
@@ -538,13 +545,14 @@ async def _async_scrape_item_link(link_id: int) -> None:
 
         price_changed = old_price is not None and price_val is not None and old_price != price_val
 
-        if price_changed:
+        # Send price-change notification only when the item is in stock
+        if price_changed and is_available:
             direction = "📈" if price_val > old_price else "📉"
             if rrp:
                 if price_val < rrp:
                     rrp_line = f"\n🔴 Нижче РРЦ ({rrp} ₴)"
                 elif price_val == rrp:
-                    rrp_line = f"\n� Рівно РРЦ ({rrp} ₴)"
+                    rrp_line = f"\n🟢 Рівно РРЦ ({rrp} ₴)"
                 else:
                     rrp_line = f"\n🟡 Вище РРЦ ({rrp} ₴)"
             else:
@@ -556,6 +564,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
             )
             await _send_telegram_message(msg)
 
+        # Always send availability-change notification
         if old_available is not None and old_available != is_available:
             old_circle = "🟢" if old_available else "🔴"
             new_circle = "🟢" if is_available else "🔴"
@@ -568,7 +577,8 @@ async def _async_scrape_item_link(link_id: int) -> None:
             )
             await _send_telegram_message(msg)
 
-        if not price_changed and price_val is not None and rrp is not None:
+        # Send RRP-crossing notification only when the item is in stock
+        if not price_changed and price_val is not None and rrp is not None and is_available:
             old_was_above = old_price is None or old_price >= rrp
             old_was_below = old_price is not None and old_price < rrp
 
@@ -581,7 +591,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 await _send_telegram_message(msg)
             elif old_was_below and price_val >= rrp:
                 label = "рівна РРЦ" if price_val == rrp else "повернулась вище РРЦ"
-                circle = "�" if price_val == rrp else "🟡"
+                circle = "🟢" if price_val == rrp else "🟡"
                 msg = (
                     f"{circle} <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
                     f"Ціна {label}: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
