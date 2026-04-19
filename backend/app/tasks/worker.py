@@ -254,7 +254,7 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
         if old_pi_price is not None and scraped.price is not None:
             new_dec = Decimal(str(scraped.price))
             if old_pi_price != new_dec:
-                if "telemart" in url and scraped.availability != "in_stock":
+                if scraped.availability != "in_stock":
                     return
                 direction = "📈" if new_dec > old_pi_price else "📉"
                 item_obj = await db.get(Item, link.item_id)
@@ -469,12 +469,13 @@ async def _async_scrape_item_link(link_id: int) -> None:
             raise ScrapeEmptyError(f"No data scraped for link {link_id}: {link.partner_url}")
 
         price_val = Decimal(str(scraped.price)) if scraped.price is not None else None
-        if price_val is None:
-            await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
 
         is_available = (scraped.availability or "").startswith(
             "in_stock"
         ) or scraped.availability == "in_stock"
+
+        if price_val is None and is_available:
+            await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
 
         result = await db.execute(
             select(ItemPrice).where(
@@ -538,13 +539,13 @@ async def _async_scrape_item_link(link_id: int) -> None:
 
         price_changed = old_price is not None and price_val is not None and old_price != price_val
 
-        if price_changed:
+        if price_changed and is_available:
             direction = "📈" if price_val > old_price else "📉"
             if rrp:
                 if price_val < rrp:
                     rrp_line = f"\n🔴 Нижче РРЦ ({rrp} ₴)"
                 elif price_val == rrp:
-                    rrp_line = f"\n� Рівно РРЦ ({rrp} ₴)"
+                    rrp_line = f"\n🟢 Рівно РРЦ ({rrp} ₴)"
                 else:
                     rrp_line = f"\n🟡 Вище РРЦ ({rrp} ₴)"
             else:
@@ -568,7 +569,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
             )
             await _send_telegram_message(msg)
 
-        if not price_changed and price_val is not None and rrp is not None:
+        if not price_changed and is_available and price_val is not None and rrp is not None:
             old_was_above = old_price is None or old_price >= rrp
             old_was_below = old_price is not None and old_price < rrp
 
