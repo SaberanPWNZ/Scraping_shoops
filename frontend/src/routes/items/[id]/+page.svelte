@@ -2,7 +2,7 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { onMount, onDestroy } from 'svelte';
-  import { itemsApi, type ItemDetail, type PriceHistoryPoint } from '$lib/api/items';
+  import { itemsApi, type ItemDetail, type PriceHistoryPoint, type PartnerInsight } from '$lib/api/items';
   import { partnersApi, type Partner } from '$lib/api/partners';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
@@ -43,12 +43,17 @@
   let priceHistory: PriceHistoryPoint[] = [];
   let historyDays = 90;
   let historyLoading = false;
+  let insights: PartnerInsight[] = [];
 
   async function loadPriceHistory() {
     historyLoading = true;
     try {
-      const res = await itemsApi.priceHistory(itemId, historyDays);
-      priceHistory = res.data;
+      const [histRes, insRes] = await Promise.all([
+        itemsApi.priceHistory(itemId, historyDays),
+        itemsApi.priceInsights(itemId),
+      ]);
+      priceHistory = histRes.data;
+      insights = insRes.data.partners;
     } catch {}
     historyLoading = false;
   }
@@ -424,6 +429,28 @@
         <div class="flex items-center justify-center h-[340px] text-slate-500 text-sm">Завантаження...</div>
       {:else}
         <PriceHistoryChart data={priceHistory} rrpPrice={item.rrp_price} />
+      {/if}
+
+      {#if insights.length > 0}
+        <div class="mt-4 grid gap-3 {insights.length === 1 ? 'grid-cols-1' : insights.length === 2 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3'}">
+          {#each insights as ins}
+            <div class="bg-slate-800 rounded-lg border border-slate-700 p-3 space-y-2">
+              <p class="text-xs font-semibold text-slate-300 truncate">{ins.partner_name}</p>
+              <div class="flex items-baseline gap-2">
+                <span class="text-lg font-bold {ins.below_avg_90d ? 'text-emerald-400' : 'text-slate-100'}">
+                  {ins.current_price !== null ? `${ins.current_price.toLocaleString('uk-UA')} ₴` : '—'}
+                </span>
+                {#if ins.below_avg_90d}
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">НИЖЧЕ СЕРЕДНЬОЇ</span>
+                {/if}
+              </div>
+              <div class="flex gap-4 text-xs text-slate-400">
+                <span>Min 30д: <span class="text-slate-200">{ins.min_30d !== null ? `${ins.min_30d.toLocaleString('uk-UA')} ₴` : '—'}</span></span>
+                <span>Avg 90д: <span class="text-slate-200">{ins.avg_90d !== null ? `${ins.avg_90d.toLocaleString('uk-UA')} ₴` : '—'}</span></span>
+              </div>
+            </div>
+          {/each}
+        </div>
       {/if}
     </div>
 
