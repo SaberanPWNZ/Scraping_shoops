@@ -28,9 +28,9 @@ class Settings(BaseSettings):
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
 
     TELEGRAM_BOT_TOKEN: str = ""
-    TELEGRAM_ADMIN_IDS: List[int] = []
+    TELEGRAM_ADMIN_IDS: str = ""
     TELEGRAM_CHAT_ID: str = ""
-    CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3002"]
+    CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3002"
 
     LOG_LEVEL: str = "INFO"
     LOG_FILE: str = "/app/logs/app.log"
@@ -43,6 +43,17 @@ class Settings(BaseSettings):
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""
     GOOGLE_SHEET_GIDS: str = ""
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def telegram_admin_ids_list(self) -> List[int]:
+        raw = self.TELEGRAM_ADMIN_IDS.strip().strip("[]")
+        if not raw:
+            return []
+        return [int(i.strip()) for i in raw.split(",") if i.strip()]
 
     @property
     def DATABASE_URL(self) -> str:

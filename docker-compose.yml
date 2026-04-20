@@ -19,7 +19,11 @@ services:
   redis:
     image: redis:7-alpine
     container_name: scraping_redis
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
     command: ["sh", "-c", "redis-server $${REDIS_PASSWORD:+--requirepass $$REDIS_PASSWORD}"]
+    volumes:
+      - redis_data:/data
     networks:
       - scraping_network
     healthcheck:
@@ -197,6 +201,7 @@ networks:
 
 volumes:
   postgres_data:
+  redis_data:
   backend_media:
   app_logs:
   prometheus_data:

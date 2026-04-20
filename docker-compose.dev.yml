@@ -4,7 +4,6 @@ services:
       - "5437:5432"
 
   redis:
-    command: redis-server
     ports:
       - "6379:6379"
 

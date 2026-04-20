@@ -13,7 +13,7 @@ class TelegramService:
 
     def __init__(self):
         self.bot_token = settings.TELEGRAM_BOT_TOKEN
-        self.admin_ids = settings.TELEGRAM_ADMIN_IDS
+        self.admin_ids = settings.telegram_admin_ids_list
         self.bot: Optional[Bot] = None
 
         if self.bot_token:
@@ -111,7 +111,7 @@ class TelegramService:
 class TelegramNotifier:
     def __init__(self):
         self.bot_token = settings.TELEGRAM_BOT_TOKEN
-        self.admin_ids = settings.TELEGRAM_ADMIN_IDS
+        self.admin_ids = settings.telegram_admin_ids_list
 
     def send_message(self, message: str) -> bool:
         if not self.bot_token or not self.admin_ids:

@@ -403,7 +403,7 @@ async def _notify_admins_error(text: str) -> None:
     from app.domain.models.user import User
 
     chat_ids: set[str] = set()
-    for uid in settings.TELEGRAM_ADMIN_IDS:
+    for uid in settings.telegram_admin_ids_list:
         chat_ids.add(str(uid))
 
     try:

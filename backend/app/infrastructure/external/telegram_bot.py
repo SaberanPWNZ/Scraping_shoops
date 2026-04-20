@@ -12,7 +12,7 @@ router = Router()
 
 
 def _is_admin(user_id: int) -> bool:
-    return user_id in settings.TELEGRAM_ADMIN_IDS
+    return user_id in settings.telegram_admin_ids_list
 
 
 @router.message(Command("demping"))
