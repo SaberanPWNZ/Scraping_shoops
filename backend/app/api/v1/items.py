@@ -12,7 +12,6 @@ from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.domain.models.item import Item, ItemPrice, ItemPartnerLink, ItemPriceHistory, ScrapingTask
@@ -22,16 +21,9 @@ from app.domain.schemas.item import ItemResponse, ItemCreate, ItemUpdate
 from app.services.item_service import ItemService
 from app.api.deps import get_item_service
 
+from app.core.redis import get_redis as _get_redis
+
 router = APIRouter()
-
-
-def _get_redis():
-    import redis as _redis
-
-    kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
-    if settings.REDIS_PASSWORD:
-        kwargs["password"] = settings.REDIS_PASSWORD
-    return _redis.Redis(**kwargs)
 
 
 def _init_scrape_progress(total: int):

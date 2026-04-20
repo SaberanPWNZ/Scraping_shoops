@@ -18,12 +18,9 @@ class ScrapeEmptyError(Exception):
 
 def _increment_scrape_progress():
     try:
-        import redis as _redis
+        from app.core.redis import get_redis
 
-        kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
-        if settings.REDIS_PASSWORD:
-            kwargs["password"] = settings.REDIS_PASSWORD
-        r = _redis.Redis(**kwargs)
+        r = get_redis()
         r.incr("scrape_progress_done")
         r.close()
     except Exception as exc:
@@ -48,6 +45,7 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     broker_connection_retry_on_startup=True,
     worker_max_memory_per_child=512000,
+    result_expires=3600,
 )
 
 celery_app.conf.beat_schedule = {
@@ -97,12 +95,9 @@ def scrape_product_url(self, product_url_id: int):
 
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")
 def refresh_all_tracked_urls(task_id: int = 0):
-    import redis
+    from app.core.redis import get_redis
 
-    kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
-    if settings.REDIS_PASSWORD:
-        kwargs["password"] = settings.REDIS_PASSWORD
-    r = redis.Redis(**kwargs)
+    r = get_redis()
     lock = r.lock("refresh_all_lock", timeout=3600, blocking=False)
     if not lock.acquire(blocking=False):
         logger.info("refresh_all_tracked_urls: skipped — previous run still active")
@@ -114,7 +109,7 @@ def refresh_all_tracked_urls(task_id: int = 0):
     finally:
         try:
             lock.release()
-        except redis.exceptions.LockNotOwnedError:
+        except Exception:
             pass
 
 
@@ -312,12 +307,9 @@ async def _async_refresh_all(task_id: int = 0) -> None:
     BATCH_SIZE = 50
     total = len(url_ids) + len(link_ids)
 
-    import redis as _redis
+    from app.core.redis import get_redis
 
-    _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
-    if settings.REDIS_PASSWORD:
-        _r_kwargs["password"] = settings.REDIS_PASSWORD
-    r = _redis.Redis(**_r_kwargs)
+    r = get_redis()
     r.set("scrape_progress_total", total)
     r.set("scrape_progress_done", 0)
     r.expire("scrape_progress_total", 7200)

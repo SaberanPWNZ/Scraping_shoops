@@ -3,7 +3,6 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy import select, func, text, and_
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.api.v1 import auth, users, items, tracking, partners, tasks
@@ -34,17 +33,9 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         status_map["database"] = False
 
     def _check_redis() -> bool:
-        import redis as _redis
+        from app.core.redis import get_redis
 
-        kwargs = {
-            "host": settings.REDIS_HOST,
-            "port": settings.REDIS_PORT,
-            "db": 0,
-            "socket_timeout": 1,
-        }
-        if settings.REDIS_PASSWORD:
-            kwargs["password"] = settings.REDIS_PASSWORD
-        r = _redis.Redis(**kwargs)
+        r = get_redis(socket_timeout=1)
         r.ping()
         r.close()
         return True

@@ -6,7 +6,6 @@ from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
@@ -140,12 +139,9 @@ async def get_schedule(
                 last_checked=oldest_price_check,
             )
 
-    import redis as _redis
+    from app.core.redis import get_redis
 
-    _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
-    if settings.REDIS_PASSWORD:
-        _r_kwargs["password"] = settings.REDIS_PASSWORD
-    r = _redis.Redis(**_r_kwargs)
+    r = get_redis()
     try:
         beat_active = r.exists("refresh_all_lock") == 0
     except Exception:
@@ -293,12 +289,9 @@ class ScrapeProgress(BaseModel):
 async def get_scrape_progress(
     current_user: User = Depends(get_current_user),
 ):
-    import redis as _redis
+    from app.core.redis import get_redis
 
-    _r_kwargs = {"host": settings.REDIS_HOST, "port": settings.REDIS_PORT, "db": 0}
-    if settings.REDIS_PASSWORD:
-        _r_kwargs["password"] = settings.REDIS_PASSWORD
-    r = _redis.Redis(**_r_kwargs)
+    r = get_redis()
     try:
         total = int(r.get("scrape_progress_total") or 0)
         done = int(r.get("scrape_progress_done") or 0)
