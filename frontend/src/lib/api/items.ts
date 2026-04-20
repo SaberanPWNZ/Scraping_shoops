@@ -43,6 +43,19 @@ export interface PriceHistoryPoint {
     recorded_at: string;
 }
 
+export interface PartnerInsight {
+    partner_id: number;
+    partner_name: string;
+    min_30d: number | null;
+    avg_90d: number | null;
+    current_price: number | null;
+    below_avg_90d: boolean;
+}
+
+export interface PriceInsights {
+    partners: PartnerInsight[];
+}
+
 export interface DumpingRow {
     item_id: number;
     article: string | null;
@@ -87,6 +100,8 @@ export const itemsApi = {
         api.get<string[]>('/items/device-types'),
     priceHistory: (itemId: number, days = 90) =>
         api.get<PriceHistoryPoint[]>(`/items/${itemId}/price-history?days=${days}`),
+    priceInsights: (itemId: number) =>
+        api.get<PriceInsights>(`/items/${itemId}/price-insights`),
     dumpingReport: () =>
         api.get<DumpingRow[]>('/items/dumping-report'),
     dumpingCsv: () =>

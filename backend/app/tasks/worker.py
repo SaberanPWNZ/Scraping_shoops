@@ -549,6 +549,17 @@ async def _async_scrape_item_link(link_id: int) -> None:
             )
             await _send_telegram_message(msg)
 
+            await _dispatch_price_webhook(
+                db,
+                link.item_id,
+                link.partner_id,
+                item_name,
+                partner_name,
+                float(old_price),
+                float(price_val),
+                "price_change",
+            )
+
         if old_available is not None and old_available != is_available:
             old_circle = "🟢" if old_available else "🔴"
             new_circle = "🟢" if is_available else "🔴"
@@ -560,6 +571,16 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 f"{link_html}"
             )
             await _send_telegram_message(msg)
+
+            await _dispatch_availability_webhook(
+                db,
+                link.item_id,
+                link.partner_id,
+                item_name,
+                partner_name,
+                old_available,
+                is_available,
+            )
 
         if not price_changed and is_available and price_val is not None and rrp is not None:
             old_was_above = old_price is None or old_price >= rrp
@@ -703,3 +724,47 @@ async def _async_dumping_report() -> None:
             await _send_telegram_message(chunk)
     else:
         await _send_telegram_message(msg)
+
+
+async def _dispatch_price_webhook(
+    db, item_id, partner_id, item_name, partner_name, old_price, new_price, event_type
+):
+    try:
+        from app.services.webhook_service import dispatch_webhooks
+
+        await dispatch_webhooks(
+            db,
+            event_type,
+            {
+                "item_id": item_id,
+                "item_name": item_name,
+                "partner_id": partner_id,
+                "partner_name": partner_name,
+                "old_price": old_price,
+                "new_price": new_price,
+            },
+        )
+    except Exception as exc:
+        logger.debug("webhook dispatch error: %s", exc)
+
+
+async def _dispatch_availability_webhook(
+    db, item_id, partner_id, item_name, partner_name, old_available, new_available
+):
+    try:
+        from app.services.webhook_service import dispatch_webhooks
+
+        await dispatch_webhooks(
+            db,
+            "availability_change",
+            {
+                "item_id": item_id,
+                "item_name": item_name,
+                "partner_id": partner_id,
+                "partner_name": partner_name,
+                "old_available": old_available,
+                "new_available": new_available,
+            },
+        )
+    except Exception as exc:
+        logger.debug("webhook dispatch error: %s", exc)

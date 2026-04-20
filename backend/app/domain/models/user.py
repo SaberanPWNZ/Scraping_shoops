@@ -38,6 +38,7 @@ class User(Base):
     scraping_tasks = relationship(
         "ScrapingTask", back_populates="created_by_user", cascade="all, delete-orphan"
     )
+    webhooks = relationship("Webhook", back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<User(id={self.id}, email='{self.email}')>"

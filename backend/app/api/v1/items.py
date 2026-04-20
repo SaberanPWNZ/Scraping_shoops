@@ -8,7 +8,7 @@ import json
 from fastapi import APIRouter, Depends, Query, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, func as sa_func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -125,6 +125,86 @@ async def get_item_price_history(
         )
         for row in result.all()
     ]
+
+
+class PartnerInsight(BaseModel):
+    partner_id: int
+    partner_name: str
+    min_30d: Optional[float] = None
+    avg_90d: Optional[float] = None
+    current_price: Optional[float] = None
+    below_avg_90d: bool = False
+
+
+class PriceInsightsOut(BaseModel):
+    partners: List[PartnerInsight]
+
+
+@router.get("/{item_id}/price-insights", response_model=PriceInsightsOut)
+async def get_price_insights(
+    item_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    item = await db.get(Item, item_id)
+    if not item:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+
+    from datetime import timedelta
+
+    now = datetime.now(timezone.utc)
+    since_30 = now - timedelta(days=30)
+    since_90 = now - timedelta(days=90)
+
+    min_30_q = await db.execute(
+        select(
+            ItemPriceHistory.partner_id,
+            Partner.name,
+            sa_func.min(ItemPriceHistory.price),
+        )
+        .join(Partner, ItemPriceHistory.partner_id == Partner.id)
+        .where(ItemPriceHistory.item_id == item_id, ItemPriceHistory.recorded_at >= since_30)
+        .group_by(ItemPriceHistory.partner_id, Partner.name)
+    )
+    min_30_map = {row[0]: (row[1], float(row[2])) for row in min_30_q.all()}
+
+    avg_90_q = await db.execute(
+        select(
+            ItemPriceHistory.partner_id,
+            Partner.name,
+            sa_func.avg(ItemPriceHistory.price),
+        )
+        .join(Partner, ItemPriceHistory.partner_id == Partner.id)
+        .where(ItemPriceHistory.item_id == item_id, ItemPriceHistory.recorded_at >= since_90)
+        .group_by(ItemPriceHistory.partner_id, Partner.name)
+    )
+    avg_90_map = {row[0]: (row[1], float(row[2])) for row in avg_90_q.all()}
+
+    current_q = await db.execute(
+        select(ItemPrice.partner_id, ItemPrice.price).where(ItemPrice.item_id == item_id)
+    )
+    current_map = {row[0]: float(row[1]) for row in current_q.all()}
+
+    partner_ids = set(min_30_map) | set(avg_90_map) | set(current_map)
+
+    partners = []
+    for pid in partner_ids:
+        name = min_30_map.get(pid, (None,))[0] or avg_90_map.get(pid, (None,))[0] or str(pid)
+        min_30 = min_30_map.get(pid, (None, None))[1]
+        avg_90 = avg_90_map.get(pid, (None, None))[1]
+        current = current_map.get(pid)
+        partners.append(
+            PartnerInsight(
+                partner_id=pid,
+                partner_name=name,
+                min_30d=min_30,
+                avg_90d=round(avg_90, 2) if avg_90 else None,
+                current_price=current,
+                below_avg_90d=current is not None and avg_90 is not None and current < avg_90,
+            )
+        )
+
+    return PriceInsightsOut(partners=partners)
 
 
 @router.get("/", response_model=List[ItemListOut])
