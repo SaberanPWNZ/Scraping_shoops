@@ -1,21 +1,4 @@
 services:
-  nginx:
-    build:
-      context: ./nginx
-      dockerfile: Dockerfile
-    container_name: scraping_nginx
-    environment:
-      - NGINX_IP_RULES=${NGINX_IP_RULES:-allow all;}
-    ports:
-      - "80:80"
-      - "443:443"
-    networks:
-      - scraping_network
-    depends_on:
-      - backend
-      - frontend
-    restart: unless-stopped
-
   db:
     image: postgres:15-alpine
     container_name: scraping_db
@@ -32,7 +15,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
@@ -45,7 +27,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    restart: unless-stopped
 
   backend:
     build:
@@ -54,7 +35,7 @@ services:
     container_name: scraping_backend
     environment:
       - DEBUG=${DEBUG:-False}
-      - SECRET_KEY=${SECRET_KEY}
+      - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-me}
       - POSTGRES_SERVER=db
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
@@ -84,14 +65,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*'
 
   celery_worker:
     build:
@@ -108,7 +87,7 @@ services:
       - CELERY_WORKER_RUNNING=true
       - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - CELERY_RESULT_BACKEND=redis://:${REDIS_PASSWORD:-}@redis:6379/0
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_ADMIN_IDS=${TELEGRAM_ADMIN_IDS:-[]}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - GOOGLE_SHEET_ID=${GOOGLE_SHEET_ID:-}
@@ -125,8 +104,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    restart: unless-stopped
-    command: celery -A app.tasks.worker worker --loglevel=info --concurrency=4 --max-memory-per-child=512000
 
   celery_beat:
     build:
@@ -142,7 +119,7 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - CELERY_RESULT_BACKEND=redis://:${REDIS_PASSWORD:-}@redis:6379/0
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_ADMIN_IDS=${TELEGRAM_ADMIN_IDS:-[]}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - GOOGLE_SHEET_ID=${GOOGLE_SHEET_ID:-}
@@ -159,7 +136,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    restart: unless-stopped
     command: celery -A app.tasks.worker beat --loglevel=info
 
   flower:
@@ -174,7 +150,6 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-    restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:v2.51.0
@@ -184,7 +159,6 @@ services:
       - prometheus_data:/prometheus
     networks:
       - scraping_network
-    restart: unless-stopped
 
   grafana:
     image: grafana/grafana:10.4.2
@@ -200,22 +174,16 @@ services:
       - scraping_network
     depends_on:
       - prometheus
-    restart: unless-stopped
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-      args:
-        - VITE_API_URL=${VITE_API_URL:-/api/v1}
     container_name: scraping_frontend
-    environment:
-      - VITE_API_URL=${VITE_API_URL:-/api/v1}
     networks:
       - scraping_network
     depends_on:
       - backend
-    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:3000/ || exit 1"]
       interval: 15s

@@ -80,7 +80,10 @@ frontend/dist/
 frontend/.svelte-kit/
 
 .env
+.env.dev
+.env.production
 !.env.example
+!.env.production.example
 
 *.db
 *.sqlite3

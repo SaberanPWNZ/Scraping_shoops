@@ -1,8 +1,4 @@
 services:
-  nginx:
-    profiles:
-      - donotstart
-
   db:
     ports:
       - "5437:5432"
@@ -13,6 +9,8 @@ services:
       - "6379:6379"
 
   backend:
+    environment:
+      - DEBUG=True
     volumes:
       - ./backend:/app
       - backend_media:/app/media

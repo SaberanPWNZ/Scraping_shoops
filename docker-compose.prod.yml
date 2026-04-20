@@ -1,0 +1,54 @@
+services:
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    container_name: scraping_nginx
+    environment:
+      - NGINX_IP_RULES=${NGINX_IP_RULES:-allow all;}
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - scraping_network
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+
+  db:
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped
+
+  backend:
+    environment:
+      - SECRET_KEY=${SECRET_KEY}
+      - CORS_ORIGINS=${CORS_ORIGINS}
+    restart: unless-stopped
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips '*'
+
+  celery_worker:
+    restart: unless-stopped
+    command: celery -A app.tasks.worker worker --loglevel=info --concurrency=4 --max-memory-per-child=512000
+
+  celery_beat:
+    restart: unless-stopped
+
+  flower:
+    restart: unless-stopped
+
+  prometheus:
+    restart: unless-stopped
+
+  grafana:
+    restart: unless-stopped
+
+  frontend:
+    build:
+      args:
+        - VITE_API_URL=${VITE_API_URL:-/api/v1}
+    environment:
+      - VITE_API_URL=${VITE_API_URL:-/api/v1}
+    restart: unless-stopped
