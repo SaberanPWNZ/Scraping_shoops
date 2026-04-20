@@ -42,6 +42,9 @@ python-dotenv==1.0.0
 # Telegram
 aiogram==3.2.0
 
+# Metrics
+prometheus-fastapi-instrumentator==6.1.0
+
 # Utilities
 python-slugify==8.0.1
 

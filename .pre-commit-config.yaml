@@ -10,5 +10,5 @@ repos:
     rev: 7.0.0
     hooks:
       - id: flake8
-        args: [--max-line-length=100, --exclude=__pycache__,alembic]
+        args: [--max-line-length=100, --extend-exclude=*/alembic/*]
         files: ^backend/

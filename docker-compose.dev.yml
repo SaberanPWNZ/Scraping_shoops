@@ -25,7 +25,24 @@ services:
     volumes:
       - ./backend:/app
       - app_logs:/app/logs
-    command: celery -A app.tasks.worker worker --beat --loglevel=info --concurrency=2 --max-memory-per-child=512000
+    command: celery -A app.tasks.worker worker --loglevel=info --concurrency=2 --max-memory-per-child=512000
+
+  celery_beat:
+    volumes:
+      - ./backend:/app
+      - app_logs:/app/logs
+
+  flower:
+    ports:
+      - "5556:5555"
+
+  prometheus:
+    ports:
+      - "9090:9090"
+
+  grafana:
+    ports:
+      - "3001:3000"
 
   frontend:
     build:
