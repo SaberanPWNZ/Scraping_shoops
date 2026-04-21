@@ -82,7 +82,13 @@ _AVAILABILITY_MAP = {
     "https://schema.org/preorder": "preorder",
 }
 
-_IN_STOCK_STRINGS = {"в наявності", "доступно", "є в наявності", "in stock", "disponible"}
+_IN_STOCK_STRINGS = {
+    "в наявності",
+    "доступно",
+    "є в наявності",
+    "in stock",
+    "disponible",
+}
 _OUT_OF_STOCK_STRINGS = {
     "немає",
     "недоступно",
@@ -244,13 +250,18 @@ class ProductScraper:
                 final_path = urlparse(str(response.url)).path.rstrip("/")
                 if original_path != final_path:
                     logger.info(
-                        "foxtrot.com.ua redirect: %s → %s (out of stock)", url, response.url
+                        "foxtrot.com.ua redirect: %s → %s (out of stock)",
+                        url,
+                        response.url,
                     )
                     return ScrapedProduct(
                         title="",
                         price=None,
                         availability="out_of_stock",
-                        raw_data={"source": "foxtrot_redirect", "redirected_to": str(response.url)},
+                        raw_data={
+                            "source": "foxtrot_redirect",
+                            "redirected_to": str(response.url),
+                        },
                     )
                 html = response.text
         except httpx.HTTPError as e:
@@ -283,7 +294,10 @@ class ProductScraper:
                         title="",
                         price=None,
                         availability="out_of_stock",
-                        raw_data={"source": "moyo_redirect", "redirected_to": str(response.url)},
+                        raw_data={
+                            "source": "moyo_redirect",
+                            "redirected_to": str(response.url),
+                        },
                     )
                 html = response.text
         except httpx.HTTPError as e:
@@ -321,7 +335,8 @@ class ProductScraper:
         )
         if not html or self._is_incapsula_blocked(html):
             html = await self._fetch_with_browser(
-                url, wait_selector='[class*="price"], script[type="application/ld+json"]'
+                url,
+                wait_selector='[class*="price"], script[type="application/ld+json"]',
             )
         if not html:
             logger.warning("comfy.ua all methods failed: %s", url)
@@ -609,7 +624,13 @@ class ProductScraper:
                 for el in page.css("button,a"):
                     if any(
                         w in (el.text or "").lower()
-                        for w in ("купити", "в кошик", "замовити", "в 1 клік", "add to cart")
+                        for w in (
+                            "купити",
+                            "в кошик",
+                            "замовити",
+                            "в 1 клік",
+                            "add to cart",
+                        )
                     ):
                         availability = "in_stock"
                         break
@@ -663,7 +684,10 @@ class ProductScraper:
                     if not isinstance(candidates, list):
                         candidates = [candidates]
                     for item in candidates:
-                        if isinstance(item, dict) and item.get("@type") in ("Product", "product"):
+                        if isinstance(item, dict) and item.get("@type") in (
+                            "Product",
+                            "product",
+                        ):
                             product = self._parse_jsonld(item)
                             if product:
                                 logger.debug(
@@ -900,7 +924,13 @@ class ProductScraper:
                         ).lower()
                         if any(
                             p in parent_cls
-                            for p in ("image", "thumbnail", "card", "related", "suggest")
+                            for p in (
+                                "image",
+                                "thumbnail",
+                                "card",
+                                "related",
+                                "suggest",
+                            )
                         ):
                             continue
                         low = (el.text or "").lower().strip()
@@ -917,7 +947,14 @@ class ProductScraper:
                 for el in page.css("button"):
                     txt = (el.text or "").lower()
                     if any(
-                        w in txt for w in ("купити", "купить", "add to cart", "в кошик", "замовити")
+                        w in txt
+                        for w in (
+                            "купити",
+                            "купить",
+                            "add to cart",
+                            "в кошик",
+                            "замовити",
+                        )
                     ):
                         availability = "in_stock"
                         break
@@ -953,7 +990,12 @@ class ProductScraper:
                 if img:
                     image = img.attrib.get("src")
 
-            logger.debug("CSS extracted: price=%s avail=%s title=%.50s", price, availability, title)
+            logger.debug(
+                "CSS extracted: price=%s avail=%s title=%.50s",
+                price,
+                availability,
+                title,
+            )
             return ScrapedProduct(
                 title=title,
                 price=price,

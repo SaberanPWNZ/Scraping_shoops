@@ -29,7 +29,12 @@ def upgrade():
         sa.Column("secret", sa.String(100), nullable=True),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default="true"),
         sa.Column("on_price_change", sa.Boolean(), nullable=False, server_default="true"),
-        sa.Column("on_availability_change", sa.Boolean(), nullable=False, server_default="true"),
+        sa.Column(
+            "on_availability_change",
+            sa.Boolean(),
+            nullable=False,
+            server_default="true",
+        ),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),

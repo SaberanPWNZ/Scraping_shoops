@@ -21,7 +21,10 @@ def setup_logging() -> None:
     if settings.LOG_FILE:
         os.makedirs(os.path.dirname(settings.LOG_FILE), exist_ok=True)
         file_handler = logging.handlers.RotatingFileHandler(
-            settings.LOG_FILE, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
+            settings.LOG_FILE,
+            maxBytes=10 * 1024 * 1024,
+            backupCount=5,
+            encoding="utf-8",
         )
         file_handler.setFormatter(formatter)
         root.addHandler(file_handler)

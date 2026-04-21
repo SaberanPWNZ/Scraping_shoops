@@ -71,7 +71,10 @@ async def test_exe():
             f"  block {i} ({width}x{height}): OCR={text!r} -> digits={digits!r} -> price={float(digits) if digits else None}"  # noqa: E501
         )
 
-    print("itemprop price:", [el.attrib.get("content") for el in page.css('[itemprop="price"]')])
+    print(
+        "itemprop price:",
+        [el.attrib.get("content") for el in page.css('[itemprop="price"]')],
+    )
 
 
 async def test_wo():

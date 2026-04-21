@@ -64,7 +64,8 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         """Get links by item and partner"""
         result = await self.db.execute(
             select(ItemPartnerLink).where(
-                ItemPartnerLink.item_id == item_id, ItemPartnerLink.partner_id == partner_id
+                ItemPartnerLink.item_id == item_id,
+                ItemPartnerLink.partner_id == partner_id,
             )
         )
         return list(result.scalars().all())

@@ -163,7 +163,8 @@ def testFromExeCanvasExtractsPrice():
     mock_ddddocr.DdddOcr.return_value = mock_ocr_instance
 
     with patch.dict(
-        "sys.modules", {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image}
+        "sys.modules",
+        {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image},
     ):
         result = ProductScraper()._from_exe_canvas(html)
     assert result is not None

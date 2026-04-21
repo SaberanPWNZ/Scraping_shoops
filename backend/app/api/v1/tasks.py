@@ -91,10 +91,14 @@ async def get_schedule(
 ):
     schedules = [
         ScheduleItemOut(
-            name="Оновлення цін партнерів", task="refresh_all_tracked_urls", schedule="Щогодини"
+            name="Оновлення цін партнерів",
+            task="refresh_all_tracked_urls",
+            schedule="Щогодини",
         ),
         ScheduleItemOut(
-            name="Синхронізація Google Sheets", task="sync_sheets_from_env", schedule="Кожні 10 хв"
+            name="Синхронізація Google Sheets",
+            task="sync_sheets_from_env",
+            schedule="Кожні 10 хв",
         ),
         ScheduleItemOut(name="Звіт демпінг", task="send_dumping_report", schedule="Щодня о 8:00"),
     ]

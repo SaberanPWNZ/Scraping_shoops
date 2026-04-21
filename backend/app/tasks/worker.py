@@ -77,7 +77,11 @@ def scrape_product_url(self, product_url_id: int):
         _increment_scrape_progress()
     except Exception as exc:
         if self.request.retries >= self.max_retries:
-            logger.error("scrape_product_url exhausted retries for id=%s: %s", product_url_id, exc)
+            logger.error(
+                "scrape_product_url exhausted retries for id=%s: %s",
+                product_url_id,
+                exc,
+            )
             asyncio.run(_notify_scrape_failure(product_url_id))
             _increment_scrape_progress()
             return
@@ -195,7 +199,9 @@ async def _async_scrape(product_url_id: int) -> None:
             await db.commit()
         except Exception as exc:
             logger.error(
-                "_async_scrape commit failed for product_url_id=%s: %s", product_url_id, exc
+                "_async_scrape commit failed for product_url_id=%s: %s",
+                product_url_id,
+                exc,
             )
             raise
 
@@ -456,7 +462,9 @@ async def _async_scrape_item_link(link_id: int) -> None:
 
         if not scraped:
             logger.warning(
-                "scrape_item_link: no data for link_id=%s url=%s", link_id, link.partner_url
+                "scrape_item_link: no data for link_id=%s url=%s",
+                link_id,
+                link.partner_url,
             )
             raise ScrapeEmptyError(f"No data scraped for link {link_id}: {link.partner_url}")
 

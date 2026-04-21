@@ -110,7 +110,8 @@ class GoogleSheetsService:
             headers[0] if headers else "",
         )
         name_key = next(
-            (k for k in headers if "НАЗВА" in k.upper()), headers[1] if len(headers) > 1 else ""
+            (k for k in headers if "НАЗВА" in k.upper()),
+            headers[1] if len(headers) > 1 else "",
         )
 
         article = row.get(article_key, "").strip()

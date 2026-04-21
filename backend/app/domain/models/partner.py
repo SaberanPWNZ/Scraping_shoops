@@ -32,7 +32,10 @@ class Partner(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
     # Relationships
@@ -60,7 +63,10 @@ class PartnerItem(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
     last_updated = Column(
         DateTime(timezone=True),
@@ -89,7 +95,9 @@ class PriceHistory(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     partner_item_id = Column(
-        Integer, ForeignKey("checker_partneritem.id", ondelete="CASCADE"), nullable=False
+        Integer,
+        ForeignKey("checker_partneritem.id", ondelete="CASCADE"),
+        nullable=False,
     )
     price = Column(Numeric(10, 2), nullable=False)
     timestamp = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -114,13 +122,19 @@ class ProductURL(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
     # Relationships
     user = relationship("User", back_populates="product_urls")
     scraped_data = relationship(
-        "ProductData", back_populates="product_url", uselist=False, cascade="all, delete-orphan"
+        "ProductData",
+        back_populates="product_url",
+        uselist=False,
+        cascade="all, delete-orphan",
     )
     task_logs = relationship("TaskLog", back_populates="product_url", cascade="all, delete-orphan")
 
@@ -153,7 +167,10 @@ class ProductData(Base):
 
     scraped_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
     # Relationships
@@ -171,7 +188,9 @@ class URLMatch(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     product_data_id = Column(
-        Integer, ForeignKey("checker_productdata.id", ondelete="CASCADE"), nullable=False
+        Integer,
+        ForeignKey("checker_productdata.id", ondelete="CASCADE"),
+        nullable=False,
     )
     item_id = Column(Integer, nullable=False)
     item_name = Column(String(255), nullable=True)
@@ -240,7 +259,10 @@ class ArticleMapping(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
     partner = relationship("Partner")

@@ -139,7 +139,9 @@ async def create_partner(
 
 @router.delete("/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_link(
-    link_id: int, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    link_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     link = await db.get(ItemPartnerLink, link_id)
     if not link:

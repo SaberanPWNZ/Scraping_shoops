@@ -39,7 +39,10 @@ class Item(Base):
 
     created_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
     # Relationships
@@ -66,7 +69,10 @@ class ItemPrice(Base):
     currency = Column(String(3), default="UAH", nullable=False)
     is_available = Column(Boolean, default=True, nullable=False)
     last_checked = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
     # Relationships
@@ -118,7 +124,10 @@ class ItemPartnerLink(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
     # Relationships
@@ -126,7 +135,13 @@ class ItemPartnerLink(Base):
     partner = relationship("Partner")
 
     __table_args__ = (
-        Index("idx_item_partner_article", "item_id", "partner_id", "partner_article", unique=True),
+        Index(
+            "idx_item_partner_article",
+            "item_id",
+            "partner_id",
+            "partner_article",
+            unique=True,
+        ),
         Index("idx_partner_article", "partner_article"),
     )
 

@@ -34,10 +34,16 @@ def downgrade() -> None:
         sa.Column("frequency", sa.VARCHAR(length=20), autoincrement=False, nullable=False),
         sa.Column("is_active", sa.BOOLEAN(), autoincrement=False, nullable=False),
         sa.Column(
-            "last_synced", postgresql.TIMESTAMP(timezone=True), autoincrement=False, nullable=True
+            "last_synced",
+            postgresql.TIMESTAMP(timezone=True),
+            autoincrement=False,
+            nullable=True,
         ),
         sa.Column(
-            "next_sync", postgresql.TIMESTAMP(timezone=True), autoincrement=False, nullable=True
+            "next_sync",
+            postgresql.TIMESTAMP(timezone=True),
+            autoincrement=False,
+            nullable=True,
         ),
         sa.Column(
             "created_at",
@@ -69,7 +75,10 @@ def downgrade() -> None:
     )
     op.create_index("ix_checker_syncschedule_id", "checker_syncschedule", ["id"], unique=False)
     op.create_index(
-        "idx_user_catalog", "checker_syncschedule", ["user_id", "catalog_id"], unique=True
+        "idx_user_catalog",
+        "checker_syncschedule",
+        ["user_id", "catalog_id"],
+        unique=True,
     )
     op.create_table(
         "checker_userproductcatalog",
@@ -101,6 +110,9 @@ def downgrade() -> None:
         sa.PrimaryKeyConstraint("id", name="checker_userproductcatalog_pkey"),
     )
     op.create_index(
-        "ix_checker_userproductcatalog_id", "checker_userproductcatalog", ["id"], unique=False
+        "ix_checker_userproductcatalog_id",
+        "checker_userproductcatalog",
+        ["id"],
+        unique=False,
     )
     # ### end Alembic commands ###

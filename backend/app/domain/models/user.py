@@ -26,14 +26,19 @@ class User(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
     last_login = Column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     product_urls = relationship("ProductURL", back_populates="user", cascade="all, delete-orphan")
     confirmed_matches = relationship(
-        "URLMatch", foreign_keys="URLMatch.confirmed_by_id", back_populates="confirmed_by_user"
+        "URLMatch",
+        foreign_keys="URLMatch.confirmed_by_id",
+        back_populates="confirmed_by_user",
     )
     scraping_tasks = relationship(
         "ScrapingTask", back_populates="created_by_user", cascade="all, delete-orphan"

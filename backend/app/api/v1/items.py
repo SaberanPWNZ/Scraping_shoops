@@ -14,7 +14,13 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.domain.models.item import Item, ItemPrice, ItemPartnerLink, ItemPriceHistory, ScrapingTask
+from app.domain.models.item import (
+    Item,
+    ItemPrice,
+    ItemPartnerLink,
+    ItemPriceHistory,
+    ScrapingTask,
+)
 from app.domain.models.partner import Partner
 from app.domain.models.user import User
 from app.domain.schemas.item import ItemResponse, ItemCreate, ItemUpdate
@@ -163,7 +169,10 @@ async def get_price_insights(
             sa_func.min(ItemPriceHistory.price),
         )
         .join(Partner, ItemPriceHistory.partner_id == Partner.id)
-        .where(ItemPriceHistory.item_id == item_id, ItemPriceHistory.recorded_at >= since_30)
+        .where(
+            ItemPriceHistory.item_id == item_id,
+            ItemPriceHistory.recorded_at >= since_30,
+        )
         .group_by(ItemPriceHistory.partner_id, Partner.name)
     )
     min_30_map = {row[0]: (row[1], float(row[2])) for row in min_30_q.all()}
@@ -175,7 +184,10 @@ async def get_price_insights(
             sa_func.avg(ItemPriceHistory.price),
         )
         .join(Partner, ItemPriceHistory.partner_id == Partner.id)
-        .where(ItemPriceHistory.item_id == item_id, ItemPriceHistory.recorded_at >= since_90)
+        .where(
+            ItemPriceHistory.item_id == item_id,
+            ItemPriceHistory.recorded_at >= since_90,
+        )
         .group_by(ItemPriceHistory.partner_id, Partner.name)
     )
     avg_90_map = {row[0]: (row[1], float(row[2])) for row in avg_90_q.all()}
@@ -353,7 +365,16 @@ async def dumping_csv(
     buf.write("\ufeff")
     writer = csv.writer(buf)
     writer.writerow(
-        ["Партнер", "Артикул", "Назва", "Бренд", "Ціна партнера", "РРЦ", "Різниця", "Наявність"]
+        [
+            "Партнер",
+            "Артикул",
+            "Назва",
+            "Бренд",
+            "Ціна партнера",
+            "РРЦ",
+            "Різниця",
+            "Наявність",
+        ]
     )
 
     for row in rows:
