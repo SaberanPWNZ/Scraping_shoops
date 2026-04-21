@@ -460,13 +460,16 @@ async def _async_scrape_item_link(link_id: int) -> None:
             )
             raise ScrapeEmptyError(f"No data scraped for link {link_id}: {link.partner_url}")
 
+        redirect_source = str(scraped.raw_data.get("source") or "")
+        suppress_telegram_notifications = redirect_source.endswith("_redirect")
+
         price_val = Decimal(str(scraped.price)) if scraped.price is not None else None
 
         is_available = (scraped.availability or "").startswith(
             "in_stock"
         ) or scraped.availability == "in_stock"
 
-        if price_val is None and is_available:
+        if price_val is None and is_available and not suppress_telegram_notifications:
             await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
 
         result = await db.execute(
@@ -531,7 +534,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
 
         price_changed = old_price is not None and price_val is not None and old_price != price_val
 
-        if price_changed and is_available:
+        if price_changed and is_available and not suppress_telegram_notifications:
             direction = "📈" if price_val > old_price else "📉"
             if rrp:
                 if price_val < rrp:
@@ -560,7 +563,11 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 "price_change",
             )
 
-        if old_available is not None and old_available != is_available:
+        if (
+            old_available is not None
+            and old_available != is_available
+            and not suppress_telegram_notifications
+        ):
             old_circle = "🟢" if old_available else "🔴"
             new_circle = "🟢" if is_available else "🔴"
             old_str = "є в наявності" if old_available else "відсутній"
@@ -582,7 +589,13 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 is_available,
             )
 
-        if not price_changed and is_available and price_val is not None and rrp is not None:
+        if (
+            not price_changed
+            and is_available
+            and price_val is not None
+            and rrp is not None
+            and not suppress_telegram_notifications
+        ):
             old_was_above = old_price is None or old_price >= rrp
             old_was_below = old_price is not None and old_price < rrp
 

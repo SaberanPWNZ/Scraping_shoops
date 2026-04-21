@@ -177,6 +177,9 @@ class ProductScraper:
         if "foxtrot.com.ua" in url:
             result = await self._scrape_foxtrot(url)
             return result
+        if "moyo.ua" in url:
+            result = await self._scrape_moyo(url)
+            return result
         if "exe.ua" in url:
             html = await self._fetch_with_impersonation(url)
             if not html:
@@ -257,6 +260,39 @@ class ProductScraper:
         if result:
             logger.info(
                 "Scraped foxtrot.com.ua: source=%s price=%s avail=%s title=%.50s",
+                result.raw_data.get("source"),
+                result.price,
+                result.availability,
+                result.title,
+            )
+        return result
+
+    async def _scrape_moyo(self, url: str) -> Optional[ScrapedProduct]:
+        headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._timeout, headers=headers, follow_redirects=True
+            ) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+                original_path = urlparse(url).path.rstrip("/")
+                final_path = urlparse(str(response.url)).path.rstrip("/")
+                if original_path != final_path:
+                    logger.info("moyo.ua redirect: %s → %s", url, response.url)
+                    return ScrapedProduct(
+                        title="",
+                        price=None,
+                        availability="out_of_stock",
+                        raw_data={"source": "moyo_redirect", "redirected_to": str(response.url)},
+                    )
+                html = response.text
+        except httpx.HTTPError as e:
+            logger.warning("moyo.ua fetch failed for %s: %s", url, e)
+            return None
+        result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
+        if result:
+            logger.info(
+                "Scraped moyo.ua: source=%s price=%s avail=%s title=%.50s",
                 result.raw_data.get("source"),
                 result.price,
                 result.availability,
