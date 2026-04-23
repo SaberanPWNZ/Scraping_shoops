@@ -18,8 +18,14 @@ class AuditMiddleware(BaseHTTPMiddleware):
         if shouldLog(request.method, request.url.path):
             body_bytes = await request.body()
 
+            delivered = False
+
             async def receive():
-                return {"type": "http.request", "body": body_bytes, "more_body": False}
+                nonlocal delivered
+                if not delivered:
+                    delivered = True
+                    return {"type": "http.request", "body": body_bytes, "more_body": False}
+                return {"type": "http.disconnect"}
 
             request._receive = receive
 
