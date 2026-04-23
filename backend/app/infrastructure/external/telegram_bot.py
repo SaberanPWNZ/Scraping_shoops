@@ -1,3 +1,4 @@
+import asyncio
 import io
 import logging
 from aiogram import Bot, Dispatcher, Router
@@ -160,9 +161,26 @@ async def start_bot() -> None:
         logger.warning("TELEGRAM_BOT_TOKEN not set, bot disabled")
         return
 
-    bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
-    dp = Dispatcher()
-    dp.include_router(router)
+    from app.core.redis import get_redis
 
-    logger.info("Starting Telegram bot polling")
-    await dp.start_polling(bot)
+    redis = get_redis()
+    acquired = redis.set("bot:polling:lock", "1", nx=True, ex=60)
+    if not acquired:
+        logger.info("Telegram bot polling already running in another worker, skipping")
+        return
+
+    async def _keep_lock():
+        while True:
+            await asyncio.sleep(30)
+            redis.expire("bot:polling:lock", 60)
+
+    lock_task = asyncio.create_task(_keep_lock())
+    try:
+        bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
+        dp = Dispatcher()
+        dp.include_router(router)
+        logger.info("Starting Telegram bot polling")
+        await dp.start_polling(bot)
+    finally:
+        lock_task.cancel()
+        redis.delete("bot:polling:lock")
