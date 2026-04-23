@@ -163,18 +163,6 @@ async def get_schedule(
     )
 
 
-@router.get("/{task_id}", response_model=TaskOut)
-async def get_task(
-    task_id: int,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    task = await db.get(ScrapingTask, task_id)
-    if not task or task.created_by_id != current_user.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
-    return task
-
-
 @router.post("/import-sheets", response_model=ImportResult)
 async def import_from_sheets(
     body: ImportSheetsIn,
@@ -320,3 +308,15 @@ async def delete_task(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
     await db.delete(task)
     await db.commit()
+
+
+@router.get("/{task_id}", response_model=TaskOut)
+async def get_task(
+    task_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    task = await db.get(ScrapingTask, task_id)
+    if not task or task.created_by_id != current_user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
+    return task
