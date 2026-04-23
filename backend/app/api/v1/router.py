@@ -5,7 +5,7 @@ from sqlalchemy import select, func, text, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.api.v1 import auth, users, items, tracking, partners, tasks, webhooks
+from app.api.v1 import auth, users, items, tracking, partners, tasks, webhooks, audit
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
 from app.domain.models.partner import Partner
 
@@ -18,6 +18,7 @@ api_router.include_router(tracking.router, prefix="/tracking", tags=["Tracking"]
 api_router.include_router(partners.router, prefix="/partners", tags=["Partners"])
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])
+api_router.include_router(audit.router, prefix="/admin/audit-logs", tags=["Admin"])
 
 
 @api_router.get("/health")

@@ -12,6 +12,8 @@ from app.domain.models.partner import (
     TaskLog,
     ArticleMapping,
 )
+from app.domain.models.webhook import Webhook
+from app.domain.models.audit_log import AuditLog
 
 __all__ = [
     "User",
@@ -27,4 +29,6 @@ __all__ = [
     "URLMatch",
     "TaskLog",
     "ArticleMapping",
+    "Webhook",
+    "AuditLog",
 ]

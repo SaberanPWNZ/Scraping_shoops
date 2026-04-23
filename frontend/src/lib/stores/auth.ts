@@ -24,6 +24,10 @@ function createAuthStore() {
                 const token = res.data.access_token;
                 if (browser) localStorage.setItem('token', token);
                 set({ token, loading: false, error: null });
+                try {
+                    const { currentUser } = await import('$lib/stores/currentUser');
+                    await currentUser.load();
+                } catch {}
                 return true;
             } catch (e: any) {
                 const detail = e.response?.data?.detail;

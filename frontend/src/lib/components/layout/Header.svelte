@@ -37,7 +37,7 @@
   ];
 
   $: navLinks = $isAdmin
-    ? [...baseNavLinks, { href: '/users', label: 'Користувачі' }]
+    ? [...baseNavLinks, { href: '/users', label: 'Користувачі' }, { href: '/admin/audit-logs', label: 'Журнал дій' }]
     : baseNavLinks;
 </script>
 
