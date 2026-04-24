@@ -69,7 +69,7 @@ celery_app.conf.beat_schedule = {
     bind=True,
     max_retries=3,
     default_retry_delay=60,
-    rate_limit="20/m",
+    rate_limit="60/m",
 )
 def scrape_product_url(self, product_url_id: int):
     try:
@@ -353,7 +353,7 @@ async def _async_refresh_all(task_id: int = 0) -> None:
     name="app.tasks.worker.scrape_item_link",
     bind=True,
     max_retries=3,
-    rate_limit="20/m",
+    rate_limit="60/m",
 )
 def scrape_item_link(self, link_id: int):
     try:
