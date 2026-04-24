@@ -164,10 +164,12 @@ async def start_bot() -> None:
     from app.core.redis import get_redis
 
     redis = get_redis()
-    acquired = redis.set("bot:polling:lock", "1", nx=True, ex=60)
-    if not acquired:
-        logger.info("Telegram bot polling already running in another worker, skipping")
-        return
+    while True:
+        acquired = redis.set("bot:polling:lock", "1", nx=True, ex=60)
+        if acquired:
+            break
+        logger.info("Telegram bot polling already running in another worker, retrying in 65s")
+        await asyncio.sleep(65)
 
     async def _keep_lock():
         while True:
