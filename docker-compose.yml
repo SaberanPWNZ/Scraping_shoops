@@ -81,6 +81,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: scraping_celery_worker
+    command: celery -A app.tasks.worker worker --loglevel=info --concurrency=4 --max-memory-per-child=512000
     environment:
       - POSTGRES_SERVER=db
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
