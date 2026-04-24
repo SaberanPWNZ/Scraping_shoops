@@ -2,7 +2,7 @@ import axios from 'axios';
 import { browser } from '$app/environment';
 
 const API_URL = browser
-    ? (import.meta.env.VITE_API_URL || 'http://localhost:8002/api/v1')
+    ? (import.meta.env.VITE_API_URL || '/api/v1')
     : 'http://backend:8000/api/v1';
 
 export interface TokenResponse {
