@@ -8,7 +8,6 @@ logger = logging.getLogger(__name__)
 class PartnerDetector:
     """Detect partner/store from URL"""
 
-    # Partner domain mappings
     PARTNER_DOMAINS = {
         "rozetka.com.ua": "rozetka",
         "comfy.ua": "comfy",
@@ -30,6 +29,7 @@ class PartnerDetector:
         "wo.com.ua": "wo",
         "can.ua": "can",
         "f.ua": "f",
+        "parser.ua": "parser",
     }
 
     @classmethod
@@ -47,14 +47,11 @@ class PartnerDetector:
             parsed = urlparse(url)
             domain = parsed.netloc.lower()
 
-            # Remove www. prefix if present
             domain = domain.replace("www.", "")
 
-            # Check exact match
             if domain in cls.PARTNER_DOMAINS:
                 return cls.PARTNER_DOMAINS[domain]
 
-            # Check partial match
             for partner_domain, partner_name in cls.PARTNER_DOMAINS.items():
                 if partner_domain in domain:
                     return partner_name

@@ -1,10 +1,11 @@
 import json
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, AsyncMock
 from app.services.scraping.product_scraper import (
     ProductScraper,
     _clean_price,
     _normalize_availability,
 )
+from app.services.scraping.partner_detector import PartnerDetector
 
 
 def testCleanPriceNone():
@@ -170,3 +171,165 @@ def testFromExeCanvasExtractsPrice():
     assert result is not None
     assert result.price == 2686.0
     assert result.availability == "in_stock"
+
+
+def testPartnerDetectorRecognizesParserUa():
+    assert PartnerDetector.detect_partner("https://parser.ua/product/p993256/") == "parser"
+
+
+def testFromParserCanvasNoData():
+    assert ProductScraper()._from_parser_canvas("<html><body>no canvas</body></html>") is None
+
+
+def testFromParserCanvasExtractsAllFields(parserUaCanvasHtml):
+    mock_img = MagicMock()
+    mock_img.load.return_value = {}
+    mock_img.resize.return_value = mock_img
+    mock_img.save = MagicMock()
+    mock_pil_image = MagicMock()
+    mock_pil_image.new.return_value = mock_img
+    mock_pil_image.LANCZOS = 1
+    mock_pil = MagicMock()
+    mock_pil.Image = mock_pil_image
+
+    mock_ocr_instance = MagicMock()
+    mock_ocr_instance.classification.return_value = "999001"
+    mock_ddddocr = MagicMock()
+    mock_ddddocr.DdddOcr.return_value = mock_ocr_instance
+
+    with patch.dict(
+        "sys.modules",
+        {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image},
+    ):
+        result = ProductScraper()._from_parser_canvas(parserUaCanvasHtml)
+
+    assert result is not None
+    assert result.price == 99900.0
+    assert result.availability == "in_stock"
+    assert result.title == "Ноутбук Dream Machines RG5070"
+    assert result.article == "993256"
+    assert result.description == "Ноутбук Dream Machines RG5070-15, DOS, чорний"
+    assert (
+        result.image_url
+        == "https://parser.ua/wa-data/public/shop/products/56/32/993256/images/img.jpg"
+    )
+    assert result.raw_data["source"] == "parser_canvas"
+
+
+def testFromParserCanvasTitleStripsTrailingSuffix(parserUaCanvasHtml):
+    mock_img = MagicMock()
+    mock_img.load.return_value = {}
+    mock_img.resize.return_value = mock_img
+    mock_img.save = MagicMock()
+    mock_pil_image = MagicMock()
+    mock_pil_image.new.return_value = mock_img
+    mock_pil_image.LANCZOS = 1
+    mock_pil = MagicMock()
+    mock_pil.Image = mock_pil_image
+
+    mock_ocr_instance = MagicMock()
+    mock_ocr_instance.classification.return_value = "100001"
+    mock_ddddocr = MagicMock()
+    mock_ddddocr.DdddOcr.return_value = mock_ocr_instance
+
+    with patch.dict(
+        "sys.modules",
+        {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image},
+    ):
+        result = ProductScraper()._from_parser_canvas(parserUaCanvasHtml)
+
+    assert result is not None
+    assert "—" not in result.title
+    assert "заказать" not in result.title
+
+
+def testFromParserCanvasOutOfStock():
+    pixel_data = [[[255, 255, 255]] * 10 for _ in range(5)]
+    canvas_json = json.dumps(pixel_data)
+    html = f"""<html>
+<head><meta property="og:image" content="https://parser.ua/img.jpg"></head>
+<body>
+<h1>Товар без наявності</h1>
+<link itemprop="availability" href="http://schema.org/OutOfStock" />
+<span class="articul">Код: 111222</span>
+<div class="prices">
+  <canvas id="c1" width="10" height="5"></canvas>
+  <script>(function(){{ const data = {canvas_json}; }})();</script>
+</div>
+</body></html>"""
+
+    mock_img = MagicMock()
+    mock_img.load.return_value = {}
+    mock_img.resize.return_value = mock_img
+    mock_img.save = MagicMock()
+    mock_pil_image = MagicMock()
+    mock_pil_image.new.return_value = mock_img
+    mock_pil_image.LANCZOS = 1
+    mock_pil = MagicMock()
+    mock_pil.Image = mock_pil_image
+
+    mock_ocr_instance = MagicMock()
+    mock_ocr_instance.classification.return_value = "50001"
+    mock_ddddocr = MagicMock()
+    mock_ddddocr.DdddOcr.return_value = mock_ocr_instance
+
+    with patch.dict(
+        "sys.modules",
+        {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image},
+    ):
+        result = ProductScraper()._from_parser_canvas(html)
+
+    assert result is not None
+    assert result.availability == "out_of_stock"
+    assert result.article == "111222"
+
+
+def testFromParserCanvasNoCanvasFallsThrough():
+    html = """<html>
+<body>
+<h1>Some Product</h1>
+<link itemprop="availability" href="http://schema.org/InStock" />
+</body></html>"""
+    result = ProductScraper()._from_parser_canvas(html)
+    assert result is None
+
+
+def testScrapeParserUaRoutesCorrectly():
+    import asyncio
+
+    html_content = """<html>
+<head><meta property="og:image" content="https://parser.ua/img.jpg"></head>
+<body>
+<h1>Test Product</h1>
+<link itemprop="availability" href="http://schema.org/InStock" />
+<span class="articul">Код: 123456</span>
+<div class="pp_short_description">Test description</div>
+<div class="prices">
+  <canvas id="c1" width="10" height="5"></canvas>
+  <script>(function(){ const data = [[[255,255,255]]*10 for _ in range(5)]; })();</script>
+</div>
+</body></html>"""
+
+    scraper = ProductScraper()
+
+    mock_canvas_result = MagicMock()
+    mock_canvas_result.raw_data = {"source": "parser_canvas"}
+    mock_canvas_result.price = 5000.0
+    mock_canvas_result.availability = "in_stock"
+    mock_canvas_result.title = "Test Product"
+
+    with (
+        patch.object(
+            scraper,
+            "_fetch_with_impersonation",
+            new=AsyncMock(return_value=html_content),
+        ),
+        patch.object(scraper, "_from_parser_canvas", return_value=mock_canvas_result),
+        patch.object(scraper, "_domain_delay", new=AsyncMock()),
+    ):
+        result = asyncio.get_event_loop().run_until_complete(
+            scraper.scrape("https://parser.ua/product/p993256/")
+        )
+
+    assert result is not None
+    assert result.raw_data["source"] == "parser_canvas"
