@@ -30,6 +30,7 @@ class PartnerDetector:
         "can.ua": "can",
         "f.ua": "f",
         "parser.ua": "parser",
+        "mainframe.com.ua": "mainframe",
     }
 
     @classmethod

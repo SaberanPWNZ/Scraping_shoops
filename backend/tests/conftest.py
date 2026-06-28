@@ -82,6 +82,65 @@ def productCssHtml():
 
 
 @pytest.fixture
+def mainframeProductHtml():
+    json_ld = json.dumps(
+        {
+            "@context": "https://schema.org/",
+            "@type": "Product",
+            "name": "Миша Razer Orochi V2 Wireless White (RZ01-03730400-R3G1)",
+            "image": [
+                "https://mainframe.com.ua/Media/shop-32760/shopExpress/img1.jpg",
+                "https://mainframe.com.ua/Media/shop-32760/shopExpress/img2.jpg",
+            ],
+            "description": "Миша Razer Orochi V2 Wireless White",
+            "gtin": "8887910006246",
+            "brand": {"@type": "Brand", "name": "Razer"},
+            "sku": "RZ01-03730400-R3G1",
+            "offers": {
+                "@type": "Offer",
+                "price": "1699",
+                "priceCurrency": "UAH",
+                "availability": "http://schema.org/InStock",
+                "url": "/shop/misha-razer-orochi-v2-wireless-white-rz01-03730400-r3g1/",
+            },
+        }
+    )
+    og_image = "https://mainframe.com.ua/Media/shop-32760/shopExpress/img1.jpg"
+    return f"""<html>
+<head>
+<meta property="og:title" content="Миша Razer Orochi V2 Wireless White (RZ01-03730400-R3G1)">
+<meta property="og:image" content="{og_image}">
+<script type="application/ld+json">{json_ld}</script>
+</head>
+<body>
+<h1>Миша Razer Orochi V2 Wireless White (RZ01-03730400-R3G1)</h1>
+</body></html>"""
+
+
+@pytest.fixture
+def mainframeOutOfStockHtml():
+    json_ld = json.dumps(
+        {
+            "@context": "https://schema.org/",
+            "@type": "Product",
+            "name": "Клавіатура Test KB-100",
+            "sku": "KB-100",
+            "offers": {
+                "@type": "Offer",
+                "price": "999",
+                "priceCurrency": "UAH",
+                "availability": "http://schema.org/OutOfStock",
+            },
+        }
+    )
+    return f"""<html>
+<head>
+<script type="application/ld+json">{json_ld}</script>
+</head>
+<body><h1>Клавіатура Test KB-100</h1></body></html>"""
+
+
+@pytest.fixture
 def productMetaHtml():
     return """<html><head>
 <meta property="og:title" content="Wireless Mouse">

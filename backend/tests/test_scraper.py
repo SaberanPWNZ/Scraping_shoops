@@ -173,6 +173,31 @@ def testFromExeCanvasExtractsPrice():
     assert result.availability == "in_stock"
 
 
+def testPartnerDetectorRecognizesMainframe():
+    assert (
+        PartnerDetector.detect_partner("https://mainframe.com.ua/shop/misha-razer/") == "mainframe"
+    )
+
+
+def testMainframeExtractsAllFields(mainframeProductHtml):
+    result = ProductScraper()._from_jsonld(mainframeProductHtml)
+    assert result is not None
+    assert result.title == "Миша Razer Orochi V2 Wireless White (RZ01-03730400-R3G1)"
+    assert result.price == 1699.0
+    assert result.availability == "in_stock"
+    assert result.article == "RZ01-03730400-R3G1"
+    assert result.ean == "8887910006246"
+    assert result.image_url == "https://mainframe.com.ua/Media/shop-32760/shopExpress/img1.jpg"
+
+
+def testMainframeOutOfStock(mainframeOutOfStockHtml):
+    result = ProductScraper()._from_jsonld(mainframeOutOfStockHtml)
+    assert result is not None
+    assert result.availability == "out_of_stock"
+    assert result.price == 999.0
+    assert result.article == "KB-100"
+
+
 def testPartnerDetectorRecognizesParserUa():
     assert PartnerDetector.detect_partner("https://parser.ua/product/p993256/") == "parser"
 
