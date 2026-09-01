@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.database import init_db, close_db
 from app.core.logging_config import setup_logging
 from app.core.audit_middleware import AuditMiddleware
+from app.core.ip_block_middleware import IPBlockMiddleware
 
 setup_logging()
 
@@ -20,10 +21,24 @@ setup_logging()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    await _sync_ip_blocks()
     bot_task = asyncio.create_task(_start_bot())
     yield
     bot_task.cancel()
     await close_db()
+
+
+async def _sync_ip_blocks() -> None:
+    try:
+        from app.core.database import AsyncSessionLocal
+        from app.services.ip_block_service import sync_redis_from_db
+
+        async with AsyncSessionLocal() as db:
+            await sync_redis_from_db(db)
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("Failed to sync IP blocks into Redis: %s", exc)
 
 
 async def _start_bot() -> None:
@@ -69,6 +84,7 @@ app.add_middleware(
 )
 
 app.add_middleware(AuditMiddleware)
+app.add_middleware(IPBlockMiddleware)
 
 Instrumentator().instrument(app).expose(app)
 
