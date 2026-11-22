@@ -3,6 +3,14 @@ from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 from app.services.scraping.product_scraper import ScrapedProduct
 from app.tasks.worker import ScrapeEmptyError
+from tests.test_price_guard import FakeRedis
+
+
+@pytest.fixture(autouse=True)
+def fakeRedis():
+    fake = FakeRedis()
+    with patch("app.core.redis.get_redis", return_value=fake):
+        yield fake
 
 
 def _makeSessionMock(db):
@@ -205,3 +213,67 @@ async def testScrapeLinkInStockWithoutPriceKeepsRecord():
     mock_notify.assert_awaited_once()
     db.execute.assert_not_awaited()
     db.commit.assert_not_awaited()
+
+
+def _scrapeLinkMocks(db, scraped):
+    return (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=scraped,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
+        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock),
+    )
+
+
+def _dbWithPrice(link, existing_price):
+    mock_item = MagicMock(rrp_price=None)
+    mock_item.name = "Test Item"
+    mock_partner = MagicMock()
+    mock_partner.name = "Shop"
+    execute_result = MagicMock()
+    execute_result.scalar_one_or_none.return_value = existing_price
+    db = AsyncMock()
+    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
+    db.execute = AsyncMock(return_value=execute_result)
+    return db
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkSuspiciousPriceWaitsForConfirmation():
+    from app.tasks.worker import _async_scrape_item_link
+
+    existing_price = MagicMock(price=Decimal("12999"), is_available=True)
+    scraped = ScrapedProduct(title="Product", price=1083.0, availability="in_stock")
+
+    db = _dbWithPrice(_makeLink(), existing_price)
+    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
+    with p_session, p_scrape, p_notify as mock_notify, p_send:
+        await _async_scrape_item_link(1)
+    assert existing_price.price == Decimal("12999")
+    db.commit.assert_not_awaited()
+    mock_notify.assert_awaited_once()
+
+    db = _dbWithPrice(_makeLink(), existing_price)
+    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
+    with p_session, p_scrape, p_notify, p_send:
+        await _async_scrape_item_link(1)
+    assert existing_price.price == Decimal("1083")
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkInvalidPriceRejected():
+    from app.tasks.worker import _async_scrape_item_link
+
+    existing_price = MagicMock(price=Decimal("12999"), is_available=True)
+    scraped = ScrapedProduct(title="Product", price=1499912999.0, availability="in_stock")
+    db = _dbWithPrice(_makeLink(), existing_price)
+    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
+    with p_session, p_scrape, p_notify as mock_notify, p_send:
+        await _async_scrape_item_link(1)
+    assert existing_price.price == Decimal("12999")
+    db.commit.assert_not_awaited()
+    assert "Некоректна" in mock_notify.await_args.args[0]

@@ -141,6 +141,8 @@ async def _notify_link_scrape_failure(link_id: int) -> None:
 
 
 async def _async_scrape(product_url_id: int) -> None:
+    from decimal import Decimal
+
     from sqlalchemy import select
 
     from app.core.database import AsyncSessionLocal
@@ -182,8 +184,15 @@ async def _async_scrape(product_url_id: int) -> None:
             db.add(product_data)
         else:
             old_price = product_data.price
+            new_price = Decimal(str(scraped.price)) if scraped.price is not None else None
+            if not await _price_passes_guard(
+                "url", product_url_id, old_price, new_price, url_obj.url, notify=False
+            ):
+                scraped.price = None
+                scraped.rrp_price = product_data.rrp_price
             product_data.title = scraped.title
-            product_data.price = scraped.price
+            if scraped.price is not None:
+                product_data.price = scraped.price
             product_data.rrp_price = scraped.rrp_price
             product_data.article = scraped.article
             product_data.ean = scraped.ean
@@ -431,6 +440,49 @@ async def _notify_admins_error(text: str) -> None:
         await _send_telegram_to(cid, text)
 
 
+async def _price_passes_guard(
+    scope: str, obj_id: int, old_price, new_price, url: str, notify: bool = True
+) -> bool:
+    from app.services.scraping.price_guard import (
+        PriceVerdict,
+        clear_pending,
+        confirm_suspicious,
+        evaluate_price,
+    )
+
+    verdict = evaluate_price(old_price, new_price)
+    if verdict == PriceVerdict.OK:
+        if new_price is not None:
+            clear_pending(scope, obj_id)
+        return True
+
+    if verdict == PriceVerdict.SUSPICIOUS and confirm_suspicious(scope, obj_id, new_price):
+        logger.info(
+            "price_guard: %s %s confirmed %s → %s (%s)", scope, obj_id, old_price, new_price, url
+        )
+        return True
+
+    logger.warning(
+        "price_guard: %s %s rejected %s → %s verdict=%s (%s)",
+        scope,
+        obj_id,
+        old_price,
+        new_price,
+        verdict.value,
+        url,
+    )
+    if notify:
+        if verdict == PriceVerdict.INVALID:
+            text = f"❗ <b>Некоректна ціна</b>: {new_price} ₴ — не збережено\n{url}"
+        else:
+            text = (
+                f"🟠 <b>Підозріла ціна</b>: {old_price} → {new_price} ₴\n"
+                f"Збережу, якщо наступний скан покаже те саме\n{url}"
+            )
+        await _notify_admins_error(text)
+    return False
+
+
 async def _async_scrape_item_link(link_id: int) -> None:
     from sqlalchemy import select
     from decimal import Decimal
@@ -497,6 +549,16 @@ async def _async_scrape_item_link(link_id: int) -> None:
 
         old_price = existing_price.price if existing_price else None
         old_available = existing_price.is_available if existing_price else None
+
+        if not await _price_passes_guard(
+            "link",
+            link_id,
+            old_price,
+            price_val,
+            link.partner_url,
+            notify=not suppress_telegram_notifications,
+        ):
+            return
 
         from datetime import datetime, timezone
 

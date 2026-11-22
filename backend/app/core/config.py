@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     SCRAPING_MAX_RETRIES: int = 3
     SCRAPING_USER_AGENT: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
+    PRICE_SANITY_MAX_RATIO: float = 5.0
+    PRICE_MAX_VALUE: float = 5_000_000
+    PRICE_CONFIRM_TTL: int = 3 * 60 * 60
+
     GOOGLE_SHEET_ID: str = ""
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""
