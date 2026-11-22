@@ -11,6 +11,13 @@ from urllib.parse import urlparse
 import httpx
 from scrapling import Selector
 
+from app.core.url_safety import (
+    UnsafeRequestError,
+    UnsafeURLError,
+    avalidate_public_url,
+    safe_async_client,
+)
+
 logger = logging.getLogger(__name__)
 
 _AVAILABILITY_MAP = {
@@ -66,6 +73,7 @@ class FailureKind(str, Enum):
     BLOCKED = "blocked"
     NOT_FOUND = "not_found"
     PARSE = "parse"
+    UNSAFE = "unsafe"
 
 
 @dataclass
@@ -185,7 +193,9 @@ class ProductScraper:
         return True
 
     def _note_httpx_error(self, exc: Exception) -> None:
-        if isinstance(exc, httpx.HTTPStatusError):
+        if isinstance(exc, UnsafeRequestError):
+            self._note_failure(FailureKind.UNSAFE, str(exc))
+        elif isinstance(exc, httpx.HTTPStatusError):
             self._note_status(str(exc.request.url), exc.response.status_code)
         else:
             self._note_failure(FailureKind.TRANSIENT, type(exc).__name__)
@@ -234,6 +244,12 @@ class ProductScraper:
         from app.services.scraping.rate_limiter import clear_domain_penalty, penalize_domain
 
         self.last_failure = None
+        try:
+            await avalidate_public_url(url)
+        except UnsafeURLError as exc:
+            logger.warning("Refusing to scrape %s: %s", url, exc)
+            self._note_failure(FailureKind.UNSAFE, str(exc))
+            return None
         result = await self._scrape(url)
         if result:
             self.last_failure = None
@@ -259,12 +275,17 @@ class ProductScraper:
 
             async with AsyncSession() as session:
                 response = await session.get(url, impersonate="chrome124", timeout=self._timeout)
+                # curl_cffi has no per-redirect hook, so check where the redirects ended up
+                await avalidate_public_url(str(response.url))
                 if self._note_status(url, response.status_code):
                     return None
                 if self._is_incapsula_blocked(response.text):
                     self._note_failure(FailureKind.BLOCKED, "сторінка антибот-захисту")
                     return None
                 return response.text
+        except UnsafeURLError as e:
+            logger.warning("Impersonated fetch redirected to unsafe URL %s: %s", url, e)
+            self._note_failure(FailureKind.UNSAFE, str(e))
         except Exception as e:
             logger.warning("Impersonated fetch failed for %s: %s", url, e)
             self._note_failure(FailureKind.TRANSIENT, type(e).__name__)
@@ -274,7 +295,7 @@ class ProductScraper:
         headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
         for attempt in range(self._max_retries):
             try:
-                async with httpx.AsyncClient(
+                async with safe_async_client(
                     timeout=self._timeout,
                     headers=headers,
                     follow_redirects=True,

@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.url_safety import PublicURL
+from app.core.dependencies import get_current_staff_user, get_current_user
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
 from app.domain.models.partner import Partner
 from app.domain.models.user import User
@@ -93,12 +94,12 @@ class PartnerDetailOut(BaseModel):
 
 class LinkCreate(BaseModel):
     item_id: int
-    partner_url: str
+    partner_url: PublicURL
     partner_article: Optional[str] = None
 
 
 class LinkUpdate(BaseModel):
-    partner_url: Optional[str] = None
+    partner_url: Optional[PublicURL] = None
     partner_article: Optional[str] = None
 
 
@@ -130,7 +131,7 @@ async def list_partners(db: AsyncSession = Depends(get_db)):
 @router.post("/", response_model=PartnerOut, status_code=status.HTTP_201_CREATED)
 async def create_partner(
     body: PartnerCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     slug = _slugify(body.name)
@@ -147,7 +148,7 @@ async def create_partner(
 @router.delete("/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_link(
     link_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     link = await db.get(ItemPartnerLink, link_id)
@@ -224,7 +225,7 @@ async def list_problem_links(
 async def update_link(
     link_id: int,
     body: LinkUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     link = await db.get(ItemPartnerLink, link_id)
@@ -384,7 +385,7 @@ async def export_partner_csv(
 async def update_partner(
     partner_id: int,
     body: PartnerUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     partner = await db.get(Partner, partner_id)
@@ -407,7 +408,7 @@ async def update_partner(
 @router.delete("/{partner_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_partner(
     partner_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     partner = await db.get(Partner, partner_id)
@@ -421,7 +422,7 @@ async def delete_partner(
 async def create_link(
     partner_id: int,
     body: LinkCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     partner = await db.get(Partner, partner_id)

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_staff_user, get_current_user
 from app.services.link_health import link_health_fields
 from app.domain.models.item import (
     Item,
@@ -642,7 +642,7 @@ async def scrape_bulk_items(
 async def delete_item_price(
     item_id: int,
     partner_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -700,7 +700,7 @@ async def scrape_item_links(
 @router.post("/", response_model=ItemResponse)
 async def create_item(
     item_data: ItemCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     item_service: ItemService = Depends(get_item_service),
 ):
     return await item_service.create_item(item_data)
@@ -710,7 +710,7 @@ async def create_item(
 async def update_item(
     item_id: int,
     item_data: ItemUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     item_service: ItemService = Depends(get_item_service),
 ):
     return await item_service.update_item(item_id, item_data)
@@ -719,7 +719,7 @@ async def update_item(
 @router.delete("/{item_id}", status_code=204)
 async def delete_item(
     item_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     item_service: ItemService = Depends(get_item_service),
 ):
     await item_service.delete_item(item_id)

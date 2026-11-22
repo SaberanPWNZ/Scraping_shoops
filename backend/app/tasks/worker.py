@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import random
+from html import escape as _esc
 from collections import defaultdict
 from typing import Optional
 
@@ -143,7 +144,7 @@ async def _notify_scrape_failure(product_url_id: int) -> None:
     if "telemart" in url_str:
         logger.info("Suppressed failure notification for telemart URL: %s", url_str)
         return
-    await _notify_admins_error(f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані")
+    await _notify_admins_error(f"⚠️ <b>Не оновлено</b>\nURL: {_esc(url_str)}\nСпроби вичерпані")
 
 
 async def _async_scrape(product_url_id: int) -> None:
@@ -325,9 +326,10 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
                         rrp_line = f"\n🟢 Рівно РРЦ ({rrp} ₴)"
                 article = link.partner_article or ""
                 msg = (
-                    f"{direction} <b>{partner_name}</b> — {item_name} | {article}\n"
+                    f"{direction} <b>{_esc(partner_name)}</b> — "
+                    f"{_esc(item_name)} | {_esc(article)}\n"
                     f"{old_pi_price} → {new_dec} ₴{rrp_line}\n"
-                    f'<a href="{url}">перейти</a>'
+                    f'<a href="{_esc(url)}">перейти</a>'
                 )
                 await _notify_admins_error(msg)
 
@@ -384,7 +386,7 @@ async def _async_refresh_all(task_id: int = 0) -> None:
     except Exception as exc:
         logger.error("_async_refresh_all: DB query failed: %s", exc)
         await _notify_admins_error(
-            f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {exc}"  # noqa: E501
+            f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {_esc(str(exc))}"  # noqa: E501
         )
         return
 
@@ -553,12 +555,12 @@ async def _price_guard_rejection(
     )
     if verdict == PriceVerdict.INVALID:
         reason = f"Некоректна ціна: {new_price} ₴"
-        text = f"❗ <b>Некоректна ціна</b>: {new_price} ₴ — не збережено\n{url}"
+        text = f"❗ <b>Некоректна ціна</b>: {new_price} ₴ — не збережено\n{_esc(url)}"
     else:
         reason = f"Підозріла ціна: {old_price} → {new_price} ₴, очікує підтвердження"
         text = (
             f"🟠 <b>Підозріла ціна</b>: {old_price} → {new_price} ₴\n"
-            f"Збережу, якщо наступний скан покаже те саме\n{url}"
+            f"Збережу, якщо наступний скан покаже те саме\n{_esc(url)}"
         )
     if notify:
         await _notify_admins_error(text)
@@ -577,7 +579,7 @@ async def _record_link_failure(db, link, reason: str, count: bool = True) -> Non
     if count and link.consecutive_failures == settings.LINK_FAILURE_ALERT_THRESHOLD:
         await _notify_admins_error(
             f"🔴 <b>Прив'язка не оновлюється</b> ({link.consecutive_failures} разів поспіль)\n"
-            f"{reason}\n{link.partner_url}"
+            f"{_esc(reason)}\n{_esc(link.partner_url)}"
         )
 
 
@@ -586,6 +588,7 @@ _FAILURE_MESSAGES = {
     "blocked": "Сайт блокує запити",
     "not_found": "Сторінку не знайдено",
     "parse": "Сторінку завантажено, але товар не розпізнано",
+    "unsafe": "Адресу заборонено: вона веде у внутрішню мережу",
 }
 
 
@@ -611,7 +614,8 @@ async def _handle_empty_link_scrape(db, link, failure, final_attempt: bool) -> N
         link.is_active = False
         await db.commit()
         await _notify_admins_error(
-            f"🗑 <b>Прив'язку вимкнено</b>: сторінка не існує{detail}\n{link.partner_url}"
+            f"🗑 <b>Прив'язку вимкнено</b>: сторінка не існує{_esc(detail)}\n"
+            f"{_esc(link.partner_url)}"
         )
 
 
@@ -740,7 +744,7 @@ async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> N
         if recovered_after >= settings.LINK_FAILURE_ALERT_THRESHOLD:
             await _notify_admins_error(
                 f"✅ <b>Прив'язка знову оновлюється</b> (після {recovered_after} невдач)\n"
-                f"{link.partner_url}"
+                f"{_esc(link.partner_url)}"
             )
 
         from app.domain.models.item import Item
@@ -751,7 +755,10 @@ async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> N
         partner_name = partner.name if partner else str(link.partner_id)
         item_name = item.name if item else str(link.item_id)
 
-        link_html = f'<a href="{link.partner_url}">перейти</a>'
+        link_html = f'<a href="{_esc(link.partner_url)}">перейти</a>'
+        header = (
+            f"<b>{_esc(partner_name)}</b> — {_esc(item_name)} | {_esc(str(link.partner_article))}"
+        )
         rrp = item.rrp_price if item else None
 
         price_changed = old_price is not None and price_val is not None and old_price != price_val
@@ -768,9 +775,7 @@ async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> N
             else:
                 rrp_line = ""
             msg = (
-                f"{direction} <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
-                f"{old_price} → {price_val} ₴{rrp_line}\n"
-                f"{link_html}"
+                f"{direction} {header}\n" f"{old_price} → {price_val} ₴{rrp_line}\n" f"{link_html}"
             )
             await _send_telegram_message(msg)
 
@@ -795,9 +800,7 @@ async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> N
             old_str = "є в наявності" if old_available else "відсутній"
             new_str = "є в наявності" if is_available else "відсутній"
             msg = (
-                f"📦 <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
-                f"{old_circle} {old_str} → {new_circle} {new_str}\n"
-                f"{link_html}"
+                f"📦 {header}\n" f"{old_circle} {old_str} → {new_circle} {new_str}\n" f"{link_html}"
             )
             await _send_telegram_message(msg)
 
@@ -822,17 +825,13 @@ async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> N
             old_was_below = old_price is not None and old_price < rrp
 
             if old_was_above and price_val < rrp:
-                msg = (
-                    f"🔴 <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
-                    f"Нижче РРЦ: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
-                    f"{link_html}"
-                )
+                msg = f"🔴 {header}\n" f"Нижче РРЦ: {price_val} ₴ (РРЦ: {rrp} ₴)\n" f"{link_html}"
                 await _send_telegram_message(msg)
             elif old_was_below and price_val >= rrp:
                 label = "рівна РРЦ" if price_val == rrp else "повернулась вище РРЦ"
                 circle = "�" if price_val == rrp else "🟡"
                 msg = (
-                    f"{circle} <b>{partner_name}</b> — {item_name} | {link.partner_article}\n"
+                    f"{circle} {header}\n"
                     f"Ціна {label}: {price_val} ₴ (РРЦ: {rrp} ₴)\n"
                     f"{link_html}"
                 )
@@ -899,13 +898,14 @@ async def _check_canary_urls() -> list:
         try:
             scraped = await scraper.scrape(url)
         except Exception as exc:
-            problems.append(f"• {url}\n  помилка: {exc}")
+            problems.append(f"• {_esc(url)}\n  помилка: {_esc(str(exc))}")
             continue
         if not scraped:
             failure = scraper.last_failure
-            problems.append(f"• {url}\n  {failure.detail if failure else 'немає даних'}")
+            detail = failure.detail if failure else "немає даних"
+            problems.append(f"• {_esc(url)}\n  {_esc(detail)}")
         elif scraped.price is None and scraped.availability == "in_stock":
-            problems.append(f"• {url}\n  ціну не знайдено")
+            problems.append(f"• {_esc(url)}\n  ціну не знайдено")
     return problems
 
 
@@ -939,7 +939,9 @@ async def _async_shop_health_report() -> None:
             "\nМагазини, де більшість прив'язок не оновлюється (можливо, змінилась верстка):"
         )
         for p in shop_problems:
-            parts.append(f"• <b>{p['shop']}</b>: {p['bad']} з {p['total']} ({p['ratio']:.0%})")
+            parts.append(
+                f"• <b>{_esc(p['shop'])}</b>: {p['bad']} з {p['total']} ({p['ratio']:.0%})"
+            )
     if canary_problems:
         parts.append("\nКонтрольні сторінки не розпізнано:")
         parts.extend(canary_problems)
@@ -996,14 +998,16 @@ async def _async_dumping_report() -> None:
     if dumping_rows:
         lines.append("🔴 <b>Демпінг</b>")
         for article, rrp, price, partner_name in dumping_rows:
-            lines.append(f"  {article} — <b>{partner_name}</b>: {price} ₴ (РРЦ {rrp} ₴)")
+            lines.append(
+                f"  {_esc(str(article))} — <b>{_esc(partner_name)}</b>: {price} ₴ (РРЦ {rrp} ₴)"
+            )
 
     if avail_rows:
         if lines:
             lines.append("")
         lines.append("⚠️ <b>Некоректна наявність</b>")
         for article, partner_name in avail_rows:
-            lines.append(f"  {article} — <b>{partner_name}</b>")
+            lines.append(f"  {_esc(str(article))} — <b>{_esc(partner_name)}</b>")
 
     MAX_LEN = 4000
     msg = "\n".join(lines)

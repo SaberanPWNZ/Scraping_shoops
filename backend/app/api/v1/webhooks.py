@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.url_safety import PublicURL
 from app.domain.models.user import User
 from app.domain.models.webhook import Webhook
 
@@ -14,14 +15,14 @@ router = APIRouter()
 
 
 class WebhookCreate(BaseModel):
-    url: str
+    url: PublicURL
     secret: Optional[str] = None
     on_price_change: bool = True
     on_availability_change: bool = True
 
 
 class WebhookUpdate(BaseModel):
-    url: Optional[str] = None
+    url: Optional[PublicURL] = None
     secret: Optional[str] = None
     is_active: Optional[bool] = None
     on_price_change: Optional[bool] = None

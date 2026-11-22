@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import httpx
 
 
+from app.core.url_safety import safe_async_client
 from app.services.scraping.product_scraper import _DEFAULT_HEADERS, _USER_AGENTS, ScrapedProduct
 from app.services.scraping.shops.base import HtmlShopStrategy
 
@@ -15,7 +16,7 @@ logger = logging.getLogger(__name__)
 async def scrape_moyo(scraper, url: str) -> Optional[ScrapedProduct]:
     headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
     try:
-        async with httpx.AsyncClient(
+        async with safe_async_client(
             timeout=scraper._timeout, headers=headers, follow_redirects=True
         ) as client:
             response = await client.get(url)

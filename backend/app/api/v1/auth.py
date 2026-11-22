@@ -1,5 +1,7 @@
 """Authentication endpoints"""
 
+from html import escape
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from app.core.security import create_access_token, create_refresh_token
@@ -20,9 +22,9 @@ async def register(user_data: UserCreate, user_service: UserService = Depends(ge
     phone = user_data.user_phone or "—"
     message = (
         f"👤 <b>Новий користувач зареєструвався</b>\n\n"
-        f"📧 {user_data.email}\n"
-        f"👤 {name}\n"
-        f"📱 {phone}\n\n"
+        f"📧 {escape(user_data.email)}\n"
+        f"👤 {escape(name)}\n"
+        f"📱 {escape(phone)}\n\n"
         f"Очікує підтвердження в адмін-панелі."
     )
     await telegram_service.send_to_admins(message)

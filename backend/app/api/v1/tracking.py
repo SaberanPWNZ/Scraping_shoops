@@ -2,13 +2,14 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.url_safety import PublicURL
+from app.core.dependencies import get_current_staff_user, get_current_user
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice
 from app.domain.models.partner import (
     Partner,
@@ -56,15 +57,7 @@ class TrackedURLOut(BaseModel):
 
 
 class AddURLIn(BaseModel):
-    url: str
-
-    @field_validator("url")
-    @classmethod
-    def validate_url(cls, v: str) -> str:
-        v = v.strip()
-        if not v.startswith(("http://", "https://")):
-            raise ValueError("URL must start with http:// or https://")
-        return v
+    url: PublicURL
 
 
 class LinkItemIn(BaseModel):
@@ -171,7 +164,7 @@ async def remove_tracked_url(
 async def link_url_to_item(
     url_id: int,
     body: LinkItemIn,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     url_obj = await db.get(ProductURL, url_id)
@@ -308,7 +301,7 @@ async def link_url_to_item(
 @router.delete("/urls/{url_id}/link", response_model=TrackedURLOut)
 async def unlink_url_from_item(
     url_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_staff_user),
     db: AsyncSession = Depends(get_db),
 ):
     url_obj = await db.get(ProductURL, url_id)

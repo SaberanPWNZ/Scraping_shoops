@@ -2,10 +2,10 @@ import hashlib
 import hmac
 import json
 import logging
-import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.url_safety import safe_async_client
 from app.domain.models.webhook import Webhook
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ async def dispatch_webhooks(
 
     body = json.dumps({"event": event_type, **payload}, default=str, ensure_ascii=False)
 
-    async with httpx.AsyncClient(timeout=10) as client:
+    async with safe_async_client(timeout=10) as client:
         for hook in hooks:
             headers = {"Content-Type": "application/json"}
             if hook.secret:
