@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     SCRAPE_BLOCK_PENALTY_TTL: int = 60 * 60
     LINK_NOT_FOUND_DISABLE_AFTER: int = 2
 
+    SHOP_ALERT_MIN_LINKS: int = 3
+    SHOP_ALERT_RATIO: float = 0.5
+    SCRAPE_CANARY_URLS: str = ""
+
     GOOGLE_SHEET_ID: str = ""
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""
@@ -83,6 +87,10 @@ class Settings(BaseSettings):
             except ValueError:
                 continue
         return result
+
+    @property
+    def scrape_canary_urls(self) -> List[str]:
+        return [u.strip() for u in self.SCRAPE_CANARY_URLS.split(",") if u.strip()]
 
     @property
     def DATABASE_URL(self) -> str:

@@ -29,3 +29,21 @@ def _link(attempt_h=None, success_h=None, failures=0):
 )
 def testLinkHealth(link, expected):
     assert link_health(link, now=NOW) == expected
+
+
+def testSummarizeShopHealthFlagsShopsWithMostlyBadLinks():
+    from app.services.link_health import summarize_shop_health
+
+    ok = _link(attempt_h=0, success_h=0)
+    failing = _link(attempt_h=0, success_h=1, failures=3)
+    stale = _link(attempt_h=0, success_h=10)
+    links_by_shop = {
+        "Rozetka": [failing, failing, stale, ok],
+        "Moyo": [ok, ok, ok, failing],
+        "Tiny": [failing, failing],
+    }
+
+    problems = summarize_shop_health(links_by_shop, now=NOW)
+
+    assert [p["shop"] for p in problems] == ["Rozetka"]
+    assert problems[0]["bad"] == 3 and problems[0]["total"] == 4

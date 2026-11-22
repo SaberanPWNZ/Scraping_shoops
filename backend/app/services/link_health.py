@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Dict, Optional
 
 from app.core.config import settings
 
@@ -25,6 +25,20 @@ def link_health(link, now: Optional[datetime] = None) -> str:
     if failures > 0:
         return LINK_HEALTH_WARNING
     return LINK_HEALTH_OK
+
+
+def summarize_shop_health(links_by_shop: Dict[str, list], now: Optional[datetime] = None) -> list:
+    """Shops where a large share of links is failing or stale, worst first."""
+    problems = []
+    for shop, links in links_by_shop.items():
+        if len(links) < settings.SHOP_ALERT_MIN_LINKS:
+            continue
+        healths = [link_health(link, now) for link in links]
+        bad = sum(1 for h in healths if h in (LINK_HEALTH_FAILING, LINK_HEALTH_STALE))
+        ratio = bad / len(links)
+        if ratio >= settings.SHOP_ALERT_RATIO:
+            problems.append({"shop": shop, "bad": bad, "total": len(links), "ratio": ratio})
+    return sorted(problems, key=lambda p: p["ratio"], reverse=True)
 
 
 def link_health_fields(link) -> dict:

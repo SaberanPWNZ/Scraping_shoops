@@ -463,3 +463,45 @@ async def testRefreshAllSkipsTrackedUrlsCoveredByLinks():
 
     assert [c.kwargs["args"] for c in mock_url_task.call_args_list] == [[2]]
     assert [c.kwargs["args"] for c in mock_link_task.call_args_list] == [[10]]
+
+
+@pytest.mark.asyncio
+async def testShopHealthReportSilentWhenAllOk():
+    from app.tasks.worker import _async_shop_health_report
+
+    result = MagicMock()
+    result.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=result)
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+    ):
+        await _async_shop_health_report()
+    mock_notify.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def testShopHealthReportIncludesFailedCanary():
+    from app.core.config import settings
+    from app.services.scraping.product_scraper import FailureKind, FetchFailure, ProductScraper
+    from app.tasks.worker import _async_shop_health_report
+
+    async def blocked(self, url):
+        self.last_failure = FetchFailure(FailureKind.BLOCKED, "HTTP 403", 403)
+        return None
+
+    result = MagicMock()
+    result.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=result)
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch.object(settings, "SCRAPE_CANARY_URLS", "https://rozetka.com.ua/ua/p1/"),
+        patch.object(ProductScraper, "scrape", blocked),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+    ):
+        await _async_shop_health_report()
+
+    text = mock_notify.await_args.args[0]
+    assert "rozetka.com.ua/ua/p1" in text and "HTTP 403" in text

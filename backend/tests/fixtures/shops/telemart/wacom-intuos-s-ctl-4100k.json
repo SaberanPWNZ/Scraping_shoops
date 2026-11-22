@@ -1,0 +1,9 @@
+{
+  "url": "https://telemart.ua/ua/products/wacom-intuos-s-ctl-4100k-n-black/",
+  "expected": {
+    "price": 2699.0,
+    "rrp_price": 3359.0,
+    "availability": "in_stock",
+    "title_contains": "Графічний планшет Wacom Intuos S (CTL-41"
+  }
+}

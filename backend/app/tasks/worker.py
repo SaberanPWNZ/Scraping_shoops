@@ -71,6 +71,10 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.worker.send_dumping_report",
         "schedule": crontab(hour=9, minute=0),
     },
+    "send-shop-health-report": {
+        "task": "app.tasks.worker.send_shop_health_report",
+        "schedule": crontab(hour=8, minute=30),
+    },
 }
 
 
@@ -877,6 +881,69 @@ async def _async_sync_sheets() -> None:
                 )
             except Exception as exc:
                 logger.error("Sheets sync failed for sheet=%s: %s", sheet_name or "default", exc)
+
+
+@celery_app.task(name="app.tasks.worker.send_shop_health_report")
+def send_shop_health_report():
+    asyncio.run(_async_shop_health_report())
+
+
+async def _check_canary_urls() -> list:
+    from app.services.scraping.product_scraper import ProductScraper
+
+    problems = []
+    for url in settings.scrape_canary_urls:
+        scraper = ProductScraper(
+            timeout=settings.SCRAPING_TIMEOUT, max_retries=settings.SCRAPING_MAX_RETRIES
+        )
+        try:
+            scraped = await scraper.scrape(url)
+        except Exception as exc:
+            problems.append(f"• {url}\n  помилка: {exc}")
+            continue
+        if not scraped:
+            failure = scraper.last_failure
+            problems.append(f"• {url}\n  {failure.detail if failure else 'немає даних'}")
+        elif scraped.price is None and scraped.availability == "in_stock":
+            problems.append(f"• {url}\n  ціну не знайдено")
+    return problems
+
+
+async def _async_shop_health_report() -> None:
+    from sqlalchemy import select
+
+    from app.core.database import AsyncSessionLocal
+    from app.domain.models.item import ItemPartnerLink
+    from app.domain.models.partner import Partner
+    from app.services.link_health import summarize_shop_health
+
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(
+            select(ItemPartnerLink, Partner.name)
+            .join(Partner, Partner.id == ItemPartnerLink.partner_id)
+            .where(ItemPartnerLink.is_active.is_(True))
+        )
+        links_by_shop = defaultdict(list)
+        for link, partner_name in result.all():
+            links_by_shop[partner_name].append(link)
+
+    shop_problems = summarize_shop_health(links_by_shop)
+    canary_problems = await _check_canary_urls()
+    if not shop_problems and not canary_problems:
+        logger.info("shop health report: all shops OK")
+        return
+
+    parts = ["🩺 <b>Стан парсингу магазинів</b>"]
+    if shop_problems:
+        parts.append(
+            "\nМагазини, де більшість прив'язок не оновлюється (можливо, змінилась верстка):"
+        )
+        for p in shop_problems:
+            parts.append(f"• <b>{p['shop']}</b>: {p['bad']} з {p['total']} ({p['ratio']:.0%})")
+    if canary_problems:
+        parts.append("\nКонтрольні сторінки не розпізнано:")
+        parts.extend(canary_problems)
+    await _notify_admins_error("\n".join(parts))
 
 
 @celery_app.task(name="app.tasks.worker.send_dumping_report")

@@ -1,10 +1,8 @@
 import asyncio
 import json
-import os
 import random
 import re
 import logging
-import tempfile
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
@@ -14,60 +12,6 @@ import httpx
 from scrapling import Selector
 
 logger = logging.getLogger(__name__)
-
-_COMFY_COOKIES_PATH = os.path.join(tempfile.gettempdir(), "comfy_cookies.json")
-_COMFY_SKU_CACHE_PATH = os.path.join(tempfile.gettempdir(), "comfy_sku_cache.json")
-_COMFY_API_URL = "https://im.comfy.ua/api/showcase/list"
-_COMFY_API_HEADERS = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-    "Origin": "https://comfy.ua",
-    "Referer": "https://comfy.ua/",
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",  # noqa: E501
-}
-
-
-def _load_comfy_cookies() -> list:
-    try:
-        with open(_COMFY_COOKIES_PATH) as f:
-            return json.load(f)
-    except Exception:
-        return []
-
-
-def _save_comfy_cookies(cookies: list) -> None:
-    try:
-        tmp = _COMFY_COOKIES_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(cookies, f)
-        os.replace(tmp, _COMFY_COOKIES_PATH)
-    except Exception:
-        pass
-
-
-def _load_comfy_sku_cache() -> dict:
-    try:
-        with open(_COMFY_SKU_CACHE_PATH) as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
-def _save_comfy_sku_cache(cache: dict) -> None:
-    try:
-        tmp = _COMFY_SKU_CACHE_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(cache, f)
-        os.replace(tmp, _COMFY_SKU_CACHE_PATH)
-    except Exception:
-        pass
-
-
-def _extract_comfy_url_key(url: str) -> str:
-    path = urlparse(url).path
-    slug = path.rstrip("/").split("/")[-1]
-    return slug.replace(".html", "")
-
 
 _AVAILABILITY_MAP = {
     "instock": "in_stock",
@@ -201,25 +145,24 @@ def _offer_type(item: dict) -> set:
     return {str(x).lower() for x in (t if isinstance(t, list) else [t]) if x}
 
 
-def _pick_offer(offers: list) -> Optional[dict]:
+def _pick_offer(offers: list, product_url: Optional[str] = None) -> Optional[dict]:
+    """The page's own offer, not the cheapest: marketplaces list other sellers and products too."""
     offers = [o for o in offers if isinstance(o, dict)]
     if not offers:
         return None
+    if product_url:
+        key = product_url.strip().rstrip("/")
+        for offer in offers:
+            if str(offer.get("url") or "").strip().rstrip("/") == key:
+                return offer
     in_stock = [o for o in offers if "instock" in str(o.get("availability", "")).lower()]
-    pool = in_stock or offers
-    priced = [o for o in pool if _clean_price(o.get("price")) is not None]
-    if not priced:
-        return pool[0]
-    return min(priced, key=lambda o: _clean_price(o.get("price")))
+    return (in_stock or offers)[0]
 
 
 def _normalize_availability(value: str) -> str:
     low = value.lower().strip().rstrip("/")
     short = low.split("/")[-1]
     return _AVAILABILITY_MAP.get(short, _AVAILABILITY_MAP.get(low, "unknown"))
-
-
-_BROWSER_SEMAPHORE = asyncio.Semaphore(3)
 
 
 class ProductScraper:
@@ -303,248 +246,12 @@ class ProductScraper:
         return None
 
     async def _scrape(self, url: str) -> Optional[ScrapedProduct]:
-        logger.info("Scraping: %s", url)
+        from app.services.scraping.shops.registry import get_strategy
+
+        strategy = get_strategy(url)
+        logger.info("Scraping (%s): %s", strategy.name, url)
         await self._domain_delay(url)
-        if "comfy.ua" in url:
-            result = await self._scrape_comfy(url)
-            return result
-        if "foxtrot.com.ua" in url:
-            result = await self._scrape_foxtrot(url)
-            return result
-        if "moyo.ua" in url:
-            result = await self._scrape_moyo(url)
-            return result
-        if "parser.ua" in url:
-            html = await self._fetch_with_impersonation(url)
-            if not html:
-                html = await self._fetch(url)
-            if html:
-                result = (
-                    self._from_parser_canvas(html)
-                    or self._from_jsonld(html)
-                    or self._from_css(html)
-                    or self._from_meta(html)
-                )
-                if result:
-                    logger.info(
-                        "Scraped parser.ua: source=%s price=%s avail=%s title=%.50s",
-                        result.raw_data.get("source"),
-                        result.price,
-                        result.availability,
-                        result.title,
-                    )
-                    return result
-        if "exe.ua" in url:
-            html = await self._fetch_with_impersonation(url)
-            if not html:
-                html = await self._fetch(url)
-            if html:
-                result = (
-                    self._from_exe_canvas(html)
-                    or self._from_jsonld(html)
-                    or self._from_css(html)
-                    or self._from_meta(html)
-                )
-                if result:
-                    logger.info(
-                        "Scraped exe.ua: source=%s price=%s avail=%s title=%.50s",
-                        result.raw_data.get("source"),
-                        result.price,
-                        result.availability,
-                        result.title,
-                    )
-                    return result
-        if "wo.ua" in url or "lifestore.com.ua" in url:
-            html = await self._fetch_with_impersonation(url)
-            if not html:
-                html = await self._fetch(url)
-            if html:
-                result = self._from_wo_css(html) or self._from_css(html) or self._from_meta(html)
-                if result:
-                    logger.info(
-                        "Scraped wo/lifestore: source=%s price=%s avail=%s title=%.50s",
-                        result.raw_data.get("source"),
-                        result.price,
-                        result.availability,
-                        result.title,
-                    )
-                    return result
-        html = await self._fetch(url)
-        if not html:
-            logger.warning("No HTML fetched: %s", url)
-            return None
-        result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
-        if result:
-            logger.info(
-                "Scraped: source=%s price=%s avail=%s title=%.50s",
-                result.raw_data.get("source"),
-                result.price,
-                result.availability,
-                result.title,
-            )
-        else:
-            logger.warning("All extraction methods failed: %s", url)
-        return result
-
-    async def _scrape_foxtrot(self, url: str) -> Optional[ScrapedProduct]:
-        headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
-        try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout, headers=headers, follow_redirects=True
-            ) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                original_path = urlparse(url).path.rstrip("/")
-                final_path = urlparse(str(response.url)).path.rstrip("/")
-                if original_path != final_path:
-                    logger.info(
-                        "foxtrot.com.ua redirect: %s → %s (out of stock)",
-                        url,
-                        response.url,
-                    )
-                    return ScrapedProduct(
-                        title="",
-                        price=None,
-                        availability="out_of_stock",
-                        raw_data={
-                            "source": "foxtrot_redirect",
-                            "redirected_to": str(response.url),
-                        },
-                    )
-                html = response.text
-        except httpx.HTTPError as e:
-            logger.warning("foxtrot.com.ua fetch failed for %s: %s", url, e)
-            self._note_httpx_error(e)
-            return None
-        result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
-        if result:
-            logger.info(
-                "Scraped foxtrot.com.ua: source=%s price=%s avail=%s title=%.50s",
-                result.raw_data.get("source"),
-                result.price,
-                result.availability,
-                result.title,
-            )
-        return result
-
-    async def _scrape_moyo(self, url: str) -> Optional[ScrapedProduct]:
-        headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
-        try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout, headers=headers, follow_redirects=True
-            ) as client:
-                response = await client.get(url)
-                response.raise_for_status()
-                original_path = urlparse(url).path.rstrip("/")
-                final_path = urlparse(str(response.url)).path.rstrip("/")
-                if original_path != final_path:
-                    logger.info("moyo.ua redirect: %s → %s", url, response.url)
-                    return ScrapedProduct(
-                        title="",
-                        price=None,
-                        availability="out_of_stock",
-                        raw_data={
-                            "source": "moyo_redirect",
-                            "redirected_to": str(response.url),
-                        },
-                    )
-                html = response.text
-        except httpx.HTTPError as e:
-            logger.warning("moyo.ua fetch failed for %s: %s", url, e)
-            self._note_httpx_error(e)
-            return None
-        result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
-        if result:
-            logger.info(
-                "Scraped moyo.ua: source=%s price=%s avail=%s title=%.50s",
-                result.raw_data.get("source"),
-                result.price,
-                result.availability,
-                result.title,
-            )
-        return result
-
-    async def _scrape_comfy(self, url: str) -> Optional[ScrapedProduct]:
-        url_key = _extract_comfy_url_key(url)
-        sku_cache = _load_comfy_sku_cache()
-        sku = sku_cache.get(url_key)
-        if sku:
-            result = await self._fetch_comfy_api(sku)
-            if result:
-                logger.info(
-                    "Scraped comfy.ua via API: sku=%s price=%s avail=%s title=%.50s",
-                    sku,
-                    result.price,
-                    result.availability,
-                    result.title,
-                )
-                return result
-            logger.warning("comfy.ua API failed for sku=%s, falling back to browser", sku)
-        html = await self._fetch_with_camoufox(
-            url, wait_selector='[class*="price"], script[type="application/ld+json"]'
-        )
-        if not html or self._is_incapsula_blocked(html):
-            html = await self._fetch_with_browser(
-                url,
-                wait_selector='[class*="price"], script[type="application/ld+json"]',
-            )
-        if not html:
-            logger.warning("comfy.ua all methods failed: %s", url)
-            return None
-        result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
-        if result and result.article:
-            sku_cache[url_key] = result.article
-            _save_comfy_sku_cache(sku_cache)
-            logger.info("comfy.ua cached sku=%s for url_key=%s", result.article, url_key)
-        if result:
-            logger.info(
-                "Scraped comfy.ua via browser: price=%s avail=%s title=%.50s",
-                result.price,
-                result.availability,
-                result.title,
-            )
-        return result
-
-    async def _fetch_comfy_api(self, sku: str) -> Optional[ScrapedProduct]:
-        try:
-            payload = {
-                "skus": [sku],
-                "include": ["prices", "remains", "images"],
-            }
-            async with httpx.AsyncClient(
-                timeout=self._timeout, headers=_COMFY_API_HEADERS
-            ) as client:
-                response = await client.post(
-                    _COMFY_API_URL,
-                    params={"storeId": "5", "cityId": "506"},
-                    json=payload,
-                )
-                response.raise_for_status()
-                data = response.json()
-            items = data.get("items", [])
-            if not items:
-                return None
-            item = items[0]
-            prices = item.get("prices", {})
-            remains = item.get("remains", {})
-            flags = remains.get("flags", {})
-            is_available = flags.get("isAvailable", False)
-            images = item.get("images", [])
-            image_url = ("https://comfy.ua" + images[0]["url"]) if images else None
-            price = prices.get("price")
-            old_price = prices.get("oldPrice")
-            return ScrapedProduct(
-                title=item.get("name", ""),
-                price=float(price) if price else None,
-                rrp_price=float(old_price) if old_price and old_price != price else None,
-                article=str(item.get("sku", "")),
-                availability="in_stock" if is_available else "out_of_stock",
-                image_url=image_url,
-                raw_data={"source": "comfy_api", "sku": item.get("sku")},
-            )
-        except Exception as e:
-            logger.warning("comfy.ua API request failed for sku=%s: %s", sku, e)
-        return None
+        return await strategy.scrape(self, url)
 
     async def _fetch_with_impersonation(self, url: str) -> Optional[str]:
         try:
@@ -561,85 +268,6 @@ class ProductScraper:
         except Exception as e:
             logger.warning("Impersonated fetch failed for %s: %s", url, e)
             self._note_failure(FailureKind.TRANSIENT, type(e).__name__)
-        return None
-
-    async def _fetch_with_camoufox(
-        self, url: str, wait_selector: Optional[str] = None
-    ) -> Optional[str]:
-        async with _BROWSER_SEMAPHORE:
-            try:
-                from camoufox.async_api import AsyncCamoufox
-
-                async with AsyncCamoufox(headless=True, geoip=True, locale="uk-UA") as browser:
-                    context = await browser.new_context(locale="uk-UA")
-                    cookies = _load_comfy_cookies()
-                    if cookies:
-                        await context.add_cookies(cookies)
-                    page = await context.new_page()
-                    await page.goto(
-                        url, wait_until="domcontentloaded", timeout=self._timeout * 1000
-                    )
-                    if wait_selector:
-                        try:
-                            await page.wait_for_selector(wait_selector, timeout=15_000)
-                        except Exception:
-                            await page.wait_for_timeout(5000)
-                    else:
-                        await page.wait_for_load_state("networkidle", timeout=self._timeout * 1000)
-                        await page.wait_for_timeout(2000)
-                    html = await page.content()
-                    saved = await context.cookies()
-                    if saved:
-                        _save_comfy_cookies(saved)
-                    if html and not self._is_incapsula_blocked(html):
-                        return html
-                    logger.warning("Camoufox still blocked for %s", url)
-            except Exception as e:
-                logger.warning("Camoufox fetch failed for %s: %s", url, e)
-        return None
-
-    async def _fetch_with_browser(
-        self, url: str, wait_selector: Optional[str] = None
-    ) -> Optional[str]:
-        async with _BROWSER_SEMAPHORE:
-            try:
-                from playwright.async_api import async_playwright
-
-                async with async_playwright() as p:
-                    browser = await p.chromium.launch(
-                        headless=True,
-                        args=[
-                            "--no-sandbox",
-                            "--disable-blink-features=AutomationControlled",
-                        ],
-                    )
-                    context = await browser.new_context(
-                        user_agent=random.choice(_USER_AGENTS),
-                        locale="uk-UA",
-                        viewport={"width": 1920, "height": 1080},
-                    )
-                    page = await context.new_page()
-                    await page.add_init_script(
-                        'Object.defineProperty(navigator, "webdriver", {get: () => undefined});'
-                    )
-                    await page.goto(
-                        url, wait_until="domcontentloaded", timeout=self._timeout * 1000
-                    )
-                    if wait_selector:
-                        try:
-                            await page.wait_for_selector(wait_selector, timeout=15_000)
-                        except Exception:
-                            await page.wait_for_timeout(5000)
-                    else:
-                        await page.wait_for_load_state("networkidle", timeout=self._timeout * 1000)
-                        await page.wait_for_timeout(2000)
-                    html = await page.content()
-                    await browser.close()
-                    if html and not self._is_incapsula_blocked(html):
-                        return html
-                    logger.warning("Browser fetch still blocked for %s", url)
-            except Exception as e:
-                logger.warning("Browser fetch failed for %s: %s", url, e)
         return None
 
     async def _fetch(self, url: str) -> Optional[str]:
@@ -680,261 +308,6 @@ class ProductScraper:
                 await asyncio.sleep(random.uniform(1.0, 2.0))
         return None
 
-    def _from_parser_canvas(self, html: str) -> Optional[ScrapedProduct]:
-        try:
-            import io as _io
-            import ddddocr
-            import PIL.Image
-
-            blocks = re.findall(r"const data = (\[\[.*?\]\])\s*;", html, re.DOTALL)
-            if not blocks:
-                return None
-
-            data = json.loads(blocks[0])
-            height = len(data)
-            width = len(data[0]) if height > 0 else 0
-            if not width or not height:
-                return None
-
-            img = PIL.Image.new("RGB", (width, height))
-            pixels = img.load()
-            for y in range(height):
-                for x in range(width):
-                    pixels[x, y] = tuple(data[y][x])
-
-            img = img.resize((width * 3, height * 3), PIL.Image.LANCZOS)
-            buf = _io.BytesIO()
-            img.save(buf, format="PNG")
-
-            ocr = ddddocr.DdddOcr(show_ad=False)
-            text = ocr.classification(buf.getvalue())
-            digits = re.sub(r"\D", "", text or "")
-            if len(digits) >= 2:
-                digits = digits[:-1]
-            price = float(digits) if digits else None
-        except Exception as e:
-            logger.error("parser.ua canvas extraction failed: %s", e)
-            return None
-
-        try:
-            page = Selector(html)
-            h1 = page.css("h1").first
-            title = h1.text.strip() if h1 else ""
-            if not title:
-                og = page.css('meta[property="og:title"]').first
-                title = (og.attrib.get("content") or "") if og else ""
-            if title:
-                title = re.sub(r"\s*—.*$", "", title).strip()
-
-            availability = "unknown"
-            avail_el = page.css('[itemprop="availability"]').first
-            if avail_el:
-                val = (
-                    avail_el.attrib.get("href")
-                    or avail_el.attrib.get("content")
-                    or avail_el.text
-                    or ""
-                ).strip()
-                if val:
-                    availability = _normalize_availability(val)
-
-            article = None
-            articul_el = page.css(".articul").first
-            if articul_el:
-                raw = (articul_el.text or "").strip()
-                article = re.sub(
-                    r"^(Код|Артикул|SKU|Code)[:：\s]+", "", raw, flags=re.IGNORECASE
-                ).strip()
-                if not article or len(article) > 50:
-                    article = None
-
-            description = None
-            desc_el = page.css(".pp_short_description").first
-            if desc_el:
-                raw_desc = (desc_el.text or "").strip()
-                if raw_desc:
-                    description = raw_desc[:500]
-
-            image = None
-            og_img = page.css('meta[property="og:image"]').first
-            if og_img:
-                image = og_img.attrib.get("content")
-        except Exception as e:
-            logger.error("parser.ua page parse failed: %s", e)
-            title = ""
-            availability = "unknown"
-            article = None
-            description = None
-            image = None
-
-        return ScrapedProduct(
-            title=title or "parser.ua product",
-            price=price,
-            article=article,
-            availability=availability,
-            image_url=image,
-            description=description,
-            raw_data={"source": "parser_canvas"},
-        )
-
-    def _from_exe_canvas(self, html: str) -> Optional[ScrapedProduct]:
-        try:
-            import io as _io
-            import ddddocr
-            import PIL.Image
-
-            blocks = re.findall(r"const data = (\[\[.*?\]\])\s*;", html, re.DOTALL)
-            if not blocks:
-                return None
-
-            data = json.loads(blocks[0])
-            height = len(data)
-            width = len(data[0]) if height > 0 else 0
-            if not width or not height:
-                return None
-
-            img = PIL.Image.new("RGB", (width, height))
-            pixels = img.load()
-            for y in range(height):
-                for x in range(width):
-                    pixels[x, y] = tuple(data[y][x])
-
-            img = img.resize((width * 3, height * 3), PIL.Image.LANCZOS)
-            buf = _io.BytesIO()
-            img.save(buf, format="PNG")
-
-            ocr = ddddocr.DdddOcr(show_ad=False)
-            text = ocr.classification(buf.getvalue())
-            digits = re.sub(r"\D", "", text or "")
-            if len(digits) >= 2:
-                digits = digits[:-1]
-            price = float(digits) if digits else None
-        except Exception as e:
-            logger.error("exe.ua canvas extraction failed: %s", e)
-            return None
-
-        try:
-            page = Selector(html)
-            h1 = page.css("h1").first
-            title = h1.text.strip() if h1 else ""
-            if not title:
-                og = page.css('meta[property="og:title"]').first
-                title = (og.attrib.get("content") or "") if og else ""
-
-            availability = "unknown"
-            avail_el = page.css('[itemprop="availability"]').first
-            if avail_el:
-                val = (
-                    avail_el.attrib.get("href")
-                    or avail_el.attrib.get("content")
-                    or avail_el.text
-                    or ""
-                ).strip()
-                if val:
-                    availability = _normalize_availability(val)
-        except Exception as e:
-            logger.error("exe.ua page parse failed: %s", e)
-            title = ""
-            availability = "unknown"
-
-        return ScrapedProduct(
-            title=title or "exe.ua product",
-            price=price,
-            availability=availability,
-            raw_data={"source": "exe_canvas"},
-        )
-
-    def _from_wo_css(self, html: str) -> Optional[ScrapedProduct]:
-        try:
-            page = Selector(html)
-            price = None
-            for sel in (
-                "h3.special-price",
-                ".special-price",
-                "h3.product-price",
-                '[class*="PriceAndBuy__price-new"]',
-                '[class*="price-current"]',
-            ):
-                el = page.css(sel).first
-                if el:
-                    price = _clean_price(el.text)
-                    if price:
-                        logger.debug("wo/lifestore %r → price=%s", sel, price)
-                        break
-            if not price:
-                return None
-            h1 = page.css("h1").first
-            title = h1.text.strip() if h1 else ""
-            if not title:
-                og = page.css('meta[property="og:title"]').first
-                title = (og.attrib.get("content") or "") if og else ""
-            if not title:
-                return None
-            availability = "unknown"
-            avail_el = page.css('[itemprop="availability"]').first
-            if avail_el:
-                val = (
-                    avail_el.attrib.get("href")
-                    or avail_el.attrib.get("content")
-                    or avail_el.text
-                    or ""
-                ).strip()
-                if val:
-                    availability = _normalize_availability(val)
-            if availability == "unknown":
-                for el in page.css("button,a"):
-                    if any(
-                        w in (el.text or "").lower()
-                        for w in (
-                            "купити",
-                            "в кошик",
-                            "замовити",
-                            "в 1 клік",
-                            "add to cart",
-                        )
-                    ):
-                        availability = "in_stock"
-                        break
-            if availability == "unknown":
-                for s in page.css('script[type="application/ld+json"]'):
-                    try:
-                        d = json.loads(s.text)
-                        cands = d.get("@graph", [d]) if isinstance(d, dict) else d
-                        if not isinstance(cands, list):
-                            cands = [cands]
-                        for item in cands:
-                            if isinstance(item, dict) and item.get("@type") in (
-                                "Product",
-                                "product",
-                            ):
-                                offers = item.get("offers", {})
-                                if isinstance(offers, list):
-                                    offers = offers[0] if offers else {}
-                                avail = offers.get("availability", "")
-                                if avail:
-                                    availability = _normalize_availability(avail)
-                                    break
-                    except Exception:
-                        pass
-            og_img = page.css('meta[property="og:image"]').first
-            image = og_img.attrib.get("content") if og_img else None
-            logger.debug(
-                "wo/lifestore CSS extracted: price=%s avail=%s title=%.50s",
-                price,
-                availability,
-                title,
-            )
-            return ScrapedProduct(
-                title=title,
-                price=price,
-                availability=availability,
-                image_url=image,
-                raw_data={"source": "wo_css"},
-            )
-        except Exception as e:
-            logger.error("wo.ua CSS extraction failed: %s", e)
-        return None
-
     def _from_jsonld(self, html: str) -> Optional[ScrapedProduct]:
         try:
             page = Selector(html)
@@ -970,11 +343,11 @@ class ProductScraper:
         price = rrp_price = availability = None
         offers = data.get("offers")
         if isinstance(offers, list):
-            offers = _pick_offer(offers)
+            offers = _pick_offer(offers, data.get("url"))
         if isinstance(offers, dict):
             if "aggregateoffer" in _offer_type(offers):
                 nested = offers.get("offers")
-                best = _pick_offer(nested) if isinstance(nested, list) else None
+                best = _pick_offer(nested, data.get("url")) if isinstance(nested, list) else None
                 if best:
                     price = _clean_price(best.get("price"))
                     offers = {**offers, **best}
@@ -987,6 +360,8 @@ class ProductScraper:
                     _LIST_PRICE_TYPES = {
                         "https://schema.org/listprice",
                         "https://schema.org/msrp",
+                        "https://schema.org/strikethroughprice",
+                        "strikethroughprice",
                         "listprice",
                         "msrp",
                     }
@@ -1017,6 +392,8 @@ class ProductScraper:
                     _LIST_PRICE_TYPES = {
                         "https://schema.org/listprice",
                         "https://schema.org/msrp",
+                        "https://schema.org/strikethroughprice",
+                        "strikethroughprice",
                         "listprice",
                         "msrp",
                     }

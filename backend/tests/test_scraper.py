@@ -6,6 +6,8 @@ from app.services.scraping.product_scraper import (
     _normalize_availability,
 )
 from app.services.scraping.partner_detector import PartnerDetector
+from app.services.scraping.shops.exe_ua import extract_exe_canvas
+from app.services.scraping.shops.parser_ua import extract_parser_canvas
 
 
 def testCleanPriceNone():
@@ -137,7 +139,7 @@ def testFromMetaReturnsNoneNoTitle():
 
 
 def testFromExeCanvasNoData():
-    assert ProductScraper()._from_exe_canvas("<html><body>no canvas</body></html>") is None
+    assert extract_exe_canvas("<html><body>no canvas</body></html>") is None
 
 
 def testFromExeCanvasExtractsPrice():
@@ -167,7 +169,7 @@ def testFromExeCanvasExtractsPrice():
         "sys.modules",
         {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image},
     ):
-        result = ProductScraper()._from_exe_canvas(html)
+        result = extract_exe_canvas(html)
     assert result is not None
     assert result.price == 2686.0
     assert result.availability == "in_stock"
@@ -203,7 +205,7 @@ def testPartnerDetectorRecognizesParserUa():
 
 
 def testFromParserCanvasNoData():
-    assert ProductScraper()._from_parser_canvas("<html><body>no canvas</body></html>") is None
+    assert extract_parser_canvas("<html><body>no canvas</body></html>") is None
 
 
 def testFromParserCanvasExtractsAllFields(parserUaCanvasHtml):
@@ -226,7 +228,7 @@ def testFromParserCanvasExtractsAllFields(parserUaCanvasHtml):
         "sys.modules",
         {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image},
     ):
-        result = ProductScraper()._from_parser_canvas(parserUaCanvasHtml)
+        result = extract_parser_canvas(parserUaCanvasHtml)
 
     assert result is not None
     assert result.price == 99900.0
@@ -261,7 +263,7 @@ def testFromParserCanvasTitleStripsTrailingSuffix(parserUaCanvasHtml):
         "sys.modules",
         {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image},
     ):
-        result = ProductScraper()._from_parser_canvas(parserUaCanvasHtml)
+        result = extract_parser_canvas(parserUaCanvasHtml)
 
     assert result is not None
     assert "—" not in result.title
@@ -302,7 +304,7 @@ def testFromParserCanvasOutOfStock():
         "sys.modules",
         {"ddddocr": mock_ddddocr, "PIL": mock_pil, "PIL.Image": mock_pil_image},
     ):
-        result = ProductScraper()._from_parser_canvas(html)
+        result = extract_parser_canvas(html)
 
     assert result is not None
     assert result.availability == "out_of_stock"
@@ -315,7 +317,7 @@ def testFromParserCanvasNoCanvasFallsThrough():
 <h1>Some Product</h1>
 <link itemprop="availability" href="http://schema.org/InStock" />
 </body></html>"""
-    result = ProductScraper()._from_parser_canvas(html)
+    result = extract_parser_canvas(html)
     assert result is None
 
 
@@ -349,7 +351,10 @@ def testScrapeParserUaRoutesCorrectly():
             "_fetch_with_impersonation",
             new=AsyncMock(return_value=html_content),
         ),
-        patch.object(scraper, "_from_parser_canvas", return_value=mock_canvas_result),
+        patch(
+            "app.services.scraping.shops.parser_ua.extract_parser_canvas",
+            return_value=mock_canvas_result,
+        ),
         patch.object(scraper, "_domain_delay", new=AsyncMock()),
     ):
         result = asyncio.get_event_loop().run_until_complete(
@@ -372,24 +377,58 @@ def _jsonldHtml(data):
     )
 
 
-def testFromJsonldOffersListPicksLowestInStock():
+def testFromJsonldOffersListPicksOfferOfThisPage():
+    html = _jsonldHtml(
+        {
+            "@type": "Product",
+            "name": "Item",
+            "url": "https://shop.com/p/1/",
+            "offers": [
+                {"@type": "Offer", "url": "https://shop.com/p/2/", "price": "2476"},
+                {"@type": "Offer", "url": "https://shop.com/p/1", "price": "2699"},
+            ],
+        }
+    )
+    assert ProductScraper()._from_jsonld(html).price == 2699.0
+
+
+def testFromJsonldOffersListWithoutUrlsPicksFirstInStock():
     html = _jsonldHtml(
         {
             "@type": "Product",
             "name": "Item",
             "offers": [
-                {"@type": "Offer", "price": "15499", "availability": "https://schema.org/InStock"},
                 {
                     "@type": "Offer",
                     "price": "9999",
                     "availability": "https://schema.org/OutOfStock",
                 },
+                {"@type": "Offer", "price": "15499", "availability": "https://schema.org/InStock"},
                 {"@type": "Offer", "price": "12999", "availability": "https://schema.org/InStock"},
             ],
         }
     )
     result = ProductScraper()._from_jsonld(html)
-    assert result.price == 12999.0 and result.availability == "in_stock"
+    assert result.price == 15499.0 and result.availability == "in_stock"
+
+
+def testFromJsonldStrikethroughPriceBecomesRrp():
+    html = _jsonldHtml(
+        {
+            "@type": "Product",
+            "name": "Item",
+            "offers": {
+                "@type": "Offer",
+                "price": 2699,
+                "priceSpecification": [
+                    {"priceType": "https://schema.org/StrikethroughPrice", "price": 3359},
+                    {"price": 2564, "validForMemberTier": {"@id": "#card"}},
+                ],
+            },
+        }
+    )
+    result = ProductScraper()._from_jsonld(html)
+    assert result.price == 2699.0 and result.rrp_price == 3359.0
 
 
 def testFromJsonldAggregateOfferHighPriceIsNotRrp():
