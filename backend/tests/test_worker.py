@@ -180,3 +180,28 @@ async def testScrapeLinkPriceChangeSendsTelegram():
         await _async_scrape_item_link(1)
 
     mock_tg.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkInStockWithoutPriceKeepsRecord():
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink()
+    scraped = ScrapedProduct(title="Product", price=None, availability="in_stock")
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=link)
+
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=scraped,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+    ):
+        await _async_scrape_item_link(1)
+
+    mock_notify.assert_awaited_once()
+    db.execute.assert_not_awaited()
+    db.commit.assert_not_awaited()

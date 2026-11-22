@@ -477,8 +477,15 @@ async def _async_scrape_item_link(link_id: int) -> None:
             "in_stock"
         ) or scraped.availability == "in_stock"
 
-        if price_val is None and is_available and not suppress_telegram_notifications:
-            await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
+        if price_val is None and is_available:
+            logger.warning(
+                "scrape_item_link: price not found for link_id=%s url=%s, keeping previous record",
+                link_id,
+                link.partner_url,
+            )
+            if not suppress_telegram_notifications:
+                await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
+            return
 
         result = await db.execute(
             select(ItemPrice).where(
