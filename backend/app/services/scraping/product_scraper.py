@@ -202,6 +202,21 @@ class ProductScraper:
         self._domain_last_request: dict[str, float] = {}
 
     async def _domain_delay(self, url: str) -> None:
+        from app.services.scraping.rate_limiter import DomainRateLimitedError, reserve_slot
+
+        try:
+            wait = reserve_slot(url)
+        except DomainRateLimitedError:
+            raise
+        except Exception as exc:
+            logger.warning("Domain rate limiter unavailable, using local delay: %s", exc)
+            await self._local_domain_delay(url)
+            return
+        if wait > 0:
+            logger.debug("Domain rate limit: waiting %.1fs for %s", wait, url)
+            await asyncio.sleep(wait)
+
+    async def _local_domain_delay(self, url: str) -> None:
         import time
 
         domain = urlparse(url).netloc

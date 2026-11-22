@@ -359,3 +359,23 @@ async def testScrapeLinkInvalidPriceRejected():
     assert existing_price.price == Decimal("12999")
     assert "Некоректна" in mock_notify.await_args.args[0]
     assert link.consecutive_failures == 1
+
+
+def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
+    from app.services.scraping.rate_limiter import DomainRateLimitedError
+    from app.tasks.worker import scrape_item_link
+
+    with (
+        patch(
+            "app.tasks.worker._async_scrape_item_link",
+            new_callable=AsyncMock,
+            side_effect=DomainRateLimitedError("busy"),
+        ),
+        patch.object(scrape_item_link, "apply_async") as mock_requeue,
+        patch.object(scrape_item_link, "retry") as mock_retry,
+    ):
+        scrape_item_link.run(7)
+
+    mock_requeue.assert_called_once()
+    assert mock_requeue.call_args.kwargs["args"] == [7]
+    mock_retry.assert_not_called()

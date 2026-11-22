@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import random
+from collections import defaultdict
 from typing import Optional
 
 from celery import Celery
@@ -7,6 +9,7 @@ from celery.schedules import crontab
 
 from app.core.config import settings
 from app.core.logging_config import setup_logging
+from app.services.scraping.rate_limiter import DomainRateLimitedError, domain_of
 
 setup_logging()
 
@@ -15,6 +18,12 @@ logger = logging.getLogger(__name__)
 
 class ScrapeEmptyError(Exception):
     pass
+
+
+def _requeue_rate_limited(task, obj_id: int, exc: Exception) -> None:
+    countdown = random.uniform(60, 180)
+    logger.info("%s id=%s requeued in %.0fs: %s", task.name, obj_id, countdown, exc)
+    task.apply_async(args=[obj_id], countdown=countdown)
 
 
 def _increment_scrape_progress():
@@ -76,6 +85,8 @@ def scrape_product_url(self, product_url_id: int):
     try:
         asyncio.run(_async_scrape(product_url_id))
         _increment_scrape_progress()
+    except DomainRateLimitedError as exc:
+        _requeue_rate_limited(scrape_product_url, product_url_id, exc)
     except Exception as exc:
         if self.request.retries >= self.max_retries:
             logger.error(
@@ -280,6 +291,30 @@ async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
                 await _notify_admins_error(msg)
 
 
+def _spread_schedule(jobs: list, window: int) -> list:
+    """Interleave jobs by domain and spread them evenly over the window."""
+    by_domain = defaultdict(list)
+    for task, obj_id, url in jobs:
+        by_domain[domain_of(url)].append((task, obj_id))
+    queues = list(by_domain.values())
+    random.shuffle(queues)
+
+    ordered = []
+    while queues:
+        for queue in list(queues):
+            ordered.append(queue.pop(0))
+            if not queue:
+                queues.remove(queue)
+
+    if not ordered:
+        return []
+    step = window / len(ordered)
+    return [
+        (task, obj_id, i * step + random.uniform(0, step))
+        for i, (task, obj_id) in enumerate(ordered)
+    ]
+
+
 async def _async_refresh_all(task_id: int = 0) -> None:
     from datetime import datetime, timezone
     from sqlalchemy import select
@@ -291,18 +326,20 @@ async def _async_refresh_all(task_id: int = 0) -> None:
     try:
         async with AsyncSessionLocal() as db:
             result = await db.execute(
-                select(ProductURL.id)
+                select(ProductURL.id, ProductURL.url)
                 .join(ProductData, ProductData.product_url_id == ProductURL.id)
                 .join(URLMatch, URLMatch.product_data_id == ProductData.id)
                 .where(URLMatch.is_confirmed.is_(True))
                 .distinct()
             )
-            url_ids = [row[0] for row in result.all()]
+            url_rows = result.all()
 
             link_result = await db.execute(
-                select(ItemPartnerLink.id).where(ItemPartnerLink.is_active.is_(True))
+                select(ItemPartnerLink.id, ItemPartnerLink.partner_url).where(
+                    ItemPartnerLink.is_active.is_(True)
+                )
             )
-            link_ids = [row[0] for row in link_result.all()]
+            link_rows = link_result.all()
     except Exception as exc:
         logger.error("_async_refresh_all: DB query failed: %s", exc)
         await _notify_admins_error(
@@ -310,8 +347,12 @@ async def _async_refresh_all(task_id: int = 0) -> None:
         )
         return
 
-    BATCH_SIZE = 50
-    total = len(url_ids) + len(link_ids)
+    jobs = []
+    for url_id, url in url_rows:
+        jobs.append((scrape_product_url, url_id, url))
+    for link_id, url in link_rows:
+        jobs.append((scrape_item_link, link_id, url))
+    total = len(jobs)
 
     from app.core.redis import get_redis
 
@@ -322,16 +363,14 @@ async def _async_refresh_all(task_id: int = 0) -> None:
     r.expire("scrape_progress_done", 7200)
     r.close()
 
-    for i, url_id in enumerate(url_ids):
-        scrape_product_url.apply_async(args=[url_id], countdown=(i // BATCH_SIZE) * 30)
-
-    for i, link_id in enumerate(link_ids):
-        scrape_item_link.apply_async(args=[link_id], countdown=(i // BATCH_SIZE) * 30)
+    for task, obj_id, countdown in _spread_schedule(jobs, settings.SCRAPE_SPREAD_SECONDS):
+        task.apply_async(args=[obj_id], countdown=countdown)
 
     logger.info(
-        "_async_refresh_all: queued %s product URLs + %s partner links (batched)",
-        len(url_ids),
-        len(link_ids),
+        "_async_refresh_all: queued %s product URLs + %s partner links over %ss",
+        len(url_rows),
+        len(link_rows),
+        settings.SCRAPE_SPREAD_SECONDS,
     )
 
     if task_id:
@@ -360,6 +399,8 @@ def scrape_item_link(self, link_id: int):
     try:
         asyncio.run(_async_scrape_item_link(link_id, final_attempt=final_attempt))
         _increment_scrape_progress()
+    except DomainRateLimitedError as exc:
+        _requeue_rate_limited(scrape_item_link, link_id, exc)
     except Exception as exc:
         if final_attempt:
             logger.error("scrape_item_link exhausted retries for link_id=%s: %s", link_id, exc)
@@ -511,6 +552,8 @@ async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> N
         )
         try:
             scraped = await scraper.scrape(link.partner_url)
+        except DomainRateLimitedError:
+            raise
         except Exception as exc:
             logger.error(
                 "scrape_item_link: exception for link_id=%s url=%s: %s",

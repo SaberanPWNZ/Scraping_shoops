@@ -1,4 +1,4 @@
-from typing import List
+from typing import Dict, List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     LINK_FAILURE_ALERT_THRESHOLD: int = 3
     LINK_STALE_HOURS: int = 6
 
+    SCRAPE_DOMAIN_MIN_INTERVAL: float = 3.0
+    SCRAPE_DOMAIN_JITTER: float = 2.0
+    SCRAPE_DOMAIN_MAX_WAIT: int = 120
+    SCRAPE_DOMAIN_INTERVALS: str = ""
+    SCRAPE_SPREAD_SECONDS: int = 45 * 60
+
     GOOGLE_SHEET_ID: str = ""
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""
@@ -61,6 +67,19 @@ class Settings(BaseSettings):
         if not raw:
             return []
         return [int(i.strip()) for i in raw.split(",") if i.strip()]
+
+    @property
+    def scrape_domain_intervals(self) -> Dict[str, float]:
+        result: Dict[str, float] = {}
+        for pair in self.SCRAPE_DOMAIN_INTERVALS.split(","):
+            domain, sep, value = pair.partition("=")
+            if not sep:
+                continue
+            try:
+                result[domain.strip().lower()] = float(value)
+            except ValueError:
+                continue
+        return result
 
     @property
     def DATABASE_URL(self) -> str:
