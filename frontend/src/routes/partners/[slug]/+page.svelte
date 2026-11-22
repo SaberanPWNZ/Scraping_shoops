@@ -4,6 +4,7 @@
   import { page } from '$app/stores';
   import { onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
+  import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
 
   $: slug = $page.params.slug as string;
@@ -266,6 +267,7 @@
                 <th class="pb-3 font-medium text-right">Ціна партнера</th>
                 <th class="pb-3 font-medium text-right">РРЦ</th>
                 <th class="pb-3 font-medium">Наявність</th>
+                <th class="pb-3 font-medium">Парсинг</th>
                 <th class="pb-3 font-medium"></th>
               </tr>
             </thead>
@@ -300,6 +302,15 @@
                         {item.availability === 'in_stock' ? 'Є в наявності' : 'Немає'}
                       </span>
                     {/if}
+                  </td>
+                  <td class="py-3">
+                    <LinkHealthBadge
+                      health={item.health}
+                      lastError={item.last_error}
+                      lastSuccessAt={item.last_success_at}
+                      lastAttemptAt={item.last_attempt_at}
+                      consecutiveFailures={item.consecutive_failures}
+                    />
                   </td>
                   <td class="py-3 text-right">
                     {#if item.item_id}
