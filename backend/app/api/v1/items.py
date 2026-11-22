@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.services.link_health import link_health_fields
 from app.domain.models.item import (
     Item,
     ItemPrice,
@@ -65,6 +66,11 @@ class PartnerPriceOut(BaseModel):
     partner_url: Optional[str] = None
     partner_article: Optional[str] = None
     last_checked: Optional[datetime] = None
+    health: Optional[str] = None
+    last_attempt_at: Optional[datetime] = None
+    last_success_at: Optional[datetime] = None
+    last_error: Optional[str] = None
+    consecutive_failures: int = 0
 
 
 class ItemDetailOut(BaseModel):
@@ -495,6 +501,7 @@ async def get_item(
                 partner_url=link.partner_url,
                 partner_article=link.partner_article,
                 last_checked=ip.last_checked if ip else None,
+                **link_health_fields(link),
             )
         )
 

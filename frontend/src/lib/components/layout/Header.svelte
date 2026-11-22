@@ -4,6 +4,9 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
+  import { linkProblems, failingLinkCount } from '$lib/stores/linkProblems';
+
+  const LINK_PROBLEMS_REFRESH_MS = 5 * 60 * 1000;
 
   let scrolled = false;
   let mobileOpen = false;
@@ -11,8 +14,17 @@
   onMount(() => {
     const handleScroll = () => { scrolled = window.scrollY > 20; };
     window.addEventListener('scroll', handleScroll, { passive: true });
-    if ($isAuthenticated) currentUser.load();
-    return () => window.removeEventListener('scroll', handleScroll);
+    if ($isAuthenticated) {
+      currentUser.load();
+      linkProblems.load();
+    }
+    const problemsTimer = setInterval(() => {
+      if ($isAuthenticated) linkProblems.load();
+    }, LINK_PROBLEMS_REFRESH_MS);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      clearInterval(problemsTimer);
+    };
   });
 
   $: if ($page.url.pathname) mobileOpen = false;
@@ -21,6 +33,7 @@
   function handleLogout() {
     authStore.logout();
     currentUser.clear();
+    linkProblems.clear();
     goto('/login');
   }
 
@@ -75,6 +88,17 @@
                     {/each}
                 </div>
 
+                {#if $failingLinkCount > 0}
+                    <a
+                        href="/link-health"
+                        title="Прив'язки, що не оновлюються"
+                        class="flex items-center gap-1.5 px-2.5 py-1.5 mr-2 text-xs font-bold text-red-300 bg-red-500/10 border border-red-500/30 hover:bg-red-500/20 rounded-lg transition-colors"
+                    >
+                        <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
+                        {$failingLinkCount}
+                    </a>
+                {/if}
+
                 <button
                     on:click={handleLogout}
                     class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-red-400 border border-transparent hover:border-red-500/20 hover:bg-red-500/8 rounded-lg transition-all duration-200"
@@ -115,6 +139,15 @@
                         {isActive(link.href) ? 'text-white bg-violet-600/20 border border-violet-500/30' : 'text-slate-400 hover:text-white hover:bg-white/5'}"
                 >{link.label}</a>
             {/each}
+            {#if $failingLinkCount > 0}
+                <a
+                    href="/link-health"
+                    class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-red-300 bg-red-500/10 border border-red-500/30"
+                >
+                    <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
+                    Не оновлюються: {$failingLinkCount}
+                </a>
+            {/if}
             <button
                 on:click={handleLogout}
                 class="w-full text-left flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"

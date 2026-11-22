@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     PRICE_MAX_VALUE: float = 5_000_000
     PRICE_CONFIRM_TTL: int = 3 * 60 * 60
 
+    LINK_FAILURE_ALERT_THRESHOLD: int = 3
+    LINK_STALE_HOURS: int = 6
+
     GOOGLE_SHEET_ID: str = ""
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""

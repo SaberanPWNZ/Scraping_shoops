@@ -122,6 +122,11 @@ class ItemPartnerLink(Base):
     partner_url = Column(String(500), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
 
+    last_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    last_success_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(String(300), nullable=True)
+    consecutive_failures = Column(Integer, default=0, server_default="0", nullable=False)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
         DateTime(timezone=True),

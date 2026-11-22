@@ -27,6 +27,10 @@ def _makeLink(url="https://shop.com/product", item_id=1, partner_id=2):
     link.item_id = item_id
     link.partner_id = partner_id
     link.partner_article = "ART-001"
+    link.consecutive_failures = 0
+    link.last_error = None
+    link.last_success_at = None
+    link.last_attempt_at = None
     return link
 
 
@@ -125,11 +129,37 @@ async def testScrapeLinkNoDataRaisesScrapeEmptyError():
         with pytest.raises(ScrapeEmptyError):
             await _async_scrape_item_link(1)
 
-    db.commit.assert_not_awaited()
+    db.commit.assert_awaited_once()
+    assert link.consecutive_failures == 1
+    assert link.last_attempt_at is not None
 
 
 @pytest.mark.asyncio
-async def testScrapeLinkExceptionSkipsCommitAndNotifies():
+async def testScrapeLinkNoDataIntermediateRetryDoesNotCountFailure():
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink()
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=link)
+
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
+    ):
+        with pytest.raises(ScrapeEmptyError):
+            await _async_scrape_item_link(1, final_attempt=False)
+
+    assert link.consecutive_failures == 0
+    assert link.last_error is not None
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkExceptionRecordsFailureWithoutAlert():
     from app.tasks.worker import _async_scrape_item_link
 
     link = _makeLink()
@@ -148,8 +178,36 @@ async def testScrapeLinkExceptionSkipsCommitAndNotifies():
     ):
         await _async_scrape_item_link(1)
 
-    db.commit.assert_not_awaited()
+    db.commit.assert_awaited_once()
+    mock_notify.assert_not_awaited()
+    assert link.consecutive_failures == 1
+    assert "timeout" in link.last_error
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkAlertsOnceAtFailureThreshold():
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink()
+    link.consecutive_failures = 2
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=link)
+
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch(
+            "app.services.scraping.product_scraper.ProductScraper.scrape",
+            new_callable=AsyncMock,
+            side_effect=ConnectionError("timeout"),
+        ),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+    ):
+        await _async_scrape_item_link(1)
+        await _async_scrape_item_link(1)
+
+    assert link.consecutive_failures == 4
     mock_notify.assert_awaited_once()
+    assert "не оновлюється" in mock_notify.await_args.args[0]
 
 
 @pytest.mark.asyncio
@@ -210,9 +268,32 @@ async def testScrapeLinkInStockWithoutPriceKeepsRecord():
     ):
         await _async_scrape_item_link(1)
 
-    mock_notify.assert_awaited_once()
+    mock_notify.assert_not_awaited()
     db.execute.assert_not_awaited()
-    db.commit.assert_not_awaited()
+    db.commit.assert_awaited_once()
+    assert link.consecutive_failures == 1
+    assert link.last_error == "Ціну не знайдено на сторінці"
+    assert link.last_success_at is None
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkSuccessResetsFailuresAndNotifiesRecovery():
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink()
+    link.consecutive_failures = 5
+    link.last_error = "Ціну не знайдено на сторінці"
+    existing_price = MagicMock(price=Decimal("1000"), is_available=True)
+    scraped = ScrapedProduct(title="Product", price=1000.0, availability="in_stock")
+    db = _dbWithPrice(link, existing_price)
+    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
+    with p_session, p_scrape, p_notify as mock_notify, p_send:
+        await _async_scrape_item_link(1)
+
+    assert link.consecutive_failures == 0
+    assert link.last_error is None
+    assert link.last_success_at is not None
+    assert "знову оновлюється" in mock_notify.await_args.args[0]
 
 
 def _scrapeLinkMocks(db, scraped):
@@ -253,7 +334,7 @@ async def testScrapeLinkSuspiciousPriceWaitsForConfirmation():
     with p_session, p_scrape, p_notify as mock_notify, p_send:
         await _async_scrape_item_link(1)
     assert existing_price.price == Decimal("12999")
-    db.commit.assert_not_awaited()
+    db.commit.assert_awaited_once()
     mock_notify.assert_awaited_once()
 
     db = _dbWithPrice(_makeLink(), existing_price)
@@ -270,10 +351,11 @@ async def testScrapeLinkInvalidPriceRejected():
 
     existing_price = MagicMock(price=Decimal("12999"), is_available=True)
     scraped = ScrapedProduct(title="Product", price=1499912999.0, availability="in_stock")
-    db = _dbWithPrice(_makeLink(), existing_price)
+    link = _makeLink()
+    db = _dbWithPrice(link, existing_price)
     p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
     with p_session, p_scrape, p_notify as mock_notify, p_send:
         await _async_scrape_item_link(1)
     assert existing_price.price == Decimal("12999")
-    db.commit.assert_not_awaited()
     assert "Некоректна" in mock_notify.await_args.args[0]
+    assert link.consecutive_failures == 1

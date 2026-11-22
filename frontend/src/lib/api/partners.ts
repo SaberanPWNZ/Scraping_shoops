@@ -18,6 +18,28 @@ export interface PartnerItem {
     item_id: number;
     item_name: string;
     item_rrp_price: number | null;
+    health: LinkHealth | null;
+    last_attempt_at: string | null;
+    last_success_at: string | null;
+    last_error: string | null;
+    consecutive_failures: number;
+}
+
+export type LinkHealth = 'ok' | 'warning' | 'stale' | 'failing' | 'pending';
+
+export interface LinkProblem {
+    link_id: number;
+    item_id: number;
+    item_name: string;
+    partner_id: number;
+    partner_name: string;
+    partner_slug: string;
+    partner_url: string;
+    health: LinkHealth;
+    last_attempt_at: string | null;
+    last_success_at: string | null;
+    last_error: string | null;
+    consecutive_failures: number;
 }
 
 export interface PartnerDetail extends Partner {
@@ -44,6 +66,7 @@ export const partnersApi = {
     addLink: (partnerId: number, data: { item_id: number; partner_url: string; partner_article?: string }) =>
         api.post<LinkOut>(`/partners/${partnerId}/links`, data),
     deleteLink: (linkId: number) => api.delete(`/partners/links/${linkId}`),
+    problemLinks: () => api.get<LinkProblem[]>('/partners/links/problems'),
     scrapePartner: (partnerId: number) => api.post<{ queued: number }>(`/partners/${partnerId}/scrape`),
     exportCsv: (slug: string) => api.get<Blob>(`/partners/${slug}/csv`, { responseType: 'blob' }),
 };

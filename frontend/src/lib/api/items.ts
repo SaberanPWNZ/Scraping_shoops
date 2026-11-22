@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { LinkHealth } from './partners';
 
 export interface Item {
     id: number;
@@ -29,6 +30,11 @@ export interface PartnerPrice {
     partner_url: string | null;
     partner_article: string | null;
     last_checked: string | null;
+    health: LinkHealth | null;
+    last_attempt_at: string | null;
+    last_success_at: string | null;
+    last_error: string | null;
+    consecutive_failures: number;
 }
 
 export interface ItemDetail extends Item {

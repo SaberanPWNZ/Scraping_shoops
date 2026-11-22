@@ -2,12 +2,13 @@
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { onMount, onDestroy } from 'svelte';
-  import { itemsApi, type ItemDetail, type PriceHistoryPoint, type PartnerInsight } from '$lib/api/items';
+  import { itemsApi, type ItemDetail, type PartnerPrice, type PriceHistoryPoint, type PartnerInsight } from '$lib/api/items';
   import { partnersApi, type Partner } from '$lib/api/partners';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
   import PriceHistoryChart from '$lib/components/PriceHistoryChart.svelte';
+  import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
 
   let item: ItemDetail | null = null;
@@ -98,7 +99,7 @@
   $: staleIds = pollingStartedAt && item
     ? new Set(
         item.partner_prices
-          .filter(pp => pp.partner_url && (!pp.last_checked || new Date(pp.last_checked) < pollingStartedAt!))
+          .filter(pp => pp.partner_url && !attemptedSince(pp, pollingStartedAt!))
           .map(pp => pp.link_id)
       )
     : new Set<number | null>();
@@ -153,7 +154,12 @@
     if (!item || !pollingStartedAt) return false;
     const linked = item.partner_prices.filter(pp => pp.partner_url);
     if (linked.length === 0) return true;
-    return linked.every(pp => pp.last_checked && new Date(pp.last_checked) >= pollingStartedAt!);
+    return linked.every(pp => attemptedSince(pp, pollingStartedAt!));
+  }
+
+  function attemptedSince(pp: PartnerPrice, since: Date): boolean {
+    const at = pp.last_attempt_at ?? pp.last_checked;
+    return !!at && new Date(at) >= since;
   }
 
   async function handleScrape() {
@@ -552,7 +558,18 @@
                     </span>
                   </td>
                   <td class="px-4 py-3 text-xs text-slate-400">
-                    {pp.last_checked ? new Date(pp.last_checked).toLocaleString('uk-UA') : '—'}
+                    <div class="flex flex-col items-start gap-1">
+                      <span>{pp.last_checked ? new Date(pp.last_checked).toLocaleString('uk-UA') : '—'}</span>
+                      {#if pp.link_id && pp.health && pp.health !== 'ok'}
+                        <LinkHealthBadge
+                          health={pp.health}
+                          lastError={pp.last_error}
+                          lastSuccessAt={pp.last_success_at}
+                          lastAttemptAt={pp.last_attempt_at}
+                          consecutiveFailures={pp.consecutive_failures}
+                        />
+                      {/if}
+                    </div>
                   </td>
                   <td class="px-4 py-3">
                     {#if isEditing}

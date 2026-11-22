@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from typing import Optional
 
 from celery import Celery
 from celery.schedules import crontab
@@ -130,16 +131,6 @@ async def _notify_scrape_failure(product_url_id: int) -> None:
     await _notify_admins_error(f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані")
 
 
-async def _notify_link_scrape_failure(link_id: int) -> None:
-    from app.core.database import AsyncSessionLocal
-    from app.domain.models.item import ItemPartnerLink
-
-    async with AsyncSessionLocal() as db:
-        link = await db.get(ItemPartnerLink, link_id)
-        url_str = link.partner_url if link else str(link_id)
-    await _notify_admins_error(f"⚠️ <b>Не оновлено</b>\nURL: {url_str}\nСпроби вичерпані")
-
-
 async def _async_scrape(product_url_id: int) -> None:
     from decimal import Decimal
 
@@ -185,7 +176,7 @@ async def _async_scrape(product_url_id: int) -> None:
         else:
             old_price = product_data.price
             new_price = Decimal(str(scraped.price)) if scraped.price is not None else None
-            if not await _price_passes_guard(
+            if await _price_guard_rejection(
                 "url", product_url_id, old_price, new_price, url_obj.url, notify=False
             ):
                 scraped.price = None
@@ -365,13 +356,13 @@ async def _async_refresh_all(task_id: int = 0) -> None:
     rate_limit="60/m",
 )
 def scrape_item_link(self, link_id: int):
+    final_attempt = self.request.retries >= self.max_retries
     try:
-        asyncio.run(_async_scrape_item_link(link_id))
+        asyncio.run(_async_scrape_item_link(link_id, final_attempt=final_attempt))
         _increment_scrape_progress()
     except Exception as exc:
-        if self.request.retries >= self.max_retries:
+        if final_attempt:
             logger.error("scrape_item_link exhausted retries for link_id=%s: %s", link_id, exc)
-            asyncio.run(_notify_link_scrape_failure(link_id))
             _increment_scrape_progress()
             return
         countdown = 2**self.request.retries * 60
@@ -440,9 +431,9 @@ async def _notify_admins_error(text: str) -> None:
         await _send_telegram_to(cid, text)
 
 
-async def _price_passes_guard(
+async def _price_guard_rejection(
     scope: str, obj_id: int, old_price, new_price, url: str, notify: bool = True
-) -> bool:
+) -> Optional[str]:
     from app.services.scraping.price_guard import (
         PriceVerdict,
         clear_pending,
@@ -454,13 +445,13 @@ async def _price_passes_guard(
     if verdict == PriceVerdict.OK:
         if new_price is not None:
             clear_pending(scope, obj_id)
-        return True
+        return None
 
     if verdict == PriceVerdict.SUSPICIOUS and confirm_suspicious(scope, obj_id, new_price):
         logger.info(
             "price_guard: %s %s confirmed %s → %s (%s)", scope, obj_id, old_price, new_price, url
         )
-        return True
+        return None
 
     logger.warning(
         "price_guard: %s %s rejected %s → %s verdict=%s (%s)",
@@ -471,19 +462,37 @@ async def _price_passes_guard(
         verdict.value,
         url,
     )
+    if verdict == PriceVerdict.INVALID:
+        reason = f"Некоректна ціна: {new_price} ₴"
+        text = f"❗ <b>Некоректна ціна</b>: {new_price} ₴ — не збережено\n{url}"
+    else:
+        reason = f"Підозріла ціна: {old_price} → {new_price} ₴, очікує підтвердження"
+        text = (
+            f"🟠 <b>Підозріла ціна</b>: {old_price} → {new_price} ₴\n"
+            f"Збережу, якщо наступний скан покаже те саме\n{url}"
+        )
     if notify:
-        if verdict == PriceVerdict.INVALID:
-            text = f"❗ <b>Некоректна ціна</b>: {new_price} ₴ — не збережено\n{url}"
-        else:
-            text = (
-                f"🟠 <b>Підозріла ціна</b>: {old_price} → {new_price} ₴\n"
-                f"Збережу, якщо наступний скан покаже те саме\n{url}"
-            )
         await _notify_admins_error(text)
-    return False
+    return reason
 
 
-async def _async_scrape_item_link(link_id: int) -> None:
+async def _record_link_failure(db, link, reason: str, count: bool = True) -> None:
+    from datetime import datetime, timezone
+
+    link.last_attempt_at = datetime.now(timezone.utc)
+    link.last_error = reason[:300]
+    if count:
+        link.consecutive_failures = (link.consecutive_failures or 0) + 1
+    await db.commit()
+
+    if count and link.consecutive_failures == settings.LINK_FAILURE_ALERT_THRESHOLD:
+        await _notify_admins_error(
+            f"🔴 <b>Прив'язка не оновлюється</b> ({link.consecutive_failures} разів поспіль)\n"
+            f"{reason}\n{link.partner_url}"
+        )
+
+
+async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> None:
     from sqlalchemy import select
     from decimal import Decimal
 
@@ -509,7 +518,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 link.partner_url,
                 exc,
             )
-            await _notify_admins_error(f"❌ <b>Помилка парсингу</b>\n{link.partner_url}\n{exc}")
+            await _record_link_failure(db, link, f"Помилка парсингу: {exc}")
             return
 
         if not scraped:
@@ -517,6 +526,9 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 "scrape_item_link: no data for link_id=%s url=%s",
                 link_id,
                 link.partner_url,
+            )
+            await _record_link_failure(
+                db, link, "Сторінка не повернула даних (блокування або помилка)", final_attempt
             )
             raise ScrapeEmptyError(f"No data scraped for link {link_id}: {link.partner_url}")
 
@@ -535,8 +547,7 @@ async def _async_scrape_item_link(link_id: int) -> None:
                 link_id,
                 link.partner_url,
             )
-            if not suppress_telegram_notifications:
-                await _notify_admins_error(f"⚠️ <b>Ціна не знайдена</b>\n{link.partner_url}")
+            await _record_link_failure(db, link, "Ціну не знайдено на сторінці")
             return
 
         result = await db.execute(
@@ -550,19 +561,26 @@ async def _async_scrape_item_link(link_id: int) -> None:
         old_price = existing_price.price if existing_price else None
         old_available = existing_price.is_available if existing_price else None
 
-        if not await _price_passes_guard(
+        rejection = await _price_guard_rejection(
             "link",
             link_id,
             old_price,
             price_val,
             link.partner_url,
             notify=not suppress_telegram_notifications,
-        ):
+        )
+        if rejection:
+            await _record_link_failure(db, link, rejection)
             return
 
         from datetime import datetime, timezone
 
         now = datetime.now(timezone.utc)
+        recovered_after = link.consecutive_failures or 0
+        link.last_attempt_at = now
+        link.last_success_at = now
+        link.last_error = None
+        link.consecutive_failures = 0
 
         if existing_price:
             if price_val is not None:
@@ -597,6 +615,12 @@ async def _async_scrape_item_link(link_id: int) -> None:
             price_val,
             is_available,
         )
+
+        if recovered_after >= settings.LINK_FAILURE_ALERT_THRESHOLD:
+            await _notify_admins_error(
+                f"✅ <b>Прив'язка знову оновлюється</b> (після {recovered_after} невдач)\n"
+                f"{link.partner_url}"
+            )
 
         from app.domain.models.item import Item
         from app.domain.models.partner import Partner

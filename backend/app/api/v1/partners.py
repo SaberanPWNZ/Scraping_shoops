@@ -1,20 +1,22 @@
 import re
 import csv
 import io
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
 from app.domain.models.partner import Partner
 from app.domain.models.user import User
+from app.services.link_health import link_health_fields
 
 router = APIRouter()
 
@@ -73,6 +75,11 @@ class PartnerItemOut(BaseModel):
     item_id: int
     item_name: str
     item_rrp_price: Optional[float] = None
+    health: Optional[str] = None
+    last_attempt_at: Optional[datetime] = None
+    last_success_at: Optional[datetime] = None
+    last_error: Optional[str] = None
+    consecutive_failures: int = 0
 
 
 class PartnerDetailOut(BaseModel):
@@ -159,6 +166,60 @@ async def delete_link(
     await db.commit()
 
 
+class LinkProblemOut(BaseModel):
+    link_id: int
+    item_id: int
+    item_name: str
+    partner_id: int
+    partner_name: str
+    partner_slug: str
+    partner_url: str
+    health: str
+    last_attempt_at: Optional[datetime] = None
+    last_success_at: Optional[datetime] = None
+    last_error: Optional[str] = None
+    consecutive_failures: int = 0
+
+
+@router.get("/links/problems", response_model=List[LinkProblemOut])
+async def list_problem_links(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    stale_before = datetime.now(timezone.utc) - timedelta(hours=settings.LINK_STALE_HOURS)
+    result = await db.execute(
+        select(ItemPartnerLink, Item, Partner)
+        .join(Item, Item.id == ItemPartnerLink.item_id)
+        .join(Partner, Partner.id == ItemPartnerLink.partner_id)
+        .where(
+            ItemPartnerLink.is_active.is_(True),
+            ItemPartnerLink.last_attempt_at.isnot(None),
+            or_(
+                ItemPartnerLink.consecutive_failures > 0,
+                ItemPartnerLink.last_success_at.is_(None),
+                ItemPartnerLink.last_success_at < stale_before,
+            ),
+        )
+        .order_by(
+            ItemPartnerLink.consecutive_failures.desc(),
+            ItemPartnerLink.last_success_at.asc().nulls_first(),
+        )
+    )
+    return [
+        LinkProblemOut(
+            link_id=link.id,
+            item_id=item.id,
+            item_name=item.name,
+            partner_id=partner.id,
+            partner_name=partner.name,
+            partner_slug=partner.slug,
+            partner_url=link.partner_url,
+            **link_health_fields(link),
+        )
+        for link, item, partner in result.all()
+    ]
+
+
 @router.put("/links/{link_id}", response_model=LinkOut)
 async def update_link(
     link_id: int,
@@ -231,6 +292,7 @@ async def get_partner(slug: str, db: AsyncSession = Depends(get_db)):
                 item_id=item.id,
                 item_name=item.name,
                 item_rrp_price=float(item.rrp_price) if item.rrp_price else None,
+                **link_health_fields(link),
             )
         )
 
