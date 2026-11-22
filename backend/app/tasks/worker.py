@@ -143,12 +143,8 @@ async def _notify_scrape_failure(product_url_id: int) -> None:
 
 
 async def _async_scrape(product_url_id: int) -> None:
-    from decimal import Decimal
-
-    from sqlalchemy import select
-
     from app.core.database import AsyncSessionLocal
-    from app.domain.models.partner import ProductData, ProductURL
+    from app.domain.models.partner import ProductURL
     from app.services.scraping.product_scraper import ProductScraper
 
     async with AsyncSessionLocal() as db:
@@ -162,17 +158,54 @@ async def _async_scrape(product_url_id: int) -> None:
         )
         scraped = await scraper.scrape(url_obj.url)
         if not scraped:
-            logger.warning("Scraping produced no data for URL %s", url_obj.url)
-            raise ScrapeEmptyError(f"No data scraped for {url_obj.url}")
+            failure = scraper.last_failure
+            logger.warning(
+                "Scraping produced no data for URL %s: %s",
+                url_obj.url,
+                failure.detail if failure else "unknown",
+            )
+            if _is_retryable(failure):
+                raise ScrapeEmptyError(f"No data scraped for {url_obj.url}")
+            return
 
-        pd_result = await db.execute(
-            select(ProductData).where(ProductData.product_url_id == product_url_id)
-        )
-        product_data = pd_result.scalar_one_or_none()
+        await _apply_scrape_to_product_url(db, url_obj, scraped)
+        try:
+            await db.commit()
+        except Exception as exc:
+            logger.error(
+                "_async_scrape commit failed for product_url_id=%s: %s",
+                product_url_id,
+                exc,
+            )
+            raise
 
-        if not product_data:
-            product_data = ProductData(
-                product_url_id=product_url_id,
+
+def _url_key(url: str) -> str:
+    return url.strip().rstrip("/")
+
+
+def _url_variants(url: str) -> list:
+    key = _url_key(url)
+    return [key, key + "/"]
+
+
+async def _apply_scrape_to_product_url(db, url_obj, scraped) -> None:
+    from dataclasses import replace
+    from decimal import Decimal
+
+    from sqlalchemy import select
+
+    from app.domain.models.partner import ProductData
+
+    pd_result = await db.execute(
+        select(ProductData).where(ProductData.product_url_id == url_obj.id)
+    )
+    product_data = pd_result.scalar_one_or_none()
+
+    if not product_data:
+        db.add(
+            ProductData(
+                product_url_id=url_obj.id,
                 title=scraped.title,
                 price=scraped.price,
                 rrp_price=scraped.rrp_price,
@@ -183,38 +216,42 @@ async def _async_scrape(product_url_id: int) -> None:
                 description=scraped.description,
                 raw_data=scraped.raw_data,
             )
-            db.add(product_data)
-        else:
-            old_price = product_data.price
-            new_price = Decimal(str(scraped.price)) if scraped.price is not None else None
-            if await _price_guard_rejection(
-                "url", product_url_id, old_price, new_price, url_obj.url, notify=False
-            ):
-                scraped.price = None
-                scraped.rrp_price = product_data.rrp_price
-            product_data.title = scraped.title
-            if scraped.price is not None:
-                product_data.price = scraped.price
-            product_data.rrp_price = scraped.rrp_price
-            product_data.article = scraped.article
-            product_data.ean = scraped.ean
-            product_data.availability = scraped.availability
-            product_data.image_url = scraped.image_url
-            product_data.raw_data = scraped.raw_data
+        )
+    else:
+        old_price = product_data.price
+        new_price = Decimal(str(scraped.price)) if scraped.price is not None else None
+        if await _price_guard_rejection(
+            "url", url_obj.id, old_price, new_price, url_obj.url, notify=False
+        ):
+            scraped = replace(scraped, price=None, rrp_price=product_data.rrp_price)
+        product_data.title = scraped.title
+        if scraped.price is not None:
+            product_data.price = scraped.price
+        product_data.rrp_price = scraped.rrp_price
+        product_data.article = scraped.article
+        product_data.ean = scraped.ean
+        product_data.availability = scraped.availability
+        product_data.image_url = scraped.image_url
+        product_data.raw_data = scraped.raw_data
 
-            if old_price != scraped.price and scraped.price is not None:
-                await _sync_partner_price(db, product_data, url_obj.url, scraped)
+        if old_price != scraped.price and scraped.price is not None:
+            await _sync_partner_price(db, product_data, url_obj.url, scraped)
 
-        url_obj.is_processed = True
-        try:
-            await db.commit()
-        except Exception as exc:
-            logger.error(
-                "_async_scrape commit failed for product_url_id=%s: %s",
-                product_url_id,
-                exc,
-            )
-            raise
+    url_obj.is_processed = True
+
+
+async def _find_tracked_urls(db, url: str) -> list:
+    from sqlalchemy import select
+
+    from app.domain.models.partner import ProductURL
+
+    result = await db.execute(select(ProductURL).where(ProductURL.url.in_(_url_variants(url))))
+    return result.scalars().all()
+
+
+async def _update_tracked_urls_from_link(db, url: str, scraped) -> None:
+    for url_obj in await _find_tracked_urls(db, url):
+        await _apply_scrape_to_product_url(db, url_obj, scraped)
 
 
 async def _sync_partner_price(db, product_data, url: str, scraped) -> None:
@@ -347,8 +384,13 @@ async def _async_refresh_all(task_id: int = 0) -> None:
         )
         return
 
+    linked_urls = {_url_key(url) for _, url in link_rows}
     jobs = []
+    skipped_urls = 0
     for url_id, url in url_rows:
+        if _url_key(url) in linked_urls:
+            skipped_urls += 1
+            continue
         jobs.append((scrape_product_url, url_id, url))
     for link_id, url in link_rows:
         jobs.append((scrape_item_link, link_id, url))
@@ -367,10 +409,12 @@ async def _async_refresh_all(task_id: int = 0) -> None:
         task.apply_async(args=[obj_id], countdown=countdown)
 
     logger.info(
-        "_async_refresh_all: queued %s product URLs + %s partner links over %ss",
-        len(url_rows),
+        "_async_refresh_all: queued %s product URLs + %s partner links over %ss "
+        "(%s product URLs covered by links)",
+        len(url_rows) - skipped_urls,
         len(link_rows),
         settings.SCRAPE_SPREAD_SECONDS,
+        skipped_urls,
     )
 
     if task_id:
@@ -533,6 +577,40 @@ async def _record_link_failure(db, link, reason: str, count: bool = True) -> Non
         )
 
 
+_FAILURE_MESSAGES = {
+    "transient": "Тимчасова помилка сайту",
+    "blocked": "Сайт блокує запити",
+    "not_found": "Сторінку не знайдено",
+    "parse": "Сторінку завантажено, але товар не розпізнано",
+}
+
+
+def _is_retryable(failure) -> bool:
+    return failure is not None and failure.kind.value == "transient"
+
+
+async def _handle_empty_link_scrape(db, link, failure, final_attempt: bool) -> None:
+    kind = failure.kind.value if failure else "parse"
+    detail = f" ({failure.detail})" if failure and failure.detail else ""
+    reason = _FAILURE_MESSAGES[kind] + detail
+    logger.warning(
+        "scrape_item_link: no data for link_id=%s url=%s: %s", link.id, link.partner_url, reason
+    )
+
+    if kind == "transient" and not final_attempt:
+        await _record_link_failure(db, link, reason, count=False)
+        raise ScrapeEmptyError(f"{reason}: {link.partner_url}")
+
+    await _record_link_failure(db, link, reason)
+
+    if kind == "not_found" and link.consecutive_failures >= settings.LINK_NOT_FOUND_DISABLE_AFTER:
+        link.is_active = False
+        await db.commit()
+        await _notify_admins_error(
+            f"🗑 <b>Прив'язку вимкнено</b>: сторінка не існує{detail}\n{link.partner_url}"
+        )
+
+
 async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> None:
     from sqlalchemy import select
     from decimal import Decimal
@@ -565,15 +643,11 @@ async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> N
             return
 
         if not scraped:
-            logger.warning(
-                "scrape_item_link: no data for link_id=%s url=%s",
-                link_id,
-                link.partner_url,
-            )
-            await _record_link_failure(
-                db, link, "Сторінка не повернула даних (блокування або помилка)", final_attempt
-            )
-            raise ScrapeEmptyError(f"No data scraped for link {link_id}: {link.partner_url}")
+            await _handle_empty_link_scrape(db, link, scraper.last_failure, final_attempt)
+            return
+
+        # The hourly refresh skips tracked URLs that a link already scrapes
+        await _update_tracked_urls_from_link(db, link.partner_url, scraped)
 
         redirect_source = str(scraped.raw_data.get("source") or "")
         suppress_telegram_notifications = redirect_source.endswith("_redirect")

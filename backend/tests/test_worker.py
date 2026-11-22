@@ -108,54 +108,87 @@ async def testScrapeLinkCreatesNewItemPrice():
     db.commit.assert_awaited_once()
 
 
-@pytest.mark.asyncio
-async def testScrapeLinkNoDataRaisesScrapeEmptyError():
-    from app.tasks.worker import _async_scrape_item_link
+def _failingScrape(kind, detail="HTTP 500", status=None):
+    from app.services.scraping.product_scraper import FetchFailure
 
-    link = _makeLink()
+    async def fake(self, url):
+        self.last_failure = FetchFailure(kind, detail, status) if kind else None
+        return None
+
+    return fake
+
+
+async def _runEmptyScrape(link, kind, final_attempt=True, detail="HTTP 500"):
+    from app.services.scraping.product_scraper import ProductScraper
+    from app.tasks.worker import _async_scrape_item_link
 
     db = AsyncMock()
     db.get = AsyncMock(return_value=link)
-
     with (
         patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            return_value=None,
-        ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
+        patch.object(ProductScraper, "scrape", _failingScrape(kind, detail)),
+        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
     ):
-        with pytest.raises(ScrapeEmptyError):
-            await _async_scrape_item_link(1)
-
-    db.commit.assert_awaited_once()
-    assert link.consecutive_failures == 1
-    assert link.last_attempt_at is not None
+        await _async_scrape_item_link(1, final_attempt=final_attempt)
+    return db, mock_notify
 
 
 @pytest.mark.asyncio
-async def testScrapeLinkNoDataIntermediateRetryDoesNotCountFailure():
-    from app.tasks.worker import _async_scrape_item_link
+async def testScrapeLinkTransientErrorRetriesWithoutCountingFailure():
+    from app.services.scraping.product_scraper import FailureKind
 
     link = _makeLink()
-    db = AsyncMock()
-    db.get = AsyncMock(return_value=link)
-
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            return_value=None,
-        ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
-    ):
-        with pytest.raises(ScrapeEmptyError):
-            await _async_scrape_item_link(1, final_attempt=False)
+    with pytest.raises(ScrapeEmptyError):
+        await _runEmptyScrape(link, FailureKind.TRANSIENT, final_attempt=False)
 
     assert link.consecutive_failures == 0
-    assert link.last_error is not None
+    assert "Тимчасова" in link.last_error
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkTransientErrorOnFinalAttemptCountsFailure():
+    from app.services.scraping.product_scraper import FailureKind
+
+    link = _makeLink()
+    db, _ = await _runEmptyScrape(link, FailureKind.TRANSIENT, final_attempt=True)
+
+    assert link.consecutive_failures == 1
+    db.commit.assert_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind_name", ["BLOCKED", "PARSE"])
+async def testScrapeLinkPermanentErrorsAreNotRetried(kind_name):
+    from app.services.scraping.product_scraper import FailureKind
+
+    link = _makeLink()
+    await _runEmptyScrape(link, FailureKind[kind_name], final_attempt=False, detail="HTTP 403")
+
+    assert link.consecutive_failures == 1
+    assert link.is_active is True
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkNoFailureInfoTreatedAsParseError():
+    link = _makeLink()
+    await _runEmptyScrape(link, None, final_attempt=False)
+
+    assert link.consecutive_failures == 1
+    assert "не розпізнано" in link.last_error
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkNotFoundTwiceDisablesLink():
+    from app.services.scraping.product_scraper import FailureKind
+
+    link = _makeLink()
+    _, mock_notify = await _runEmptyScrape(link, FailureKind.NOT_FOUND, detail="HTTP 404")
+    assert link.is_active is True
+    mock_notify.assert_not_awaited()
+
+    _, mock_notify = await _runEmptyScrape(link, FailureKind.NOT_FOUND, detail="HTTP 404")
+    assert link.is_active is False
+    assert "вимкнено" in mock_notify.await_args.args[0]
 
 
 @pytest.mark.asyncio
@@ -256,6 +289,9 @@ async def testScrapeLinkInStockWithoutPriceKeepsRecord():
     scraped = ScrapedProduct(title="Product", price=None, availability="in_stock")
     db = AsyncMock()
     db.get = AsyncMock(return_value=link)
+    no_tracked_urls = MagicMock()
+    no_tracked_urls.scalars.return_value.all.return_value = []
+    db.execute = AsyncMock(return_value=no_tracked_urls)
 
     with (
         patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
@@ -269,7 +305,8 @@ async def testScrapeLinkInStockWithoutPriceKeepsRecord():
         await _async_scrape_item_link(1)
 
     mock_notify.assert_not_awaited()
-    db.execute.assert_not_awaited()
+    # Only the tracked-URL lookup runs; ItemPrice is never queried
+    db.execute.assert_awaited_once()
     db.commit.assert_awaited_once()
     assert link.consecutive_failures == 1
     assert link.last_error == "Ціну не знайдено на сторінці"
@@ -379,3 +416,50 @@ def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
     mock_requeue.assert_called_once()
     assert mock_requeue.call_args.kwargs["args"] == [7]
     mock_retry.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkAlsoUpdatesTrackedUrlWithSameAddress():
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink(url="https://shop.com/product/")
+    existing_price = MagicMock(price=Decimal("1000"), is_available=True)
+    scraped = ScrapedProduct(title="Product", price=1000.0, availability="in_stock")
+    db = _dbWithPrice(link, existing_price)
+    tracked = MagicMock(id=5, url="https://shop.com/product")
+
+    with (
+        patch(
+            "app.tasks.worker._apply_scrape_to_product_url", new_callable=AsyncMock
+        ) as mock_apply,
+        patch(
+            "app.tasks.worker._find_tracked_urls", new_callable=AsyncMock, return_value=[tracked]
+        ),
+    ):
+        p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
+        with p_session, p_scrape, p_notify, p_send:
+            await _async_scrape_item_link(1)
+
+    mock_apply.assert_awaited_once_with(db, tracked, scraped)
+
+
+@pytest.mark.asyncio
+async def testRefreshAllSkipsTrackedUrlsCoveredByLinks():
+    from app.tasks.worker import _async_refresh_all, scrape_item_link, scrape_product_url
+
+    url_result = MagicMock()
+    url_result.all.return_value = [(1, "https://shop.com/a/"), (2, "https://shop.com/b")]
+    link_result = MagicMock()
+    link_result.all.return_value = [(10, "https://shop.com/a")]
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=[url_result, link_result])
+
+    with (
+        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch.object(scrape_product_url, "apply_async") as mock_url_task,
+        patch.object(scrape_item_link, "apply_async") as mock_link_task,
+    ):
+        await _async_refresh_all()
+
+    assert [c.kwargs["args"] for c in mock_url_task.call_args_list] == [[2]]
+    assert [c.kwargs["args"] for c in mock_link_task.call_args_list] == [[10]]

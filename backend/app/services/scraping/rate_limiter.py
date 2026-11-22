@@ -40,17 +40,55 @@ def domain_interval(domain: str) -> float:
     return settings.SCRAPE_DOMAIN_MIN_INTERVAL
 
 
+def _penalty_key(domain: str) -> str:
+    return f"domain_penalty:{domain}"
+
+
+def penalize_domain(url: str) -> None:
+    """Double the request interval for a domain that blocks us, up to SCRAPE_BLOCK_MAX_FACTOR."""
+    from app.core.redis import get_redis
+
+    domain = domain_of(url)
+    try:
+        r = get_redis()
+        try:
+            current = float(r.get(_penalty_key(domain)) or 1)
+            factor = min(current * 2, settings.SCRAPE_BLOCK_MAX_FACTOR)
+            r.set(_penalty_key(domain), factor, ex=settings.SCRAPE_BLOCK_PENALTY_TTL)
+        finally:
+            r.close()
+        logger.warning("Domain %s blocks requests: interval ×%s", domain, factor)
+    except Exception as exc:
+        logger.debug("penalize_domain failed for %s: %s", domain, exc)
+
+
+def clear_domain_penalty(url: str) -> None:
+    from app.core.redis import get_redis
+
+    try:
+        r = get_redis()
+        try:
+            r.delete(_penalty_key(domain_of(url)))
+        finally:
+            r.close()
+    except Exception as exc:
+        logger.debug("clear_domain_penalty failed: %s", exc)
+
+
 def reserve_slot(url: str) -> float:
     """Seconds to wait before requesting url. Raises DomainRateLimitedError if the queue is full."""
     from app.core.redis import get_redis
 
     domain = domain_of(url)
-    interval = domain_interval(domain) + random.uniform(0, settings.SCRAPE_DOMAIN_JITTER)
     now_ms = int(time.time() * 1000)
     max_wait_ms = settings.SCRAPE_DOMAIN_MAX_WAIT * 1000
 
     r = get_redis()
     try:
+        penalty = float(r.get(_penalty_key(domain)) or 1)
+        interval = domain_interval(domain) * penalty + random.uniform(
+            0, settings.SCRAPE_DOMAIN_JITTER
+        )
         slot = int(
             r.eval(
                 _RESERVE_SLOT_LUA,

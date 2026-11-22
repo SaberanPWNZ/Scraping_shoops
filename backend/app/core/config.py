@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     SCRAPE_DOMAIN_MAX_WAIT: int = 120
     SCRAPE_DOMAIN_INTERVALS: str = ""
     SCRAPE_SPREAD_SECONDS: int = 45 * 60
+    SCRAPE_BLOCK_MAX_FACTOR: float = 8.0
+    SCRAPE_BLOCK_PENALTY_TTL: int = 60 * 60
+    LINK_NOT_FOUND_DISABLE_AFTER: int = 2
 
     GOOGLE_SHEET_ID: str = ""
     GOOGLE_SHEET_NAME: str = ""

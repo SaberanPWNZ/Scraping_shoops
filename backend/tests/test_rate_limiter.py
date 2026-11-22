@@ -18,6 +18,16 @@ class SlotRedis:
     def __init__(self):
         self.store = {}
 
+    def get(self, key):
+        value = self.store.get(key)
+        return str(value).encode() if value is not None else None
+
+    def set(self, key, value, ex=None):
+        self.store[key] = value
+
+    def delete(self, key):
+        self.store.pop(key, None)
+
     def eval(self, _script, _numkeys, key, now, interval, max_wait):
         slot = max(now, self.store.get(key, 0))
         if slot - now > max_wait:
@@ -84,3 +94,24 @@ def testSpreadScheduleInterleavesDomainsAndFitsWindow():
 
 def testSpreadScheduleEmpty():
     assert _spread_schedule([], 600) == []
+
+
+def testPenaltyMultipliesIntervalAndClears(slotRedis):
+    from app.services.scraping.rate_limiter import clear_domain_penalty, penalize_domain
+
+    penalize_domain("https://rozetka.com.ua/a")
+    penalize_domain("https://rozetka.com.ua/a")
+    with patch.object(settings, "SCRAPE_DOMAIN_MAX_WAIT", 60):
+        assert reserve_slot("https://rozetka.com.ua/a") == 0
+        assert reserve_slot("https://rozetka.com.ua/b") == 12.0
+
+    clear_domain_penalty("https://rozetka.com.ua/a")
+    assert slotRedis.get("domain_penalty:rozetka.com.ua") is None
+
+
+def testPenaltyIsCapped(slotRedis):
+    from app.services.scraping.rate_limiter import penalize_domain
+
+    for _ in range(10):
+        penalize_domain("https://rozetka.com.ua/a")
+    assert float(slotRedis.get("domain_penalty:rozetka.com.ua")) == settings.SCRAPE_BLOCK_MAX_FACTOR

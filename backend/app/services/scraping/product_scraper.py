@@ -6,6 +6,7 @@ import re
 import logging
 import tempfile
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -116,6 +117,32 @@ _DEFAULT_HEADERS = {
 }
 
 
+class FailureKind(str, Enum):
+    TRANSIENT = "transient"
+    BLOCKED = "blocked"
+    NOT_FOUND = "not_found"
+    PARSE = "parse"
+
+
+@dataclass
+class FetchFailure:
+    kind: FailureKind
+    detail: str
+    status: Optional[int] = None
+
+
+def _classify_status(status: int) -> Optional[FailureKind]:
+    if status in (404, 410):
+        return FailureKind.NOT_FOUND
+    if status in (401, 403):
+        return FailureKind.BLOCKED
+    if status == 429 or status >= 500:
+        return FailureKind.TRANSIENT
+    if status >= 400:
+        return FailureKind.PARSE
+    return None
+
+
 @dataclass
 class ScrapedProduct:
     title: str
@@ -200,6 +227,25 @@ class ProductScraper:
         self._timeout = timeout
         self._max_retries = max_retries
         self._domain_last_request: dict[str, float] = {}
+        self.last_failure: Optional[FetchFailure] = None
+
+    def _note_failure(self, kind: FailureKind, detail: str, status: Optional[int] = None) -> None:
+        self.last_failure = FetchFailure(kind, detail, status)
+
+    def _note_status(self, url: str, status: int) -> bool:
+        """Record a failure for an error status. Returns True when status is an error."""
+        kind = _classify_status(status)
+        if kind is None:
+            return False
+        self._note_failure(kind, f"HTTP {status}", status)
+        logger.warning("GET %s → HTTP %d (%s)", url, status, kind.value)
+        return True
+
+    def _note_httpx_error(self, exc: Exception) -> None:
+        if isinstance(exc, httpx.HTTPStatusError):
+            self._note_status(str(exc.request.url), exc.response.status_code)
+        else:
+            self._note_failure(FailureKind.TRANSIENT, type(exc).__name__)
 
     async def _domain_delay(self, url: str) -> None:
         from app.services.scraping.rate_limiter import DomainRateLimitedError, reserve_slot
@@ -231,9 +277,32 @@ class ProductScraper:
     def _is_incapsula_blocked(html: str) -> bool:
         if len(html) > 50_000:
             return False
-        return "_Incapsula_Resource" in html or "Pardon Our Interruption" in html
+        return any(
+            marker in html
+            for marker in (
+                "_Incapsula_Resource",
+                "Pardon Our Interruption",
+                "cf-chl-",
+                "<title>Just a moment...</title>",
+            )
+        )
 
     async def scrape(self, url: str) -> Optional[ScrapedProduct]:
+        from app.services.scraping.rate_limiter import clear_domain_penalty, penalize_domain
+
+        self.last_failure = None
+        result = await self._scrape(url)
+        if result:
+            self.last_failure = None
+            clear_domain_penalty(url)
+            return result
+        if self.last_failure is None:
+            self._note_failure(FailureKind.PARSE, "товар не розпізнано на сторінці")
+        if self.last_failure.kind == FailureKind.BLOCKED or self.last_failure.status == 429:
+            penalize_domain(url)
+        return None
+
+    async def _scrape(self, url: str) -> Optional[ScrapedProduct]:
         logger.info("Scraping: %s", url)
         await self._domain_delay(url)
         if "comfy.ua" in url:
@@ -345,6 +414,7 @@ class ProductScraper:
                 html = response.text
         except httpx.HTTPError as e:
             logger.warning("foxtrot.com.ua fetch failed for %s: %s", url, e)
+            self._note_httpx_error(e)
             return None
         result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
         if result:
@@ -381,6 +451,7 @@ class ProductScraper:
                 html = response.text
         except httpx.HTTPError as e:
             logger.warning("moyo.ua fetch failed for %s: %s", url, e)
+            self._note_httpx_error(e)
             return None
         result = self._from_jsonld(html) or self._from_css(html) or self._from_meta(html)
         if result:
@@ -481,9 +552,15 @@ class ProductScraper:
 
             async with AsyncSession() as session:
                 response = await session.get(url, impersonate="chrome124", timeout=self._timeout)
+                if self._note_status(url, response.status_code):
+                    return None
+                if self._is_incapsula_blocked(response.text):
+                    self._note_failure(FailureKind.BLOCKED, "сторінка антибот-захисту")
+                    return None
                 return response.text
         except Exception as e:
             logger.warning("Impersonated fetch failed for %s: %s", url, e)
+            self._note_failure(FailureKind.TRANSIENT, type(e).__name__)
         return None
 
     async def _fetch_with_camoufox(
@@ -576,23 +653,31 @@ class ProductScraper:
                 ) as client:
                     response = await client.get(url)
                     if response.status_code in (429, 503):
+                        self._note_status(url, response.status_code)
                         wait = min(2**attempt * 2, 16) + random.uniform(0, 1)
                         logger.warning("Rate limited on %s, waiting %.1fs", url, wait)
                         await asyncio.sleep(wait)
                         continue
-                    response.raise_for_status()
-                    logger.debug(
-                        "GET %s → HTTP %d (attempt %d/%d)",
-                        url,
-                        response.status_code,
-                        attempt + 1,
-                        self._max_retries,
-                    )
-                    return response.text
+                    if self._note_status(url, response.status_code):
+                        if self.last_failure.kind != FailureKind.TRANSIENT:
+                            return None
+                    else:
+                        if self._is_incapsula_blocked(response.text):
+                            self._note_failure(FailureKind.BLOCKED, "сторінка антибот-захисту")
+                            return None
+                        logger.debug(
+                            "GET %s → HTTP %d (attempt %d/%d)",
+                            url,
+                            response.status_code,
+                            attempt + 1,
+                            self._max_retries,
+                        )
+                        return response.text
             except httpx.HTTPError as e:
                 logger.warning("Fetch attempt %d failed for %s: %s", attempt + 1, url, e)
-                if attempt < self._max_retries - 1:
-                    await asyncio.sleep(random.uniform(1.0, 2.0))
+                self._note_httpx_error(e)
+            if attempt < self._max_retries - 1:
+                await asyncio.sleep(random.uniform(1.0, 2.0))
         return None
 
     def _from_parser_canvas(self, html: str) -> Optional[ScrapedProduct]:

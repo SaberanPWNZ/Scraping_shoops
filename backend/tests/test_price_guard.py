@@ -24,6 +24,9 @@ class FakeRedis:
     def delete(self, key):
         self.store.pop(key, None)
 
+    def expire(self, key, seconds):
+        pass
+
     def close(self):
         pass
 

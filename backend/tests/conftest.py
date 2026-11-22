@@ -147,3 +147,13 @@ def productMetaHtml():
 <meta property="product:price:amount" content="599">
 <meta property="og:image" content="https://example.com/mouse.jpg">
 </head><body></body></html>"""
+
+
+@pytest.fixture(autouse=True)
+def isolatedRedis():
+    from unittest.mock import patch
+
+    from tests.test_price_guard import FakeRedis
+
+    with patch("app.core.redis.get_redis", return_value=FakeRedis()):
+        yield
