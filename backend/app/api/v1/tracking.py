@@ -239,8 +239,9 @@ async def link_url_to_item(
             index_elements=["item_id", "partner_id", "partner_article"],
             set_={"partner_url": url_obj.url, "is_active": True},
         )
+        .returning(ItemPartnerLink.id)
     )
-    await db.execute(stmt)
+    link_id = (await db.execute(stmt)).scalar_one()
 
     ip_result = await db.execute(
         select(ItemPrice).where(
@@ -296,6 +297,11 @@ async def link_url_to_item(
         db.add(PriceHistory(partner_item_id=partner_item.id, price=scraped.price))
 
     await db.commit()
+
+    from app.tasks.worker import scrape_item_link
+
+    scrape_item_link.delay(link_id)
+
     return await _build_tracked_url_out(url_obj, db)
 
 

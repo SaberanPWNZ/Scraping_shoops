@@ -169,12 +169,19 @@ async def update_link(
     link = await db.get(ItemPartnerLink, link_id)
     if not link:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Link not found")
+    url_changed = body.partner_url is not None and body.partner_url != link.partner_url
     if body.partner_url is not None:
         link.partner_url = body.partner_url
     if body.partner_article is not None:
         link.partner_article = body.partner_article
     await db.commit()
     await db.refresh(link)
+
+    if url_changed and link.is_active:
+        from app.tasks.worker import scrape_item_link
+
+        scrape_item_link.delay(link.id)
+
     return link
 
 

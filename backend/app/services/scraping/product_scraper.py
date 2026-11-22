@@ -129,17 +129,61 @@ class ScrapedProduct:
     raw_data: dict = field(default_factory=dict)
 
 
+_PRICE_TOKEN_RE = re.compile(r"\d[\d\s  .,]*")
+
+_NON_PRICE_CLASS_TOKENS = {
+    "old",
+    "credit",
+    "installment",
+    "month",
+    "monthly",
+    "bonus",
+    "cashback",
+    "economy",
+    "percent",
+}
+
+
 def _clean_price(value) -> Optional[float]:
     if value is None:
         return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    match = _PRICE_TOKEN_RE.search(str(value))
+    if not match:
+        return None
     try:
-        cleaned = re.sub(r"[^\d,.]", "", str(value)).replace(",", ".").strip(".")
+        cleaned = re.sub(r"[^\d,.]", "", match.group()).replace(",", ".").strip(".")
         parts = cleaned.split(".")
         if len(parts) > 2:
             cleaned = "".join(parts[:-1]) + "." + parts[-1]
         return float(cleaned) if cleaned else None
     except (ValueError, TypeError):
         return None
+
+
+def _is_non_price_element(el) -> bool:
+    if el.tag in ("del", "s", "strike"):
+        return True
+    tokens = set(re.split(r"[\s_-]+", (el.attrib.get("class") or "").lower()))
+    return bool(tokens & _NON_PRICE_CLASS_TOKENS)
+
+
+def _offer_type(item: dict) -> set:
+    t = item.get("@type")
+    return {str(x).lower() for x in (t if isinstance(t, list) else [t]) if x}
+
+
+def _pick_offer(offers: list) -> Optional[dict]:
+    offers = [o for o in offers if isinstance(o, dict)]
+    if not offers:
+        return None
+    in_stock = [o for o in offers if "instock" in str(o.get("availability", "")).lower()]
+    pool = in_stock or offers
+    priced = [o for o in pool if _clean_price(o.get("price")) is not None]
+    if not priced:
+        return pool[0]
+    return min(priced, key=lambda o: _clean_price(o.get("price")))
 
 
 def _normalize_availability(value: str) -> str:
@@ -713,7 +757,7 @@ class ProductScraper:
             ):
                 el = page.css(sel).first
                 if el:
-                    price = _clean_price(re.sub(r"[^\d,.]", "", el.text or ""))
+                    price = _clean_price(el.text)
                     if price:
                         logger.debug("wo/lifestore %r → price=%s", sel, price)
                         break
@@ -801,10 +845,7 @@ class ProductScraper:
                     if not isinstance(candidates, list):
                         candidates = [candidates]
                     for item in candidates:
-                        if isinstance(item, dict) and item.get("@type") in (
-                            "Product",
-                            "product",
-                        ):
+                        if isinstance(item, dict) and "product" in _offer_type(item):
                             product = self._parse_jsonld(item)
                             if product:
                                 logger.debug(
@@ -829,15 +870,16 @@ class ProductScraper:
         price = rrp_price = availability = None
         offers = data.get("offers")
         if isinstance(offers, list):
-            offers = offers[0] if offers else None
+            offers = _pick_offer(offers)
         if isinstance(offers, dict):
-            offer_type = (offers.get("@type") or "").strip()
-
-            if offer_type == "AggregateOffer":
-                price = _clean_price(offers.get("lowPrice"))
-                high = _clean_price(offers.get("highPrice"))
-                if high and price and high > price:
-                    rrp_price = high
+            if "aggregateoffer" in _offer_type(offers):
+                nested = offers.get("offers")
+                best = _pick_offer(nested) if isinstance(nested, list) else None
+                if best:
+                    price = _clean_price(best.get("price"))
+                    offers = {**offers, **best}
+                else:
+                    price = _clean_price(offers.get("lowPrice"))
             else:
                 price = _clean_price(offers.get("price"))
 
@@ -995,6 +1037,7 @@ class ProductScraper:
 
             if not price:
                 for sel in (
+                    ".product-price__big",
                     "h3.special-price",
                     ".special-price",
                     '[itemprop="price"]',
@@ -1007,12 +1050,34 @@ class ProductScraper:
                     "[data-price]",
                     '[class*="price"]',
                 ):
-                    el = page.css(sel).first
-                    if el:
-                        raw = el.attrib.get("content") or el.attrib.get("data-price") or el.text
-                        price = _clean_price(re.sub(r"[^\d,.]", "", raw or ""))
+                    for el in page.css(sel):
+                        if _is_non_price_element(el):
+                            continue
+                        raw = (
+                            el.attrib.get("content")
+                            or el.attrib.get("data-price")
+                            or el.get_all_text(separator=" ")
+                        )
+                        price = _clean_price(raw)
                         if price:
                             logger.debug("CSS %r → price=%s", sel, price)
+                            break
+                    if price:
+                        break
+
+            if not rrp_price and price:
+                for sel in (
+                    ".product-price__small",
+                    '[class*="price-old"]',
+                    '[class*="old-price"]',
+                    '[class*="price--old"]',
+                    '[class*="price_old"]',
+                ):
+                    el = page.css(sel).first
+                    if el:
+                        old = _clean_price(el.get_all_text(separator=" "))
+                        if old and old > price:
+                            rrp_price = old
                             break
 
             availability = "unknown"

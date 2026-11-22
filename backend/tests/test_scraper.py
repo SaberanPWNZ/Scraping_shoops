@@ -358,3 +358,75 @@ def testScrapeParserUaRoutesCorrectly():
 
     assert result is not None
     assert result.raw_data["source"] == "parser_canvas"
+
+
+def testCleanPriceTakesFirstNumberOnly():
+    assert _clean_price("14 999₴ 12 999₴") == 14999.0
+    assert _clean_price("від 3 499 до 12 999 ₴") == 3499.0
+    assert _clean_price("12 999 ₴") == 12999.0
+
+
+def _jsonldHtml(data):
+    return (
+        f'<html><head><script type="application/ld+json">{json.dumps(data)}</script></head></html>'
+    )
+
+
+def testFromJsonldOffersListPicksLowestInStock():
+    html = _jsonldHtml(
+        {
+            "@type": "Product",
+            "name": "Item",
+            "offers": [
+                {"@type": "Offer", "price": "15499", "availability": "https://schema.org/InStock"},
+                {
+                    "@type": "Offer",
+                    "price": "9999",
+                    "availability": "https://schema.org/OutOfStock",
+                },
+                {"@type": "Offer", "price": "12999", "availability": "https://schema.org/InStock"},
+            ],
+        }
+    )
+    result = ProductScraper()._from_jsonld(html)
+    assert result.price == 12999.0 and result.availability == "in_stock"
+
+
+def testFromJsonldAggregateOfferHighPriceIsNotRrp():
+    html = _jsonldHtml(
+        {
+            "@type": "Product",
+            "name": "Item",
+            "offers": {"@type": "AggregateOffer", "lowPrice": "9999", "highPrice": "12999"},
+        }
+    )
+    result = ProductScraper()._from_jsonld(html)
+    assert result.price == 9999.0 and result.rrp_price is None
+
+
+def testFromJsonldTypeAsList():
+    html = _jsonldHtml(
+        {"@type": ["Product"], "name": "Item", "offers": {"@type": "Offer", "price": "500"}}
+    )
+    assert ProductScraper()._from_jsonld(html).price == 500.0
+
+
+def testFromCssRozetkaPriceBlock():
+    html = (
+        "<html><h1>Ноутбук</h1><div class='product-price'>"
+        "<p class='product-price__small'>14&nbsp;999₴</p>"
+        "<p class='product-price__big'>12&nbsp;999<span>₴</span></p></div></html>"
+    )
+    result = ProductScraper()._from_css(html)
+    assert result.price == 12999.0 and result.rrp_price == 14999.0
+
+
+def testFromCssSkipsCreditAndOldPrice():
+    html = (
+        "<html><h1>Ноутбук</h1>"
+        "<div class='card-block__price-credit'>від 1 083 ₴/міс</div>"
+        "<div class='card-block__price-old'>14 999 ₴</div>"
+        "<div class='card-block__price-summ'>12 999 <span>₴</span></div></html>"
+    )
+    result = ProductScraper()._from_css(html)
+    assert result.price == 12999.0 and result.rrp_price == 14999.0
