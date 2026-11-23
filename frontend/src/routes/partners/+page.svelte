@@ -1,5 +1,6 @@
 <script lang="ts">
   import { partnersStore } from '$lib/stores/partners';
+  import { isStaff } from '$lib/stores/currentUser';
   import { onMount } from 'svelte';
   import { fly, slide } from 'svelte/transition';
   import Card from '$lib/components/ui/Card.svelte';
@@ -53,9 +54,11 @@
       <p class="text-xs font-semibold tracking-[0.2em] uppercase text-violet-400 mb-2">Каталог</p>
       <h1 class="text-4xl font-black text-white">Партнери</h1>
     </div>
-    <Button on:click={() => { showForm = !showForm; formError = ''; }}>
-      {showForm ? 'Скасувати' : '+ Додати'}
-    </Button>
+    {#if $isStaff}
+      <Button on:click={() => { showForm = !showForm; formError = ''; }}>
+        {showForm ? 'Скасувати' : '+ Додати'}
+      </Button>
+    {/if}
   </div>
 
   {#if $partnersStore.partners.length > 0}
@@ -64,7 +67,7 @@
     </div>
   {/if}
 
-  {#if showForm}
+  {#if showForm && $isStaff}
     <div transition:slide={{ duration: 250 }} class="mb-8">
       <Card title="Новий партнер">
         <div class="space-y-3">
@@ -124,6 +127,7 @@
                 <p class="text-xs text-slate-500 mt-2 truncate pl-12">{partner.web_site}</p>
               {/if}
             </a>
+            {#if $isStaff}
             <button
               on:click={() => handleDelete(partner.id, partner.name)}
               class="ml-2 w-7 h-7 flex items-center justify-center text-slate-600 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-all flex-shrink-0 opacity-0 group-hover:opacity-100"
@@ -131,6 +135,7 @@
             >
               ✕
             </button>
+            {/if}
           </div>
           <div>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium {partner.is_active ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-white/5 text-slate-500 border border-white/8'}">

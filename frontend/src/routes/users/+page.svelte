@@ -64,6 +64,24 @@
     }
   }
 
+  async function handleToggleStaff(u: UserProfile) {
+    const next = !u.is_staff;
+    const question = next
+      ? `Надати ${displayName(u)} права персоналу? Він зможе змінювати партнерів, товари та прив'язки.`
+      : `Забрати в ${displayName(u)} права персоналу?`;
+    if (!confirm(question)) return;
+    actionInProgress = new Set([...actionInProgress, u.id]);
+    try {
+      const res = await usersApi.setStaff(u.id, next);
+      allUsers = allUsers.map(x => (x.id === u.id ? res.data : x));
+    } catch (e: any) {
+      alert(e.response?.data?.detail || 'Не вдалося змінити роль');
+    } finally {
+      actionInProgress.delete(u.id);
+      actionInProgress = new Set(actionInProgress);
+    }
+  }
+
   async function handleDelete(id: number) {
     if (!confirm('Видалити цього користувача?')) return;
     actionInProgress = new Set([...actionInProgress, id]);
@@ -216,10 +234,19 @@
               <td class="px-4 py-3 text-center">
                 {#if u.is_superuser}
                   <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-violet-900/60 text-violet-300">Адмін</span>
-                {:else if u.is_staff}
-                  <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-900/60 text-blue-300">Персонал</span>
                 {:else}
-                  <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-400">Користувач</span>
+                  <button
+                    on:click={() => handleToggleStaff(u)}
+                    disabled={actionInProgress.has(u.id)}
+                    title={u.is_staff ? 'Забрати права персоналу' : 'Надати права персоналу'}
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border transition-colors disabled:opacity-40
+                      {u.is_staff
+                        ? 'bg-blue-900/60 text-blue-300 border-blue-700/50 hover:bg-blue-900'
+                        : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-blue-300 hover:border-blue-700/50'}"
+                  >
+                    {u.is_staff ? 'Персонал' : 'Користувач'}
+                    <span class="opacity-60">⇄</span>
+                  </button>
                 {/if}
               </td>
               <td class="px-4 py-3 text-center">

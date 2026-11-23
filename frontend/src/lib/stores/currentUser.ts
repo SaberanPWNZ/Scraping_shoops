@@ -19,3 +19,6 @@ export const currentUser = {
 };
 
 export const isAdmin = derived(_currentUser, ($u) => !!$u?.is_superuser);
+
+// Matches the backend's get_current_staff_user: may change partners, items and links
+export const isStaff = derived(_currentUser, ($u) => !!($u?.is_staff || $u?.is_superuser));

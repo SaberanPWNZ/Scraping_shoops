@@ -1,5 +1,6 @@
 <script lang="ts">
   import { partnersStore } from '$lib/stores/partners';
+  import { isStaff } from '$lib/stores/currentUser';
   import { partnersApi } from '$lib/api/partners';
   import { page } from '$app/stores';
   import { onDestroy } from 'svelte';
@@ -139,7 +140,7 @@
   {:else if $partnersStore.current}
     {@const p = $partnersStore.current}
 
-    {#if editing}
+    {#if editing && $isStaff}
       <div class="mb-6 bg-slate-900 border border-slate-700 rounded-lg p-5">
         <h2 class="text-base font-semibold text-slate-100 mb-4">Редагувати партнера</h2>
         <div class="space-y-3">
@@ -216,6 +217,7 @@
         >
           {p.is_active ? 'Активний' : 'Неактивний'}
         </span>
+        {#if $isStaff}
         <button
           on:click={startEdit}
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
@@ -225,6 +227,7 @@
           </svg>
           Редагувати
         </button>
+        {/if}
         <button
           on:click={handleExportCsv}
           disabled={!p.items.length}

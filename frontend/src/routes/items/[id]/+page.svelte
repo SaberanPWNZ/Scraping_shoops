@@ -9,6 +9,7 @@
   import Input from '$lib/components/ui/Input.svelte';
   import PriceHistoryChart from '$lib/components/PriceHistoryChart.svelte';
   import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
+  import { isStaff } from '$lib/stores/currentUser';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
 
   let item: ItemDetail | null = null;
@@ -308,6 +309,7 @@
     <div class="mb-8">
       <div class="flex items-start justify-between gap-4">
         <h1 class="text-2xl font-bold text-slate-100 mb-4">{item.name}</h1>
+        {#if $isStaff}
         <button
           on:click={handleDeleteItem}
           disabled={deleting}
@@ -315,6 +317,7 @@
         >
           {deleting ? 'Видалення...' : 'Видалити товар'}
         </button>
+        {/if}
       </div>
 
         <div class="grid grid-cols-2 gap-4 text-sm">
@@ -358,7 +361,9 @@
           {/if}
           <div class="col-span-2">
             <span class="text-slate-400 block mb-1">Тип пристрою:</span>
-            {#if showNewDeviceType}
+            {#if !$isStaff}
+              <span class="text-slate-200">{item.device_type || '—'}</span>
+            {:else if showNewDeviceType}
               <div class="flex items-center gap-2">
                 <input
                   type="text"
@@ -585,7 +590,9 @@
                     {/if}
                   </td>
                   <td class="px-4 py-3 text-right">
-                    {#if pp.link_id}
+                    {#if !$isStaff}
+                      <!-- read-only for regular users -->
+                    {:else if pp.link_id}
                       {@const lid = pp.link_id}
                       {#if isEditing}
                         <div class="flex items-center gap-1 justify-end">
@@ -639,6 +646,7 @@
       {/if}
     </div>
 
+    {#if $isStaff}
     <Card title="Додати посилання партнера">
       <div class="space-y-3">
         <div class="flex gap-2">
@@ -698,5 +706,6 @@
         </Button>
       </div>
     </Card>
+    {/if}
   {/if}
 </div>
