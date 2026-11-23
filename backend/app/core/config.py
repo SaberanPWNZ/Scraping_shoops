@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
     SECRET_KEY: str = "your-secret-key-change-in-production"
+    SECRET_KEY_MIN_LENGTH: int = 32
+    SECRET_KEY_DENYLIST: str = "REPLACE_WITH_STRONG_KEY_run_openssl_rand_hex_32"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
@@ -55,6 +57,10 @@ class Settings(BaseSettings):
     SCRAPE_BLOCK_PENALTY_TTL: int = 60 * 60
     LINK_NOT_FOUND_DISABLE_AFTER: int = 2
 
+    LOGIN_MAX_FAILURES_PER_ACCOUNT: int = 5
+    LOGIN_MAX_FAILURES_PER_IP: int = 20
+    LOGIN_LOCKOUT_SECONDS: int = 15 * 60
+
     SHOP_ALERT_MIN_LINKS: int = 3
     SHOP_ALERT_RATIO: float = 0.5
     SCRAPE_CANARY_URLS: str = ""
@@ -63,6 +69,26 @@ class Settings(BaseSettings):
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""
     GOOGLE_SHEET_GIDS: str = ""
+
+    def insecure_settings(self) -> List[str]:
+        problems = []
+        key = self.SECRET_KEY
+        denylist = {k.strip() for k in self.SECRET_KEY_DENYLIST.split(",") if k.strip()}
+        if key == type(self).model_fields["SECRET_KEY"].default or key in denylist:
+            problems.append("SECRET_KEY is a placeholder")
+        elif len(key) < self.SECRET_KEY_MIN_LENGTH:
+            problems.append(f"SECRET_KEY is shorter than {self.SECRET_KEY_MIN_LENGTH} characters")
+        return problems
+
+    def ensure_secure(self) -> None:
+        """Refuse to run in production with settings that let anyone forge tokens."""
+        problems = self.insecure_settings()
+        if problems and not self.DEBUG:
+            raise RuntimeError(
+                "Insecure configuration: "
+                + "; ".join(problems)
+                + ". Generate a key with `openssl rand -hex 32`."
+            )
 
     @property
     def cors_origins_list(self) -> List[str]:
