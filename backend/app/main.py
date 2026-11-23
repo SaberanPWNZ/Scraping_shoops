@@ -20,6 +20,7 @@ setup_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.ensure_secure()
     await init_db()
     await _sync_ip_blocks()
     bot_task = asyncio.create_task(_start_bot())

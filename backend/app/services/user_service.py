@@ -103,6 +103,12 @@ class UserService:
         updated = await self.repository.update(user_id, {"is_active": True, "is_approved": True})
         return updated
 
+    async def set_staff(self, user_id: int, is_staff: bool) -> User:
+        user = await self.repository.get_by_id(user_id)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        return await self.repository.update(user_id, {"is_staff": is_staff})
+
     async def reject_user(self, user_id: int) -> None:
         user = await self.repository.get_by_id(user_id)
         if not user:

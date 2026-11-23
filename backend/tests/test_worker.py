@@ -505,3 +505,28 @@ async def testShopHealthReportIncludesFailedCanary():
 
     text = mock_notify.await_args.args[0]
     assert "rozetka.com.ua/ua/p1" in text and "HTTP 403" in text
+
+
+@pytest.mark.asyncio
+async def testTelegramMessageEscapesShopProvidedText():
+    from app.tasks.worker import _async_scrape_item_link
+
+    link = _makeLink(url='https://shop.com/p?a=1&b="x"')
+    link.partner_article = "<i>ART</i>"
+    existing_price = MagicMock(price=Decimal("1000"), is_available=True)
+    scraped = ScrapedProduct(title="Product", price=900.0, availability="in_stock")
+    db = _dbWithPrice(link, existing_price)
+    mock_item = MagicMock(rrp_price=None)
+    mock_item.name = '<a href="https://phish.example">Підтвердити</a>'
+    mock_partner = MagicMock()
+    mock_partner.name = "Shop & Co"
+    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
+
+    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
+    with p_session, p_scrape, p_notify, p_send as mock_send:
+        await _async_scrape_item_link(1)
+
+    text = mock_send.await_args.args[0]
+    assert '<a href="https://phish.example">' not in text
+    assert "&lt;a href=" in text and "Shop &amp; Co" in text and "&lt;i&gt;ART" in text
+    assert 'href="https://shop.com/p?a=1&amp;b=&quot;x&quot;"' in text

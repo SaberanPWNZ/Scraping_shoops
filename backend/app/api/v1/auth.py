@@ -2,15 +2,20 @@
 
 from html import escape
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from app.core.security import create_access_token, create_refresh_token
 from app.domain.schemas.user import Token, UserCreate, UserResponse
+from app.services import login_throttle
 from app.services.user_service import UserService
 from app.api.deps import get_user_service
 from app.infrastructure.external.telegram import telegram_service
 
 router = APIRouter()
+
+
+def _client_ip(request: Request) -> str:
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -34,13 +39,24 @@ async def register(user_data: UserCreate, user_service: UserService = Depends(ge
 
 @router.post("/login", response_model=Token)
 async def login(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     user_service: UserService = Depends(get_user_service),
 ):
     """Login and get access token"""
+    ip = _client_ip(request)
+    wait = await login_throttle.retry_after(ip, form_data.username)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Забагато невдалих спроб входу. Спробуйте через {max(1, wait // 60)} хв.",
+            headers={"Retry-After": str(wait)},
+        )
+
     user = await user_service.authenticate_user(form_data.username, form_data.password)
 
     if not user:
+        await login_throttle.register_failure(ip, form_data.username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -53,7 +69,7 @@ async def login(
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user")
 
-    # Create tokens
+    await login_throttle.reset(ip, form_data.username)
     access_token = create_access_token(data={"sub": str(user.id)})
     refresh_token = create_refresh_token(data={"sub": str(user.id)})
 

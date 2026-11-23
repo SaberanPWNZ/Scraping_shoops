@@ -2,6 +2,7 @@
 
 from typing import List
 from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel
 from app.core.dependencies import get_current_user, get_current_active_superuser
 from app.domain.models.user import User
 from app.domain.schemas.user import UserResponse, UserUpdate
@@ -41,6 +42,20 @@ async def approve_user(
     user_service: UserService = Depends(get_user_service),
 ):
     return await user_service.approve_user(user_id)
+
+
+class StaffUpdate(BaseModel):
+    is_staff: bool
+
+
+@router.put("/{user_id}/staff", response_model=UserResponse)
+async def set_user_staff(
+    user_id: int,
+    body: StaffUpdate,
+    current_user: User = Depends(get_current_active_superuser),
+    user_service: UserService = Depends(get_user_service),
+):
+    return await user_service.set_staff(user_id, body.is_staff)
 
 
 @router.post("/{user_id}/reject", status_code=status.HTTP_204_NO_CONTENT)

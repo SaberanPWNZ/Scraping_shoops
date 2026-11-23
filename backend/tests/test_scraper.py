@@ -357,9 +357,7 @@ def testScrapeParserUaRoutesCorrectly():
         ),
         patch.object(scraper, "_domain_delay", new=AsyncMock()),
     ):
-        result = asyncio.get_event_loop().run_until_complete(
-            scraper.scrape("https://parser.ua/product/p993256/")
-        )
+        result = asyncio.run(scraper.scrape("https://parser.ua/product/p993256/"))
 
     assert result is not None
     assert result.raw_data["source"] == "parser_canvas"
