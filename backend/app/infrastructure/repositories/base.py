@@ -1,7 +1,7 @@
 """Base repository pattern implementation"""
 
 from typing import Generic, TypeVar, Type, Optional, List, Dict, Any
-from sqlalchemy import select, update, delete
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import Base
 
@@ -17,8 +17,14 @@ class BaseRepository(Generic[ModelType]):
 
     async def get_by_id(self, id: int) -> Optional[ModelType]:
         """Get a record by ID"""
-        result = await self.db.execute(select(self.model).where(self.model.id == id))
-        return result.scalar_one_or_none()
+        return await self.db.get(self.model, id)
+
+    def add(self, obj: ModelType) -> ModelType:
+        self.db.add(obj)
+        return obj
+
+    async def remove(self, obj: ModelType) -> None:
+        await self.db.delete(obj)
 
     async def get_all(
         self, skip: int = 0, limit: int = 100, filters: Optional[Dict[str, Any]] = None
@@ -63,7 +69,7 @@ class BaseRepository(Generic[ModelType]):
 
     async def count(self, filters: Optional[Dict[str, Any]] = None) -> int:
         """Count records with optional filtering"""
-        query = select(self.model)
+        query = select(func.count()).select_from(self.model)
 
         if filters:
             for key, value in filters.items():
@@ -71,7 +77,7 @@ class BaseRepository(Generic[ModelType]):
                     query = query.where(getattr(self.model, key) == value)
 
         result = await self.db.execute(query)
-        return len(list(result.scalars().all()))
+        return result.scalar_one()
 
     async def exists(self, id: int) -> bool:
         """Check if a record exists"""

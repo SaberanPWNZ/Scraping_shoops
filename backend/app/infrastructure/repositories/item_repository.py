@@ -1,10 +1,13 @@
 """Item repository"""
 
-from typing import Optional, List
-from sqlalchemy import select
+from datetime import datetime
+from typing import List, Optional, Tuple
+
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from app.domain.models.item import Item, ItemPrice, ItemPartnerLink, ScrapingTask
+from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
+from app.domain.models.partner import Partner
 from app.infrastructure.repositories.base import BaseRepository
 
 
@@ -28,8 +31,6 @@ class ItemRepository(BaseRepository[Item]):
 
     async def search_by_name(self, name: str, limit: int = 10) -> List[Item]:
         """Search items by name or article"""
-        from sqlalchemy import or_
-
         result = await self.db.execute(
             select(Item)
             .where(or_(Item.name.ilike(f"%{name}%"), Item.article.ilike(f"%{name}%")))
@@ -69,6 +70,69 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
             )
         )
         return list(result.scalars().all())
+
+    async def find(self, item_id: int, partner_id: int, url: str) -> Optional[ItemPartnerLink]:
+        result = await self.db.execute(
+            select(ItemPartnerLink).where(
+                ItemPartnerLink.item_id == item_id,
+                ItemPartnerLink.partner_id == partner_id,
+                ItemPartnerLink.partner_url == url,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def active_ids_for_partner(self, partner_id: int) -> List[int]:
+        result = await self.db.execute(
+            select(ItemPartnerLink.id).where(
+                ItemPartnerLink.partner_id == partner_id,
+                ItemPartnerLink.is_active.is_(True),
+            )
+        )
+        return list(result.scalars().all())
+
+    async def active_for_partner(
+        self, partner_id: int
+    ) -> List[Tuple[ItemPartnerLink, Item, Optional[ItemPrice]]]:
+        """Active links of a partner with their item and current price, in one query."""
+        result = await self.db.execute(
+            select(ItemPartnerLink, Item, ItemPrice)
+            .join(Item, Item.id == ItemPartnerLink.item_id)
+            .outerjoin(
+                ItemPrice,
+                and_(
+                    ItemPrice.item_id == ItemPartnerLink.item_id,
+                    ItemPrice.partner_id == ItemPartnerLink.partner_id,
+                ),
+            )
+            .where(
+                ItemPartnerLink.partner_id == partner_id,
+                ItemPartnerLink.is_active.is_(True),
+            )
+            .order_by(ItemPartnerLink.created_at.desc())
+        )
+        return [tuple(row) for row in result.all()]
+
+    async def problems(self, stale_before: datetime) -> List[Tuple[ItemPartnerLink, Item, Partner]]:
+        """Active links that fail or have not succeeded since stale_before."""
+        result = await self.db.execute(
+            select(ItemPartnerLink, Item, Partner)
+            .join(Item, Item.id == ItemPartnerLink.item_id)
+            .join(Partner, Partner.id == ItemPartnerLink.partner_id)
+            .where(
+                ItemPartnerLink.is_active.is_(True),
+                ItemPartnerLink.last_attempt_at.isnot(None),
+                or_(
+                    ItemPartnerLink.consecutive_failures > 0,
+                    ItemPartnerLink.last_success_at.is_(None),
+                    ItemPartnerLink.last_success_at < stale_before,
+                ),
+            )
+            .order_by(
+                ItemPartnerLink.consecutive_failures.desc(),
+                ItemPartnerLink.last_success_at.asc().nulls_first(),
+            )
+        )
+        return [tuple(row) for row in result.all()]
 
 
 class ScrapingTaskRepository(BaseRepository[ScrapingTask]):

@@ -23,6 +23,10 @@ class PartnerRepository(BaseRepository[Partner]):
         result = await self.db.execute(select(Partner).where(Partner.name == name))
         return result.scalar_one_or_none()
 
+    async def list_by_name(self) -> List[Partner]:
+        result = await self.db.execute(select(Partner).order_by(Partner.name))
+        return list(result.scalars().all())
+
     async def get_active_partners(self) -> List[Partner]:
         """Get all active partners"""
         result = await self.db.execute(

@@ -14,6 +14,7 @@ from app.core.database import init_db, close_db
 from app.core.logging_config import setup_logging
 from app.core.audit_middleware import AuditMiddleware
 from app.core.ip_block_middleware import IPBlockMiddleware
+from app.services.errors import ServiceError
 
 setup_logging()
 
@@ -73,6 +74,11 @@ async def rateLimitHandler(request: Request, exc: RateLimitExceeded):
         status_code=429,
         content={"detail": "Забагато запитів. Спробуйте пізніше."},
     )
+
+
+@app.exception_handler(ServiceError)
+async def serviceErrorHandler(request: Request, exc: ServiceError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
 # CORS middleware
