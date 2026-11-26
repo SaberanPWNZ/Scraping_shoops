@@ -1,0 +1,145 @@
+import asyncio
+import os
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import func, select
+
+from app.core.security import create_access_token, get_password_hash
+from app.domain.models.item import Item, ItemPartnerLink, ItemPrice
+from app.domain.models.partner import Partner
+from app.domain.models.user import User
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.google_sheets_service import GoogleSheetsService
+from app.services.link_scrape_service import LinkScrapeService
+from app.services.notifications.bus import EventBus
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("INTEGRATION_DB") != "1",
+    reason="needs a migrated Postgres: set INTEGRATION_DB=1",
+)
+
+
+async def _seed(factory):
+    async with factory() as s:
+        admin = User(
+            email="root@pp-review.com.ua",
+            password=get_password_hash("Str0ngPass!"),
+            is_active=True,
+            is_approved=True,
+            is_staff=True,
+            is_superuser=True,
+        )
+        partner = Partner(name="Rozetka", slug="rozetka")
+        item = Item(name="Wacom One", article="CTL-1", rrp_price=Decimal("100"))
+        s.add_all([admin, partner, item])
+        await s.flush()
+        links = [
+            ItemPartnerLink(
+                item_id=item.id,
+                partner_id=partner.id,
+                partner_article=article,
+                partner_url=f"https://rozetka.com.ua/{article}/",
+            )
+            for article in ("A", "B")
+        ]
+        s.add_all(links)
+        await s.commit()
+        return SimpleNamespace(admin=admin, partner=partner, item=item, links=links)
+
+
+async def _count(factory, model):
+    async with factory() as s:
+        return (await s.execute(select(func.count()).select_from(model))).scalar_one()
+
+
+class SlowScraper:
+    last_failure = None
+
+    async def scrape(self, url):
+        await asyncio.sleep(0.2)
+        return SimpleNamespace(
+            price=95.0,
+            availability="in_stock",
+            raw_data={},
+            title="Wacom",
+            article=None,
+            rrp_price=None,
+            ean=None,
+            image_url=None,
+            description=None,
+            warranty=None,
+        )
+
+
+async def testConcurrentWorkersWriteFirstPriceOnce(sessionFactory):
+    data = await _seed(sessionFactory)
+    service = LinkScrapeService(EventBus(), scraper_factory=SlowScraper)
+
+    await asyncio.gather(*[service.run(link.id) for link in data.links])
+
+    assert await _count(sessionFactory, ItemPrice) == 1
+
+
+async def testConcurrentSheetImportsCreateEachArticleOnce(sessionFactory):
+    async def importOnce(delay):
+        async def fetch(*_):
+            await asyncio.sleep(delay)
+            return [{"Артикул": "NEW-1", "Назва": "Tablet"}, {"Артикул": "NEW-2", "Назва": "Pen"}]
+
+        async with UnitOfWork() as uow:
+            return await GoogleSheetsService(uow, fetch_rows=fetch).import_items("SHEET", "Wacom")
+
+    results = await asyncio.gather(*[importOnce(0.05 * n) for n in range(4)])
+
+    assert sorted(r["created"] for r in results) == [0, 0, 0, 2]
+    assert await _count(sessionFactory, Item) == 2
+
+
+async def testFindLinkSurvivesDuplicateUrls(sessionFactory):
+    data = await _seed(sessionFactory)
+    async with sessionFactory() as s:
+        s.add(
+            ItemPartnerLink(
+                item_id=data.item.id,
+                partner_id=data.partner.id,
+                partner_article="C",
+                partner_url=data.links[0].partner_url,
+            )
+        )
+        await s.commit()
+
+    async with UnitOfWork() as uow:
+        found = await uow.links.find(data.item.id, data.partner.id, data.links[0].partner_url)
+
+    assert found.id == data.links[0].id
+
+
+async def testEveryReadEndpointAnswersWithoutServerError(sessionFactory):
+    pytest.importorskip("prometheus_fastapi_instrumentator")
+    import httpx
+
+    from app.main import app
+
+    data = await _seed(sessionFactory)
+    headers = {"Authorization": "Bearer " + create_access_token({"sub": str(data.admin.id)})}
+    paths = [
+        route.path.replace("{item_id}", str(data.item.id)).replace("{slug}", "rozetka")
+        for route in app.routes
+        if "GET" in getattr(route, "methods", set())
+        and route.path.startswith("/api/v1")
+        and "progress" not in route.path
+        and not any(p in route.path for p in ("{user_id}", "{task_id}"))
+    ]
+    transport = httpx.ASGITransport(app=app, client=("203.0.113.5", 1))
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        failures = {}
+        for path in paths:
+            response = await client.get(path, headers=headers, params={"name": "wacom"})
+            if response.status_code >= 500:
+                failures[path] = response.status_code
+
+    assert len(paths) > 20
+    assert failures == {}

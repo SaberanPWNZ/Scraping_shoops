@@ -38,13 +38,5 @@ AsyncSessionLocal = async_sessionmaker(
 Base = declarative_base()
 
 
-async def init_db() -> None:
-    async with engine.begin() as conn:
-        # Import all models here to ensure they are registered
-        from app.domain import models  # noqa
-
-        await conn.run_sync(Base.metadata.create_all)
-
-
 async def close_db() -> None:
     await engine.dispose()

@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 from app.api.error_handlers import register_error_handlers
 from app.core.config import settings
-from app.core.database import close_db, init_db
+from app.core.database import close_db
 from app.core.logging_config import setup_logging
 from app.core.audit_middleware import AuditMiddleware
 from app.core.ip_block_middleware import IPBlockMiddleware
@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings.ensure_secure()
-    await init_db()
     await _sync_ip_blocks()
     bot_task = asyncio.create_task(_start_bot())
     yield

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, JSON, func
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String, func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -24,11 +24,8 @@ class AuditLog(Base):
     query = Column(String(500), nullable=True)
     ip_address = Column(String(64), nullable=True)
     user_agent = Column(String(300), nullable=True)
-    created_at = Column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False,
-        index=True,
-    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     user = relationship("User")
+
+    __table_args__ = (Index("ix_audit_log_entry_created_at", created_at.desc()),)

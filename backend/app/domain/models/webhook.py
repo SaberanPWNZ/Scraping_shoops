@@ -7,7 +7,9 @@ class Webhook(Base):
     __tablename__ = "webhooks_webhook"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users_user.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(
+        Integer, ForeignKey("users_user.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     url = Column(String(500), nullable=False)
     secret = Column(String(100), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
