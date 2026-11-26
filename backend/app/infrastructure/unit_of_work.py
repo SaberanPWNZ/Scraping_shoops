@@ -1,5 +1,3 @@
-"""One session per business operation; repositories share it, the caller decides when to commit."""
-
 from typing import Callable, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession

@@ -1,5 +1,5 @@
 class ScrapeEmptyError(Exception):
-    """A scrape failed in a way worth retrying (timeouts, 429, 5xx)."""
+    pass
 
 
 def is_retryable(failure) -> bool:

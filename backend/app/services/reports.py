@@ -1,5 +1,3 @@
-"""Daily Telegram reports: shop health and dumping."""
-
 import logging
 from collections import defaultdict
 from html import escape as _esc

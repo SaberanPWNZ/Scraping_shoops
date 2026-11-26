@@ -1,5 +1,3 @@
-"""User service"""
-
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException, status
@@ -10,14 +8,11 @@ from app.core.security import get_password_hash, verify_password
 
 
 class UserService:
-    """User service with business logic"""
-
     def __init__(self, db: AsyncSession):
         self.repository = UserRepository(db)
         self.db = db
 
     async def create_user(self, user_data: UserCreate) -> User:
-        """Create a new user"""
         # Check if email already exists
         if await self.repository.email_exists(user_data.email):
             raise HTTPException(
@@ -37,18 +32,15 @@ class UserService:
         return user
 
     async def get_user(self, user_id: int) -> Optional[User]:
-        """Get user by ID"""
         user = await self.repository.get_by_id(user_id)
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
         return user
 
     async def get_user_by_email(self, email: str) -> Optional[User]:
-        """Get user by email"""
         return await self.repository.get_by_email(email)
 
     async def authenticate_user(self, email: str, password: str) -> Optional[User]:
-        """Authenticate user by email and password"""
         user = await self.repository.get_by_email(email)
         if not user:
             return None
@@ -59,7 +51,6 @@ class UserService:
         return user
 
     async def update_user(self, user_id: int, user_data: UserUpdate) -> User:
-        """Update user"""
         user = await self.repository.get_by_id(user_id)
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
@@ -78,7 +69,6 @@ class UserService:
         return updated_user
 
     async def delete_user(self, user_id: int) -> bool:
-        """Delete user"""
         user = await self.repository.get_by_id(user_id)
         if not user:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")

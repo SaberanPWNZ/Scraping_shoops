@@ -1,6 +1,3 @@
-"""Business errors; the API turns them into HTTP responses in one place (app.main)."""
-
-
 class ServiceError(Exception):
     status_code = 400
 

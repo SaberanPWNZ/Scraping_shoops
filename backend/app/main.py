@@ -1,5 +1,3 @@
-"""FastAPI main application"""
-
 import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
@@ -81,7 +79,6 @@ async def serviceErrorHandler(request: Request, exc: ServiceError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
-# CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -98,7 +95,6 @@ Instrumentator().instrument(app).expose(app)
 
 @app.get("/")
 async def root():
-    """Root endpoint"""
     return {
         "message": "Scraping Shops API",
         "version": settings.APP_VERSION,
@@ -108,11 +104,9 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint"""
     return {"status": "healthy"}
 
 
-# Import and include routers
 from app.api.v1.router import api_router  # noqa: E402
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)

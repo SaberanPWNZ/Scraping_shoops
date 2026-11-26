@@ -1,5 +1,3 @@
-"""Scraping of item-partner links: fetch, validate, store, raise events."""
-
 import logging
 from datetime import datetime, timezone
 from decimal import Decimal

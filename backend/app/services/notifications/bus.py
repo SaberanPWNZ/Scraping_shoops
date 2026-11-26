@@ -1,5 +1,3 @@
-"""Observer: scrapers publish events; notifiers subscribe without the publisher knowing them."""
-
 import logging
 from collections import defaultdict
 from typing import Any, Awaitable, Callable, Optional
@@ -33,7 +31,6 @@ _default_bus: Optional[EventBus] = None
 
 
 def get_event_bus() -> EventBus:
-    """The bus with Telegram and webhook notifiers attached."""
     global _default_bus
     if _default_bus is None:
         from app.services.notifications import telegram, webhooks

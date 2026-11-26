@@ -65,7 +65,6 @@ def _reset(ip: str, email: str) -> None:
 
 
 async def retry_after(ip: str, email: str) -> Optional[int]:
-    """Seconds until this IP may try again, or None if it is not locked out."""
     try:
         return await asyncio.to_thread(_retry_after, ip, email)
     except Exception as exc:

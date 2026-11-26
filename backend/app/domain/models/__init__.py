@@ -1,5 +1,3 @@
-"""SQLAlchemy models"""
-
 from app.domain.models.user import User
 from app.domain.models.item import Item, ItemPrice, ItemPartnerLink, ScrapingTask
 from app.domain.models.partner import (

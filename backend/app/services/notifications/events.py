@@ -1,5 +1,3 @@
-"""Domain events raised while scraping; notifiers subscribe to them on the event bus."""
-
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Optional
@@ -41,8 +39,6 @@ class RrpCrossed:
 
 @dataclass(frozen=True)
 class TrackedPriceChanged:
-    """Price change seen through a tracked URL; goes to admins, not the channel."""
-
     link: LinkContext
     old_price: Decimal
     new_price: Decimal

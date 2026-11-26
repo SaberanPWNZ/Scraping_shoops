@@ -1,4 +1,3 @@
-"""Partner detector service"""
 from urllib.parse import urlparse
 import logging
 
@@ -6,8 +5,6 @@ logger = logging.getLogger(__name__)
 
 
 class PartnerDetector:
-    """Detect partner/store from URL"""
-
     PARTNER_DOMAINS = {
         "rozetka.com.ua": "rozetka",
         "comfy.ua": "comfy",
@@ -35,15 +32,6 @@ class PartnerDetector:
 
     @classmethod
     def detect_partner(cls, url: str) -> str:
-        """
-        Detect partner from URL
-
-        Args:
-            url: Product URL
-
-        Returns:
-            Partner identifier or 'unknown'
-        """
         try:
             parsed = urlparse(url)
             domain = parsed.netloc.lower()
@@ -66,10 +54,8 @@ class PartnerDetector:
 
     @classmethod
     def get_partner_list(cls) -> list:
-        """Get list of all known partners"""
         return list(set(cls.PARTNER_DOMAINS.values()))
 
     @classmethod
     def is_valid_partner(cls, partner_name: str) -> bool:
-        """Check if partner name is valid"""
         return partner_name in cls.get_partner_list()

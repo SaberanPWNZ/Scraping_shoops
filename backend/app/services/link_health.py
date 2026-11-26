@@ -28,7 +28,6 @@ def link_health(link, now: Optional[datetime] = None) -> str:
 
 
 def summarize_shop_health(links_by_shop: Dict[str, list], now: Optional[datetime] = None) -> list:
-    """Shops where a large share of links is failing or stale, worst first."""
     problems = []
     for shop, links in links_by_shop.items():
         if len(links) < settings.SHOP_ALERT_MIN_LINKS:

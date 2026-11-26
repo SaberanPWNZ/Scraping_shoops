@@ -1,5 +1,3 @@
-"""Database connection and session management"""
-
 import os
 from typing import AsyncGenerator
 
@@ -39,12 +37,10 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
-# Create declarative base
 Base = declarative_base()
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Dependency to get database session"""
     async with AsyncSessionLocal() as session:
         try:
             yield session
@@ -57,7 +53,6 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Initialize database tables"""
     async with engine.begin() as conn:
         # Import all models here to ensure they are registered
         from app.domain import models  # noqa
@@ -66,5 +61,4 @@ async def init_db() -> None:
 
 
 async def close_db() -> None:
-    """Close database connections"""
     await engine.dispose()

@@ -1,13 +1,9 @@
-"""User model"""
-
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
 
 class User(Base):
-    """User model"""
-
     __tablename__ = "users_user"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -33,7 +29,6 @@ class User(Base):
     )
     last_login = Column(DateTime(timezone=True), nullable=True)
 
-    # Relationships
     product_urls = relationship("ProductURL", back_populates="user", cascade="all, delete-orphan")
     confirmed_matches = relationship(
         "URLMatch",

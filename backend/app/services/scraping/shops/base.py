@@ -9,8 +9,6 @@ Extractor = Callable[[str], Optional[ScrapedProduct]]
 
 
 class ShopStrategy:
-    """How to fetch and parse product pages of one shop."""
-
     name = "generic"
     domains: tuple = ()
 
@@ -22,8 +20,6 @@ class ShopStrategy:
 
 
 class HtmlShopStrategy(ShopStrategy):
-    """Fetches one HTML page and runs extractors in order until one finds the product."""
-
     impersonate = False
 
     def extractors(self, scraper) -> List[Extractor]:

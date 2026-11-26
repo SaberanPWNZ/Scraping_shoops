@@ -42,7 +42,6 @@ async def send_to_chat(chat_id: str, text: str) -> None:
 
 
 async def send_channel(text: str) -> None:
-    """The shared price channel (TELEGRAM_CHAT_ID)."""
     await send_to_chat(settings.TELEGRAM_CHAT_ID, text)
 
 

@@ -32,7 +32,6 @@ def _pending_key(scope: str, obj_id: int) -> str:
 
 
 def confirm_suspicious(scope: str, obj_id: int, new: Decimal) -> bool:
-    """True when the previous scan produced the same suspicious price."""
     from app.core.redis import get_redis
 
     key = _pending_key(scope, obj_id)

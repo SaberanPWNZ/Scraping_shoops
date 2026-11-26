@@ -125,7 +125,6 @@ async def list_blocked(db: AsyncSession, skip: int, limit: int) -> tuple[list[Bl
 
 
 async def sync_redis_from_db(db: AsyncSession) -> None:
-    """Reload persisted blocks into Redis, e.g. after a Redis restart."""
     now = datetime.now(timezone.utc)
     rows = (await db.execute(select(BlockedIP))).scalars().all()
     for row in rows:

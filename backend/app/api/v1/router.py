@@ -1,5 +1,3 @@
-"""API v1 router"""
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import select, func, text, and_
 from sqlalchemy.ext.asyncio import AsyncSession

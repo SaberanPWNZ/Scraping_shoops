@@ -184,7 +184,6 @@ class ProductScraper:
         self.last_failure = FetchFailure(kind, detail, status)
 
     def _note_status(self, url: str, status: int) -> bool:
-        """Record a failure for an error status. Returns True when status is an error."""
         kind = _classify_status(status)
         if kind is None:
             return False

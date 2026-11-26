@@ -1,5 +1,3 @@
-"""Scraping of user-tracked product URLs (ProductURL -> ProductData)."""
-
 import logging
 from dataclasses import replace
 from decimal import Decimal

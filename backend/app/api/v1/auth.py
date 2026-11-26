@@ -1,5 +1,3 @@
-"""Authentication endpoints"""
-
 from html import escape
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -43,7 +41,6 @@ async def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     user_service: UserService = Depends(get_user_service),
 ):
-    """Login and get access token"""
     ip = _client_ip(request)
     wait = await login_throttle.retry_after(ip, form_data.username)
     if wait:
@@ -82,7 +79,6 @@ async def login(
 
 @router.post("/refresh", response_model=Token)
 async def refresh_token(refresh_token: str, user_service: UserService = Depends(get_user_service)):
-    """Refresh access token"""
     from app.core.security import decode_token, verify_token_type
 
     try:
@@ -97,7 +93,6 @@ async def refresh_token(refresh_token: str, user_service: UserService = Depends(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
             )
 
-        # Create new tokens
         access_token = create_access_token(data={"sub": str(user.id)})
         new_refresh_token = create_refresh_token(data={"sub": str(user.id)})
 

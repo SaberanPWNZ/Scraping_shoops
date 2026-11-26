@@ -1,5 +1,3 @@
-"""Item schemas"""
-
 from datetime import datetime
 from typing import Optional
 from decimal import Decimal
@@ -7,8 +5,6 @@ from pydantic import BaseModel, HttpUrl, Field
 
 
 class ItemBase(BaseModel):
-    """Base item schema"""
-
     name: str = Field(..., max_length=255)
     description: Optional[str] = None
     original_url: Optional[str] = None
@@ -25,14 +21,10 @@ class ItemBase(BaseModel):
 
 
 class ItemCreate(ItemBase):
-    """Item creation schema"""
-
     pass
 
 
 class ItemUpdate(BaseModel):
-    """Item update schema"""
-
     name: Optional[str] = None
     description: Optional[str] = None
     original_url: Optional[str] = None
@@ -49,8 +41,6 @@ class ItemUpdate(BaseModel):
 
 
 class ItemInDB(ItemBase):
-    """Item in database schema"""
-
     id: int
     created_at: Optional[datetime] = None
     updated_at: datetime
@@ -60,30 +50,21 @@ class ItemInDB(ItemBase):
 
 
 class ItemResponse(ItemInDB):
-    """Item response schema"""
-
     pass
 
 
-# ItemPrice schemas
 class ItemPriceBase(BaseModel):
-    """Base item price schema"""
-
     price: Decimal
     currency: str = "UAH"
     is_available: bool = True
 
 
 class ItemPriceCreate(ItemPriceBase):
-    """Item price creation schema"""
-
     item_id: int
     partner_id: int
 
 
 class ItemPriceInDB(ItemPriceBase):
-    """Item price in database schema"""
-
     id: int
     item_id: int
     partner_id: int
@@ -94,30 +75,21 @@ class ItemPriceInDB(ItemPriceBase):
 
 
 class ItemPriceResponse(ItemPriceInDB):
-    """Item price response schema"""
-
     pass
 
 
-# ItemPartnerLink schemas
 class ItemPartnerLinkBase(BaseModel):
-    """Base item-partner link schema"""
-
     partner_article: Optional[str] = None
     partner_url: HttpUrl
     is_active: bool = True
 
 
 class ItemPartnerLinkCreate(ItemPartnerLinkBase):
-    """Item-partner link creation schema"""
-
     item_id: int
     partner_id: int
 
 
 class ItemPartnerLinkInDB(ItemPartnerLinkBase):
-    """Item-partner link in database schema"""
-
     id: int
     item_id: int
     partner_id: int
@@ -129,28 +101,19 @@ class ItemPartnerLinkInDB(ItemPartnerLinkBase):
 
 
 class ItemPartnerLinkResponse(ItemPartnerLinkInDB):
-    """Item-partner link response schema"""
-
     pass
 
 
-# ScrapingTask schemas
 class ScrapingTaskBase(BaseModel):
-    """Base scraping task schema"""
-
     name: str = Field(..., max_length=255)
     url: HttpUrl
 
 
 class ScrapingTaskCreate(ScrapingTaskBase):
-    """Scraping task creation schema"""
-
     pass
 
 
 class ScrapingTaskInDB(ScrapingTaskBase):
-    """Scraping task in database schema"""
-
     id: int
     status: str
     created_by_id: int
@@ -164,6 +127,4 @@ class ScrapingTaskInDB(ScrapingTaskBase):
 
 
 class ScrapingTaskResponse(ScrapingTaskInDB):
-    """Scraping task response schema"""
-
     pass

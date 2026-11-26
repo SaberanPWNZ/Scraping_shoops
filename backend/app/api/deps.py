@@ -1,5 +1,3 @@
-"""API dependencies"""
-
 from typing import AsyncIterator
 
 from fastapi import Depends
@@ -13,12 +11,10 @@ from app.tasks.queue import CeleryScrapeQueue
 
 
 async def get_user_service(db: AsyncSession = Depends(get_db)) -> UserService:
-    """Get user service instance"""
     return UserService(db)
 
 
 async def get_item_service(db: AsyncSession = Depends(get_db)) -> ItemService:
-    """Get item service instance"""
     return ItemService(db)
 
 

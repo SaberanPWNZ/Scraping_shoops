@@ -1,5 +1,3 @@
-"""Forwards price and availability events to user-configured webhooks."""
-
 from app.services.notifications.events import AvailabilityChanged, PriceChanged
 
 

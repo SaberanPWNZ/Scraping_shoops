@@ -136,7 +136,6 @@ def refresh_all_tracked_urls(task_id: int = 0):
 
 
 def _spread_schedule(jobs: list, window: int) -> list:
-    """Interleave jobs by domain and spread them evenly over the window."""
     by_domain = defaultdict(list)
     for task, obj_id, url in jobs:
         by_domain[domain_of(url)].append((task, obj_id))

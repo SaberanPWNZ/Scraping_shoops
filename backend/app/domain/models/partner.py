@@ -1,5 +1,3 @@
-"""Partner and related models"""
-
 from sqlalchemy import (
     Column,
     Integer,
@@ -19,8 +17,6 @@ from app.core.database import Base
 
 
 class Partner(Base):
-    """Partner model"""
-
     __tablename__ = "checker_partner"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -38,7 +34,6 @@ class Partner(Base):
         nullable=False,
     )
 
-    # Relationships
     partner_items = relationship(
         "PartnerItem", back_populates="partner", cascade="all, delete-orphan"
     )
@@ -48,8 +43,6 @@ class Partner(Base):
 
 
 class PartnerItem(Base):
-    """Partner item model"""
-
     __tablename__ = "checker_partneritem"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -76,7 +69,6 @@ class PartnerItem(Base):
         index=True,
     )
 
-    # Relationships
     partner = relationship("Partner", back_populates="partner_items")
     price_history = relationship(
         "PriceHistory", back_populates="partner_item", cascade="all, delete-orphan"
@@ -89,8 +81,6 @@ class PartnerItem(Base):
 
 
 class PriceHistory(Base):
-    """Price history model"""
-
     __tablename__ = "checker_pricehistory"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -102,7 +92,6 @@ class PriceHistory(Base):
     price = Column(Numeric(10, 2), nullable=False)
     timestamp = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    # Relationships
     partner_item = relationship("PartnerItem", back_populates="price_history")
 
     def __repr__(self):
@@ -110,8 +99,6 @@ class PriceHistory(Base):
 
 
 class ProductURL(Base):
-    """User-provided URLs for scraping"""
-
     __tablename__ = "checker_producturl"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -128,7 +115,6 @@ class ProductURL(Base):
         nullable=False,
     )
 
-    # Relationships
     user = relationship("User", back_populates="product_urls")
     scraped_data = relationship(
         "ProductData",
@@ -143,8 +129,6 @@ class ProductURL(Base):
 
 
 class ProductData(Base):
-    """Scraped product data"""
-
     __tablename__ = "checker_productdata"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -173,7 +157,6 @@ class ProductData(Base):
         nullable=False,
     )
 
-    # Relationships
     product_url = relationship("ProductURL", back_populates="scraped_data")
     matches = relationship("URLMatch", back_populates="product_data", cascade="all, delete-orphan")
 
@@ -182,8 +165,6 @@ class ProductData(Base):
 
 
 class URLMatch(Base):
-    """Matches between ProductURL and internal catalog items"""
-
     __tablename__ = "checker_urlmatch"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -207,7 +188,6 @@ class URLMatch(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    # Relationships
     product_data = relationship("ProductData", back_populates="matches")
     confirmed_by_user = relationship(
         "User", foreign_keys=[confirmed_by_id], back_populates="confirmed_matches"
@@ -218,8 +198,6 @@ class URLMatch(Base):
 
 
 class TaskLog(Base):
-    """Logs for background tasks"""
-
     __tablename__ = "checker_tasklog"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -238,7 +216,6 @@ class TaskLog(Base):
     completed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    # Relationships
     product_url = relationship("ProductURL", back_populates="task_logs")
 
     def __repr__(self):

@@ -1,5 +1,3 @@
-"""Item models"""
-
 from sqlalchemy import (
     Column,
     Integer,
@@ -18,8 +16,6 @@ from app.core.database import Base
 
 
 class Item(Base):
-    """Item model"""
-
     __tablename__ = "items_item"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -45,7 +41,6 @@ class Item(Base):
         nullable=False,
     )
 
-    # Relationships
     prices = relationship("ItemPrice", back_populates="item", cascade="all, delete-orphan")
     partner_links = relationship(
         "ItemPartnerLink", back_populates="item", cascade="all, delete-orphan"
@@ -56,8 +51,6 @@ class Item(Base):
 
 
 class ItemPrice(Base):
-    """Item price model"""
-
     __tablename__ = "items_itemprice"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -75,7 +68,6 @@ class ItemPrice(Base):
         nullable=False,
     )
 
-    # Relationships
     item = relationship("Item", back_populates="prices")
     partner = relationship("Partner")
 
@@ -109,8 +101,6 @@ class ItemPriceHistory(Base):
 
 
 class ItemPartnerLink(Base):
-    """Item-Partner link model"""
-
     __tablename__ = "items_itempartnerlink"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -135,7 +125,6 @@ class ItemPartnerLink(Base):
         nullable=False,
     )
 
-    # Relationships
     item = relationship("Item", back_populates="partner_links")
     partner = relationship("Partner")
 
@@ -155,8 +144,6 @@ class ItemPartnerLink(Base):
 
 
 class ScrapingTask(Base):
-    """Scraping task model"""
-
     __tablename__ = "items_scrapingtask"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -173,7 +160,6 @@ class ScrapingTask(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     completed_at = Column(DateTime(timezone=True), nullable=True)
 
-    # Relationships
     created_by_user = relationship("User", back_populates="scraping_tasks")
 
     def __repr__(self):
