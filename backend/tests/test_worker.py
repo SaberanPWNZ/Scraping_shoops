@@ -22,6 +22,7 @@ def _makeSessionMock(db):
 
 def _makeLink(url="https://shop.com/product", item_id=1, partner_id=2):
     link = MagicMock()
+    link.id = 1
     link.partner_url = url
     link.is_active = True
     link.item_id = item_id
@@ -63,8 +64,8 @@ async def testScrapeLinkUpdatesExistingItemPrice():
             new_callable=AsyncMock,
             return_value=scraped,
         ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
-        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock),
+        patch("app.services.notifications.telegram.send_admins", new_callable=AsyncMock),
+        patch("app.services.notifications.telegram.send_channel", new_callable=AsyncMock),
     ):
         await _async_scrape_item_link(1)
 
@@ -100,8 +101,8 @@ async def testScrapeLinkCreatesNewItemPrice():
             new_callable=AsyncMock,
             return_value=scraped,
         ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
-        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock),
+        patch("app.services.notifications.telegram.send_admins", new_callable=AsyncMock),
+        patch("app.services.notifications.telegram.send_channel", new_callable=AsyncMock),
     ):
         await _async_scrape_item_link(1)
 
@@ -127,7 +128,9 @@ async def _runEmptyScrape(link, kind, final_attempt=True, detail="HTTP 500"):
     with (
         patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
         patch.object(ProductScraper, "scrape", _failingScrape(kind, detail)),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+        patch(
+            "app.services.notifications.telegram.send_admins", new_callable=AsyncMock
+        ) as mock_notify,
     ):
         await _async_scrape_item_link(1, final_attempt=final_attempt)
     return db, mock_notify
@@ -207,7 +210,9 @@ async def testScrapeLinkExceptionRecordsFailureWithoutAlert():
             new_callable=AsyncMock,
             side_effect=ConnectionError("timeout"),
         ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+        patch(
+            "app.services.notifications.telegram.send_admins", new_callable=AsyncMock
+        ) as mock_notify,
     ):
         await _async_scrape_item_link(1)
 
@@ -233,7 +238,9 @@ async def testScrapeLinkAlertsOnceAtFailureThreshold():
             new_callable=AsyncMock,
             side_effect=ConnectionError("timeout"),
         ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+        patch(
+            "app.services.notifications.telegram.send_admins", new_callable=AsyncMock
+        ) as mock_notify,
     ):
         await _async_scrape_item_link(1)
         await _async_scrape_item_link(1)
@@ -273,8 +280,10 @@ async def testScrapeLinkPriceChangeSendsTelegram():
             new_callable=AsyncMock,
             return_value=scraped,
         ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
-        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock) as mock_tg,
+        patch("app.services.notifications.telegram.send_admins", new_callable=AsyncMock),
+        patch(
+            "app.services.notifications.telegram.send_channel", new_callable=AsyncMock
+        ) as mock_tg,
     ):
         await _async_scrape_item_link(1)
 
@@ -300,7 +309,9 @@ async def testScrapeLinkInStockWithoutPriceKeepsRecord():
             new_callable=AsyncMock,
             return_value=scraped,
         ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
+        patch(
+            "app.services.notifications.telegram.send_admins", new_callable=AsyncMock
+        ) as mock_notify,
     ):
         await _async_scrape_item_link(1)
 
@@ -341,8 +352,8 @@ def _scrapeLinkMocks(db, scraped):
             new_callable=AsyncMock,
             return_value=scraped,
         ),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock),
-        patch("app.tasks.worker._send_telegram_message", new_callable=AsyncMock),
+        patch("app.services.notifications.telegram.send_admins", new_callable=AsyncMock),
+        patch("app.services.notifications.telegram.send_channel", new_callable=AsyncMock),
     )
 
 
@@ -420,26 +431,45 @@ def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
 
 @pytest.mark.asyncio
 async def testScrapeLinkAlsoUpdatesTrackedUrlWithSameAddress():
-    from app.tasks.worker import _async_scrape_item_link
+    from app.services.link_scrape_service import LinkScrapeService
 
     link = _makeLink(url="https://shop.com/product/")
     existing_price = MagicMock(price=Decimal("1000"), is_available=True)
     scraped = ScrapedProduct(title="Product", price=1000.0, availability="in_stock")
     db = _dbWithPrice(link, existing_price)
+    tracked_urls = MagicMock()
+    tracked_urls.update_from_link = AsyncMock()
+    scraper = MagicMock(scrape=AsyncMock(return_value=scraped))
+
+    service = LinkScrapeService(
+        AsyncMock(), tracked_urls=tracked_urls, scraper_factory=lambda: scraper
+    )
+    with patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)):
+        await service.run(1)
+
+    tracked_urls.update_from_link.assert_awaited_once_with(db, "https://shop.com/product/", scraped)
+
+
+@pytest.mark.asyncio
+async def testTrackedUrlServiceMatchesUrlWithAndWithoutTrailingSlash():
+    from app.services.tracked_url_service import TrackedUrlService
+
+    service = TrackedUrlService(AsyncMock())
     tracked = MagicMock(id=5, url="https://shop.com/product")
+    scraped = ScrapedProduct(title="Product", price=1000.0, availability="in_stock")
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = [tracked]
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=result)
 
-    with (
-        patch(
-            "app.tasks.worker._apply_scrape_to_product_url", new_callable=AsyncMock
-        ) as mock_apply,
-        patch(
-            "app.tasks.worker._find_tracked_urls", new_callable=AsyncMock, return_value=[tracked]
-        ),
-    ):
-        p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
-        with p_session, p_scrape, p_notify, p_send:
-            await _async_scrape_item_link(1)
+    with patch.object(service, "apply_scrape", new_callable=AsyncMock) as mock_apply:
+        await service.update_from_link(db, "https://shop.com/product/", scraped)
 
+    query = db.execute.await_args.args[0]
+    assert query.compile().params["url_1"] == [
+        "https://shop.com/product",
+        "https://shop.com/product/",
+    ]
     mock_apply.assert_awaited_once_with(db, tracked, scraped)
 
 
@@ -467,29 +497,27 @@ async def testRefreshAllSkipsTrackedUrlsCoveredByLinks():
 
 @pytest.mark.asyncio
 async def testShopHealthReportSilentWhenAllOk():
-    from app.tasks.worker import _async_shop_health_report
+    from app.services.reports import ReportService
 
     result = MagicMock()
     result.all.return_value = []
     db = AsyncMock()
     db.execute = AsyncMock(return_value=result)
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
-    ):
-        await _async_shop_health_report()
-    mock_notify.assert_not_awaited()
+    send_admins = AsyncMock()
+    with patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)):
+        await ReportService(send_admins=send_admins).shop_health()
+    send_admins.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def testShopHealthReportIncludesFailedCanary():
     from app.core.config import settings
-    from app.services.scraping.product_scraper import FailureKind, FetchFailure, ProductScraper
-    from app.tasks.worker import _async_shop_health_report
+    from app.services.reports import ReportService
+    from app.services.scraping.product_scraper import FailureKind, FetchFailure
 
-    async def blocked(self, url):
-        self.last_failure = FetchFailure(FailureKind.BLOCKED, "HTTP 403", 403)
-        return None
+    scraper = MagicMock(scrape=AsyncMock(return_value=None))
+    scraper.last_failure = FetchFailure(FailureKind.BLOCKED, "HTTP 403", 403)
+    send_admins = AsyncMock()
 
     result = MagicMock()
     result.all.return_value = []
@@ -498,12 +526,10 @@ async def testShopHealthReportIncludesFailedCanary():
     with (
         patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
         patch.object(settings, "SCRAPE_CANARY_URLS", "https://rozetka.com.ua/ua/p1/"),
-        patch.object(ProductScraper, "scrape", blocked),
-        patch("app.tasks.worker._notify_admins_error", new_callable=AsyncMock) as mock_notify,
     ):
-        await _async_shop_health_report()
+        await ReportService(send_admins=send_admins, scraper_factory=lambda: scraper).shop_health()
 
-    text = mock_notify.await_args.args[0]
+    text = send_admins.await_args.args[0]
     assert "rozetka.com.ua/ua/p1" in text and "HTTP 403" in text
 
 

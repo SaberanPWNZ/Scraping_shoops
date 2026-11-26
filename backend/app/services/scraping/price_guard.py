@@ -63,3 +63,41 @@ def clear_pending(scope: str, obj_id: int) -> None:
             r.close()
     except Exception as exc:
         logger.debug("price_guard: clear_pending failed: %s", exc)
+
+
+async def check_price(
+    scope: str, obj_id: int, old_price, new_price, url: str, bus=None
+) -> Optional[str]:
+    """None when the price may be saved, otherwise the reason it was rejected.
+
+    With a bus, a rejection is also published as PriceRejected.
+    """
+    verdict = evaluate_price(old_price, new_price)
+    if verdict == PriceVerdict.OK:
+        if new_price is not None:
+            clear_pending(scope, obj_id)
+        return None
+
+    if verdict == PriceVerdict.SUSPICIOUS and confirm_suspicious(scope, obj_id, new_price):
+        logger.info(
+            "price_guard: %s %s confirmed %s → %s (%s)", scope, obj_id, old_price, new_price, url
+        )
+        return None
+
+    logger.warning(
+        "price_guard: %s %s rejected %s → %s verdict=%s (%s)",
+        scope,
+        obj_id,
+        old_price,
+        new_price,
+        verdict.value,
+        url,
+    )
+    invalid = verdict == PriceVerdict.INVALID
+    if bus is not None:
+        from app.services.notifications.events import PriceRejected
+
+        await bus.publish(PriceRejected(url, old_price, new_price, invalid))
+    if invalid:
+        return f"Некоректна ціна: {new_price} ₴"
+    return f"Підозріла ціна: {old_price} → {new_price} ₴, очікує підтвердження"
