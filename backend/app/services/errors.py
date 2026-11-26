@@ -12,3 +12,7 @@ class NotFoundError(ServiceError):
 
 class ConflictError(ServiceError):
     status_code = 400
+
+
+class AlreadyExistsError(ConflictError):
+    status_code = 409

@@ -1,4 +1,3 @@
-import asyncio
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -54,7 +53,7 @@ def testValidatePublicUrlRejectsIfAnyAddressIsPrivate():
             validate_public_url("https://mixed.example.com/")
 
 
-def testSafeClientBlocksRedirectToInternalHost():
+async def testSafeClientBlocksRedirectToInternalHost():
     def handler(request):
         if request.url.host == "shop.example.com":
             return httpx.Response(302, headers={"Location": "http://internal.example.com/"})
@@ -71,10 +70,10 @@ def testSafeClientBlocksRedirectToInternalHost():
 
     with patch("app.core.url_safety._resolve", side_effect=resolve):
         with pytest.raises(UnsafeRequestError):
-            asyncio.run(run())
+            await run()
 
 
-def testScrapeRefusesUnsafeUrlWithoutFetching():
+async def testScrapeRefusesUnsafeUrlWithoutFetching():
     from app.services.scraping.product_scraper import FailureKind, ProductScraper
 
     scraper = ProductScraper()
@@ -82,7 +81,7 @@ def testScrapeRefusesUnsafeUrlWithoutFetching():
         patch("app.core.url_safety._resolve", return_value=["127.0.0.1"]),
         patch.object(ProductScraper, "_scrape") as mock_scrape,
     ):
-        assert asyncio.run(scraper.scrape("https://sneaky.example.com/")) is None
+        assert await scraper.scrape("https://sneaky.example.com/") is None
     mock_scrape.assert_not_called()
     assert scraper.last_failure.kind == FailureKind.UNSAFE
 
@@ -109,13 +108,13 @@ def testApiSchemasRejectInternalUrls(factory):
     "is_staff,is_superuser,allowed",
     [(False, False, False), (True, False, True), (False, True, True)],
 )
-def testStaffDependency(is_staff, is_superuser, allowed):
+async def testStaffDependency(is_staff, is_superuser, allowed):
     from app.core.dependencies import get_current_staff_user
 
     user = SimpleNamespace(is_staff=is_staff, is_superuser=is_superuser)
     if allowed:
-        assert asyncio.run(get_current_staff_user(current_user=user)) is user
+        assert await get_current_staff_user(current_user=user) is user
     else:
         with pytest.raises(HTTPException) as exc:
-            asyncio.run(get_current_staff_user(current_user=user))
+            await get_current_staff_user(current_user=user)
         assert exc.value.status_code == 403

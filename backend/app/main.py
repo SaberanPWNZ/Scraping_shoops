@@ -1,20 +1,20 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
-from slowapi import Limiter
-from slowapi.util import get_remote_address
-from slowapi.errors import RateLimitExceeded
+from app.api.error_handlers import register_error_handlers
 from app.core.config import settings
-from app.core.database import init_db, close_db
+from app.core.database import close_db, init_db
 from app.core.logging_config import setup_logging
 from app.core.audit_middleware import AuditMiddleware
 from app.core.ip_block_middleware import IPBlockMiddleware
-from app.services.errors import ServiceError
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.ip_block_service import IPBlockService
 
 setup_logging()
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -30,15 +30,10 @@ async def lifespan(app: FastAPI):
 
 async def _sync_ip_blocks() -> None:
     try:
-        from app.core.database import AsyncSessionLocal
-        from app.services.ip_block_service import sync_redis_from_db
-
-        async with AsyncSessionLocal() as db:
-            await sync_redis_from_db(db)
+        async with UnitOfWork() as uow:
+            await IPBlockService(uow).sync_cache()
     except Exception as exc:
-        import logging
-
-        logging.getLogger(__name__).warning("Failed to sync IP blocks into Redis: %s", exc)
+        logger.warning("Failed to sync IP blocks into Redis: %s", exc)
 
 
 async def _start_bot() -> None:
@@ -49,12 +44,8 @@ async def _start_bot() -> None:
     except asyncio.CancelledError:
         pass
     except Exception as exc:
-        import logging
+        logger.error("Telegram bot crashed: %s", exc)
 
-        logging.getLogger(__name__).error("Telegram bot crashed: %s", exc)
-
-
-limiter = Limiter(key_func=get_remote_address, default_limits=["60/minute"])
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -63,20 +54,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.state.limiter = limiter
 
-
-@app.exception_handler(RateLimitExceeded)
-async def rateLimitHandler(request: Request, exc: RateLimitExceeded):
-    return JSONResponse(
-        status_code=429,
-        content={"detail": "Забагато запитів. Спробуйте пізніше."},
-    )
-
-
-@app.exception_handler(ServiceError)
-async def serviceErrorHandler(request: Request, exc: ServiceError):
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+register_error_handlers(app)
 
 
 app.add_middleware(

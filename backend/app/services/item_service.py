@@ -1,58 +1,185 @@
-from typing import Optional, List
-from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import HTTPException, status
-from app.domain.models.item import Item
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional, Protocol, Tuple
+
+from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ItemPriceHistory, ScrapingTask
+from app.domain.models.partner import Partner
 from app.domain.schemas.item import ItemCreate, ItemUpdate
-from app.infrastructure.repositories.item_repository import (
-    ItemRepository,
-    ItemPriceRepository,
-)
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.scrape_queue import ScrapeQueue
+from app.services.errors import NotFoundError
+
+
+class ProgressCounter(Protocol):
+    def start(self, total: int) -> str:
+        ...
+
+
+@dataclass(frozen=True)
+class PartnerPrice:
+    partner: Partner
+    link: Optional[ItemPartnerLink]
+    price: Optional[ItemPrice]
+
+
+def dedupe_by_article(items: List[Item]) -> List[Item]:
+    """One item per article: prefer the one with prices, then the one with a status."""
+    chosen: dict = {}
+    for item in items:
+        key = (item.article or "").strip().upper()
+        if not key:
+            chosen[f"__id_{item.id}"] = item
+            continue
+        existing = chosen.get(key)
+        if existing is None:
+            chosen[key] = item
+            continue
+        has_prices, existing_has_prices = bool(item.prices), bool(existing.prices)
+        if has_prices and not existing_has_prices:
+            chosen[key] = item
+        elif has_prices == existing_has_prices and item.status and not existing.status:
+            chosen[key] = item
+    return list(chosen.values())
 
 
 class ItemService:
-    def __init__(self, db: AsyncSession):
-        self.repository = ItemRepository(db)
-        self.price_repository = ItemPriceRepository(db)
-        self.db = db
+    def __init__(self, uow: UnitOfWork, queue: ScrapeQueue, progress: ProgressCounter):
+        self._uow = uow
+        self._queue = queue
+        self._progress = progress
 
-    async def create_item(self, item_data: ItemCreate) -> Item:
-        item_dict = item_data.model_dump()
-        item = await self.repository.create(item_dict)
+    async def get(self, item_id: int) -> Item:
+        item = await self._uow.items.get_by_id(item_id)
+        if not item:
+            raise NotFoundError("Item not found")
         return item
 
-    async def get_item(self, item_id: int) -> Optional[Item]:
-        item = await self.repository.get_by_id(item_id)
-        if not item:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    async def create(self, data: ItemCreate) -> Item:
+        item = self._uow.items.add(Item(**data.model_dump()))
+        await self._uow.commit()
+        await self._uow.refresh(item)
         return item
 
-    async def get_item_with_prices(self, item_id: int) -> Optional[Item]:
-        item = await self.repository.get_with_prices(item_id)
-        if not item:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    async def update(self, item_id: int, data: ItemUpdate) -> Item:
+        item = await self.get(item_id)
+        for field, value in data.model_dump(exclude_unset=True).items():
+            if value is not None:
+                setattr(item, field, value)
+        await self._uow.commit()
+        await self._uow.refresh(item)
         return item
 
-    async def update_item(self, item_id: int, item_data: ItemUpdate) -> Item:
-        item = await self.repository.get_by_id(item_id)
-        if not item:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    async def delete(self, item_id: int) -> None:
+        await self._uow.items.remove(await self.get(item_id))
+        await self._uow.commit()
 
-        update_dict = item_data.model_dump(exclude_unset=True)
-        updated_item = await self.repository.update(item_id, update_dict)
-        return updated_item
+    async def list(self, skip: int, limit: int) -> List[Item]:
+        return dedupe_by_article(await self._uow.items.list_with_prices_and_links(skip, limit))
 
-    async def delete_item(self, item_id: int) -> bool:
-        item = await self.repository.get_by_id(item_id)
-        if not item:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+    async def search(self, name: str, limit: int) -> List[Item]:
+        return dedupe_by_article(await self._uow.items.search_with_prices_and_links(name, limit))
 
-        return await self.repository.delete(item_id)
+    async def device_types(self) -> List[str]:
+        return await self._uow.items.device_types()
 
-    async def list_items(self, skip: int = 0, limit: int = 100) -> List[Item]:
-        return await self.repository.get_all(skip=skip, limit=limit)
+    async def detail(self, item_id: int) -> Tuple[Item, List[PartnerPrice]]:
+        """Linked partners first (with their price, if any), then prices left without a link."""
+        item = await self.get(item_id)
+        prices = {p.partner_id: p for p in await self._uow.prices.for_item(item_id)}
+        links = {link.partner_id: link for link in await self._uow.links.active_for_item(item_id)}
+        partners = await self._uow.partners.get_many(set(links) | set(prices))
 
-    async def search_items(self, name: str, limit: int = 10) -> List[Item]:
-        return await self.repository.search_by_name(name, limit=limit)
+        result = [
+            PartnerPrice(partners[pid], link, prices.get(pid))
+            for pid, link in links.items()
+            if pid in partners
+        ]
+        result += [
+            PartnerPrice(partners[pid], None, price)
+            for pid, price in prices.items()
+            if pid not in links and pid in partners
+        ]
+        return item, result
 
-    async def get_item_by_article(self, article: str) -> Optional[Item]:
-        return await self.repository.get_by_article(article)
+    async def price_history(self, item_id: int, days: int) -> List[Tuple[ItemPriceHistory, str]]:
+        await self.get(item_id)
+        since = datetime.now(timezone.utc) - timedelta(days=days)
+        return await self._uow.item_history.since(item_id, since)
+
+    async def price_insights(self, item_id: int) -> List[dict]:
+        await self.get(item_id)
+        now = datetime.now(timezone.utc)
+        min_30 = await self._uow.item_history.min_per_partner(item_id, now - timedelta(days=30))
+        avg_90 = await self._uow.item_history.avg_per_partner(item_id, now - timedelta(days=90))
+        current = {p.partner_id: float(p.price) for p in await self._uow.prices.for_item(item_id)}
+
+        insights = []
+        for pid in set(min_30) | set(avg_90) | set(current):
+            name = min_30.get(pid, (None,))[0] or avg_90.get(pid, (None,))[0] or str(pid)
+            low = min_30.get(pid, (None, None))[1]
+            avg = avg_90.get(pid, (None, None))[1]
+            price = current.get(pid)
+            insights.append(
+                {
+                    "partner_id": pid,
+                    "partner_name": name,
+                    "min_30d": low,
+                    "avg_90d": round(avg, 2) if avg else None,
+                    "current_price": price,
+                    "below_avg_90d": price is not None and avg is not None and price < avg,
+                }
+            )
+        return insights
+
+    async def dumping(self) -> list:
+        return await self._uow.prices.dumping()
+
+    async def delete_price(self, item_id: int, partner_id: int) -> None:
+        price = await self._uow.prices.get_by_item_and_partner(item_id, partner_id)
+        if not price:
+            raise NotFoundError("Price not found")
+        await self._uow.prices.remove(price)
+        await self._uow.commit()
+
+    async def _queue_links(
+        self,
+        link_ids: List[int],
+        name: str,
+        url: str,
+        user_id: int,
+        run_id: Optional[str] = None,
+    ) -> int:
+        for link_id in link_ids:
+            self._queue.link(link_id, run_id)
+        self._uow.tasks.add(
+            ScrapingTask(
+                name=name,
+                url=url,
+                status="completed",
+                created_by_id=user_id,
+                items_found=len(link_ids),
+                completed_at=datetime.now(timezone.utc),
+            )
+        )
+        await self._uow.commit()
+        return len(link_ids)
+
+    async def queue_all(self, user_id: int) -> int:
+        link_ids = await self._uow.links.active_ids()
+        run_id = self._progress.start(len(link_ids))
+        name = "Оновити всі ціни партнерів"
+        return await self._queue_links(link_ids, name, "all-links", user_id, run_id)
+
+    async def queue_items(self, item_ids: List[int], user_id: int) -> int:
+        link_ids = await self._uow.links.active_ids(item_ids)
+        run_id = self._progress.start(len(link_ids))
+        name = f"Bulk: оновити ціни {len(item_ids)} товарів"
+        return await self._queue_links(link_ids, name, "bulk-scrape", user_id, run_id)
+
+    async def queue_item(self, item_id: int, user_id: int) -> int:
+        item = await self.get(item_id)
+        link_ids = [link.id for link in await self._uow.links.active_for_item(item_id)]
+        if not link_ids:
+            return 0
+        name = f"Оновити ціни: {item.name}"
+        return await self._queue_links(link_ids, name, f"item/{item_id}", user_id)

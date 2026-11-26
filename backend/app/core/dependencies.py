@@ -1,9 +1,8 @@
 from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.database import get_db
 from app.core.security import decode_token, verify_token_type
+from app.infrastructure.unit_of_work import UnitOfWork, get_uow
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -24,12 +23,9 @@ async def get_current_user_id(token: str = Depends(oauth2_scheme)) -> int:
 
 
 async def get_current_user(
-    db: AsyncSession = Depends(get_db), user_id: int = Depends(get_current_user_id)
+    uow: UnitOfWork = Depends(get_uow), user_id: int = Depends(get_current_user_id)
 ):
-    from app.infrastructure.repositories.user_repository import UserRepository
-
-    repo = UserRepository(db)
-    user = await repo.get_by_id(user_id)
+    user = await uow.users.get_by_id(user_id)
 
     if not user:
         raise HTTPException(

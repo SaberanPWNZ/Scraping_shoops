@@ -2,17 +2,20 @@ import csv
 import io
 import logging
 import re
-from typing import List, Dict, Optional
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from typing import Callable, Dict, List, Optional
 
 import httpx
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.domain.models.item import Item
+from app.infrastructure.unit_of_work import UnitOfWork
 
 logger = logging.getLogger(__name__)
+
+# items.article has no unique index, so concurrent imports (beat + manual) must not interleave.
+CATALOG_IMPORT_LOCK = 7_340_001
 
 _ARTICLE_COL = "ГРАФІЧНІ ПЛАНШЕТИ WACOM        "
 
@@ -40,190 +43,198 @@ _WACOM_ARTICLE_PREFIXES = (
 _WACOM_EAN_PREFIX = "4949268"
 
 
-class GoogleSheetsService:
-    def __init__(self, db: AsyncSession):
-        self.db = db
+def configured_sheets(sheet_names: str = "") -> List[tuple]:
+    names_source = sheet_names or settings.GOOGLE_SHEET_NAMES or settings.GOOGLE_SHEET_NAME or ""
+    names = [s.strip() for s in names_source.split(",") if s.strip()] or [""]
+    gids = [s.strip() for s in (settings.GOOGLE_SHEET_GIDS or "").split(",") if s.strip()]
+    return [(name, gids[i] if i < len(gids) else "") for i, name in enumerate(names)]
 
-    @staticmethod
-    def build_csv_url(sheet_id: str, sheet_name: str = "", gid: str = "") -> str:
-        url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv"
-        if gid:
-            url += f"&gid={gid}"
-        elif sheet_name:
-            url += f"&sheet={sheet_name}"
-        return url
 
-    async def fetch_sheet_data(
-        self, sheet_id: str, sheet_name: str = "", gid: str = ""
-    ) -> List[Dict[str, str]]:
-        url = self.build_csv_url(sheet_id, sheet_name, gid)
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-            response = await client.get(url)
-            response.raise_for_status()
-        text = response.text
-        lines = text.splitlines(keepends=True)
-        if lines:
-            first_row = next(csv.reader([lines[0]]))
-            non_trivial = [
-                c for c in first_row if c.strip() and not re.match(r"^[\d./\s]+$", c.strip())
-            ]
-            if len(non_trivial) < 2:
-                text = "".join(lines[1:])
-        reader = csv.DictReader(io.StringIO(text))
-        return [row for row in reader]
+def build_csv_url(sheet_id: str, sheet_name: str = "", gid: str = "") -> str:
+    url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv"
+    if gid:
+        url += f"&gid={gid}"
+    elif sheet_name:
+        url += f"&sheet={sheet_name}"
+    return url
 
-    @staticmethod
-    def _parse_price(value: str) -> Optional[Decimal]:
-        if not value:
-            return None
-        cleaned = value.replace("\xa0", "").replace(" ", "").replace(",", ".").strip()
-        try:
-            return Decimal(cleaned)
-        except (InvalidOperation, ValueError):
-            return None
 
-    @staticmethod
-    def _get(row: Dict[str, str], *keys: str) -> str:
-        for key in keys:
-            val = row.get(key, "").strip()
-            if val:
-                return val
-        return ""
+def parse_csv(text: str) -> List[Dict[str, str]]:
+    """Rows of the sheet; a leading title row (dates, a single caption) is skipped."""
+    lines = text.splitlines(keepends=True)
+    if lines:
+        first_row = next(csv.reader([lines[0]]))
+        non_trivial = [
+            c for c in first_row if c.strip() and not re.match(r"^[\d./\s]+$", c.strip())
+        ]
+        if len(non_trivial) < 2:
+            text = "".join(lines[1:])
+    return list(csv.DictReader(io.StringIO(text)))
 
-    @staticmethod
-    def _detect_brand(article: str, ean: str) -> Optional[str]:
-        upper = article.upper()
-        if any(upper.startswith(p) for p in _WACOM_ARTICLE_PREFIXES):
-            return "Wacom"
-        if ean and ean.startswith(_WACOM_EAN_PREFIX):
-            return "Wacom"
+
+async def fetch_sheet_rows(sheet_id: str, sheet_name: str = "", gid: str = "") -> List[dict]:
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+        response = await client.get(build_csv_url(sheet_id, sheet_name, gid))
+        response.raise_for_status()
+    return parse_csv(response.text)
+
+
+def _parse_price(value: str) -> Optional[Decimal]:
+    if not value:
+        return None
+    cleaned = value.replace("\xa0", "").replace(" ", "").replace(",", ".").strip()
+    try:
+        return Decimal(cleaned)
+    except (InvalidOperation, ValueError):
         return None
 
-    def _extract(self, row: Dict[str, str], sheet_name: str = "") -> Optional[Dict]:
-        headers = list(row.keys())
-        article_key = next(
-            (
-                k
-                for k in headers
-                if k.upper() == "АРТИКУЛ" or "WACOM" in k.upper() or k == _ARTICLE_COL
-            ),
-            headers[0] if headers else "",
+
+def _get(row: Dict[str, str], *keys: str) -> str:
+    for key in keys:
+        val = (row.get(key) or "").strip()
+        if val:
+            return val
+    return ""
+
+
+def _detect_brand(article: str, ean: str) -> Optional[str]:
+    upper = article.upper()
+    if any(upper.startswith(p) for p in _WACOM_ARTICLE_PREFIXES):
+        return "Wacom"
+    if ean and ean.startswith(_WACOM_EAN_PREFIX):
+        return "Wacom"
+    return None
+
+
+@dataclass(frozen=True)
+class SheetItem:
+    article: str
+    name: str
+    availability: str
+    rrp_price: Optional[Decimal]
+    warranty: Optional[str]
+    ean: Optional[str]
+    brand: str
+    brand_explicit: bool
+    category: Optional[str]
+    image_url: Optional[str]
+    original_url: Optional[str]
+    description: Optional[str]
+
+    def new_item(self) -> Item:
+        return Item(
+            name=self.name,
+            article=self.article,
+            rrp_price=self.rrp_price,
+            brand=self.brand,
+            category=self.category,
+            ean=self.ean,
+            description=self.description,
+            image_url=self.image_url,
+            original_url=self.original_url,
+            warranty=self.warranty,
+            status=self.availability or None,
         )
-        name_key = next(
-            (k for k in headers if "НАЗВА" in k.upper()),
-            headers[1] if len(headers) > 1 else "",
-        )
 
-        article = row.get(article_key, "").strip()
-        name = row.get(name_key, "").strip()
+    def update(self, item: Item) -> None:
+        """Overwrite the name; other fields only when the sheet has a value for them."""
+        item.name = self.name
+        if self.rrp_price is not None:
+            item.rrp_price = self.rrp_price
+        if self.brand_explicit:
+            item.brand = self.brand
+        for field in ("category", "ean", "description", "image_url", "warranty"):
+            value = getattr(self, field)
+            if value:
+                setattr(item, field, value)
+        if self.availability:
+            item.status = self.availability
 
-        if not article or not name:
-            return None
 
-        ean = self._get(row, "EAN Продукту", "EAN", "ean") or None
-        brand_fallback = sheet_name.strip() or "Wacom"
-        explicit_brand = self._get(row, "brand", "Brand")
-        detected_brand = self._detect_brand(article, ean or "")
-        brand = detected_brand or explicit_brand or brand_fallback
+def parse_row(row: Dict[str, str], sheet_name: str = "") -> Optional[SheetItem]:
+    """The catalog item described by a sheet row, or None for rows without article or name."""
+    headers = list(row.keys())
+    article_key = next(
+        (k for k in headers if k.upper() == "АРТИКУЛ" or "WACOM" in k.upper() or k == _ARTICLE_COL),
+        headers[0] if headers else "",
+    )
+    name_key = next(
+        (k for k in headers if "НАЗВА" in k.upper()),
+        headers[1] if len(headers) > 1 else "",
+    )
+    article = (row.get(article_key) or "").strip()
+    name = (row.get(name_key) or "").strip()
+    if not article or not name:
+        return None
 
-        return {
-            "article": article,
-            "name": name,
-            "availability": self._get(
-                row, "НАЯВНІСТЬ", "Наявність", "availability", "Availability"
-            ),
-            "rrp_price": self._parse_price(
-                self._get(row, "RRP(грн)", "RRP", "Роздріб", "rrp_price", "price")
-            ),
-            "warranty": self._get(row, "Гар, місяців", "Гарантія", "warranty", "Warranty") or None,
-            "ean": ean,
-            "brand": brand,
-            "brand_explicit": bool(explicit_brand) or bool(detected_brand),
-            "category": self._get(row, "category", "Category") or None,
-            "image_url": self._get(row, "image_url", "Image") or None,
-            "original_url": self._get(row, "url", "URL") or None,
-            "description": self._get(row, "description", "Description") or None,
-        }
+    ean = _get(row, "EAN Продукту", "EAN", "ean") or None
+    explicit_brand = _get(row, "brand", "Brand")
+    detected_brand = _detect_brand(article, ean or "")
+    return SheetItem(
+        article=article,
+        name=name,
+        availability=_get(row, "НАЯВНІСТЬ", "Наявність", "availability", "Availability"),
+        rrp_price=_parse_price(_get(row, "RRP(грн)", "RRP", "Роздріб", "rrp_price", "price")),
+        warranty=_get(row, "Гар, місяців", "Гарантія", "warranty", "Warranty") or None,
+        ean=ean,
+        brand=detected_brand or explicit_brand or sheet_name.strip() or "Wacom",
+        brand_explicit=bool(explicit_brand) or bool(detected_brand),
+        category=_get(row, "category", "Category") or None,
+        image_url=_get(row, "image_url", "Image") or None,
+        original_url=_get(row, "url", "URL") or None,
+        description=_get(row, "description", "Description") or None,
+    )
+
+
+class GoogleSheetsService:
+    def __init__(self, uow: UnitOfWork, fetch_rows: Callable = fetch_sheet_rows):
+        self._uow = uow
+        self._fetch_rows = fetch_rows
 
     async def import_items(self, sheet_id: str = "", sheet_name: str = "", gid: str = "") -> Dict:
         sheet_id = sheet_id or settings.GOOGLE_SHEET_ID
         if not sheet_name and not gid:
-            first = (settings.GOOGLE_SHEET_NAME or "").split(",")[0].strip()
-            sheet_name = first
-
+            sheet_name = (settings.GOOGLE_SHEET_NAME or "").split(",")[0].strip()
         if not sheet_id:
             raise ValueError("Google Sheet ID is not configured")
 
-        rows = await self.fetch_sheet_data(sheet_id, sheet_name, gid)
-
-        created = 0
-        updated = 0
-        skipped = 0
+        rows = await self._fetch_rows(sheet_id, sheet_name, gid)
+        parsed = []
         errors: List[str] = []
+        items_skipped: list = []
+        skipped = 0
+        for line, row in enumerate(rows, start=2):
+            try:
+                sheet_item = parse_row(row, sheet_name)
+            except Exception as exc:
+                errors.append(f"Row {line}: {exc}")
+                items_skipped.append({"row": line, "error": str(exc)})
+                skipped += 1
+                continue
+            if sheet_item is None:
+                skipped += 1
+                continue
+            parsed.append(sheet_item)
 
+        await self._uow.advisory_lock(CATALOG_IMPORT_LOCK)
+        catalog = await self._uow.items.by_articles({p.article for p in parsed})
         items_created: list = []
         items_updated: list = []
-        items_skipped: list = []
+        for sheet_item in parsed:
+            summary = {"article": sheet_item.article, "name": sheet_item.name}
+            existing = catalog.get(sheet_item.article)
+            if existing:
+                sheet_item.update(existing)
+                items_updated.append(summary)
+            else:
+                catalog[sheet_item.article] = self._uow.items.add(sheet_item.new_item())
+                items_created.append(summary)
 
-        for i, row in enumerate(rows, start=2):
-            try:
-                data = self._extract(row, sheet_name)
-                if data is None:
-                    skipped += 1
-                    continue
-
-                result = await self.db.execute(select(Item).where(Item.article == data["article"]))
-                existing = result.scalars().first()
-
-                if existing:
-                    existing.name = data["name"]
-                    if data["rrp_price"] is not None:
-                        existing.rrp_price = data["rrp_price"]
-                    if data["brand_explicit"]:
-                        existing.brand = data["brand"]
-                    if data["category"]:
-                        existing.category = data["category"]
-                    if data["ean"]:
-                        existing.ean = data["ean"]
-                    if data["description"]:
-                        existing.description = data["description"]
-                    if data["image_url"]:
-                        existing.image_url = data["image_url"]
-                    if data["warranty"]:
-                        existing.warranty = data["warranty"]
-                    if data["availability"]:
-                        existing.status = data["availability"]
-                    updated += 1
-                    items_updated.append({"article": data["article"], "name": data["name"]})
-                else:
-                    item = Item(
-                        name=data["name"],
-                        article=data["article"],
-                        rrp_price=data["rrp_price"],
-                        brand=data["brand"],
-                        category=data["category"],
-                        ean=data["ean"],
-                        description=data["description"],
-                        image_url=data["image_url"],
-                        original_url=data["original_url"],
-                        warranty=data["warranty"],
-                        status=data["availability"] or None,
-                    )
-                    self.db.add(item)
-                    created += 1
-                    items_created.append({"article": data["article"], "name": data["name"]})
-
-            except Exception as e:
-                errors.append(f"Row {i}: {str(e)}")
-                skipped += 1
-                items_skipped.append({"row": i, "error": str(e)})
-
-        await self.db.commit()
-
+        await self._uow.commit()
         return {
             "total_rows": len(rows),
-            "created": created,
-            "updated": updated,
+            "created": len(items_created),
+            "updated": len(items_updated),
             "skipped": skipped,
             "errors": errors[:20],
             "items_created": items_created,

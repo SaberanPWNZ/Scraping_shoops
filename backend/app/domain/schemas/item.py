@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 from decimal import Decimal
-from pydantic import BaseModel, HttpUrl, Field
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 
 class ItemBase(BaseModel):
@@ -45,8 +45,7 @@ class ItemInDB(ItemBase):
     created_at: Optional[datetime] = None
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ItemResponse(ItemInDB):
@@ -70,8 +69,7 @@ class ItemPriceInDB(ItemPriceBase):
     partner_id: int
     last_checked: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ItemPriceResponse(ItemPriceInDB):
@@ -96,8 +94,7 @@ class ItemPartnerLinkInDB(ItemPartnerLinkBase):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ItemPartnerLinkResponse(ItemPartnerLinkInDB):
@@ -122,8 +119,7 @@ class ScrapingTaskInDB(ScrapingTaskBase):
     created_at: datetime
     completed_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ScrapingTaskResponse(ScrapingTaskInDB):

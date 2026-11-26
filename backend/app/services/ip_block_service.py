@@ -1,13 +1,12 @@
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Optional
-
-from sqlalchemy import select, func
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import List, Optional, Tuple
 
 from app.core.redis import get_redis
 from app.domain.models.blocked_ip import BlockedIP
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.errors import NotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -67,67 +66,52 @@ async def _uncache_block(ip: str) -> None:
         logger.warning("ip_block_service: redis delete failed: %s", exc)
 
 
-async def block_ip(
-    db: AsyncSession,
-    ip: str,
-    reason: Optional[str],
-    blocked_by_id: Optional[int],
-    expires_at: Optional[datetime],
-) -> BlockedIP:
-    existing = (
-        await db.execute(select(BlockedIP).where(BlockedIP.ip_address == ip))
-    ).scalar_one_or_none()
+class IPBlockService:
+    """Blocks live in the database; Redis holds a copy the middleware checks on every request."""
 
-    if existing:
-        existing.reason = reason
-        existing.blocked_by_id = blocked_by_id
-        existing.expires_at = expires_at
-        entry = existing
-    else:
-        entry = BlockedIP(
-            ip_address=ip,
-            reason=reason,
-            blocked_by_id=blocked_by_id,
-            expires_at=expires_at,
-        )
-        db.add(entry)
+    def __init__(self, uow: UnitOfWork):
+        self._uow = uow
 
-    await db.flush()
-    await db.refresh(entry)
-    await _cache_block(ip, expires_at)
-    return entry
+    async def list(self, skip: int, limit: int) -> Tuple[List[BlockedIP], int]:
+        return await self._uow.blocked_ips.page(skip, limit)
 
-
-async def unblock_ip(db: AsyncSession, ip: str) -> bool:
-    existing = (
-        await db.execute(select(BlockedIP).where(BlockedIP.ip_address == ip))
-    ).scalar_one_or_none()
-    if not existing:
-        return False
-    await db.delete(existing)
-    await db.flush()
-    await _uncache_block(ip)
-    return True
-
-
-async def list_blocked(db: AsyncSession, skip: int, limit: int) -> tuple[list[BlockedIP], int]:
-    total = (await db.execute(select(func.count()).select_from(BlockedIP))).scalar_one()
-    rows = (
-        (
-            await db.execute(
-                select(BlockedIP).order_by(BlockedIP.created_at.desc()).offset(skip).limit(limit)
+    async def block(
+        self,
+        ip: str,
+        reason: Optional[str],
+        blocked_by_id: Optional[int],
+        expires_at: Optional[datetime],
+    ) -> BlockedIP:
+        entry = await self._uow.blocked_ips.get_by_ip(ip)
+        if entry:
+            entry.reason = reason
+            entry.blocked_by_id = blocked_by_id
+            entry.expires_at = expires_at
+        else:
+            entry = self._uow.blocked_ips.add(
+                BlockedIP(
+                    ip_address=ip,
+                    reason=reason,
+                    blocked_by_id=blocked_by_id,
+                    expires_at=expires_at,
+                )
             )
-        )
-        .scalars()
-        .all()
-    )
-    return list(rows), int(total)
+        await self._uow.commit()
+        await self._uow.refresh(entry)
+        await _cache_block(ip, expires_at)
+        return entry
 
+    async def unblock(self, ip: str) -> None:
+        entry = await self._uow.blocked_ips.get_by_ip(ip)
+        if not entry:
+            raise NotFoundError("IP не знайдено")
+        await self._uow.blocked_ips.remove(entry)
+        await self._uow.commit()
+        await _uncache_block(ip)
 
-async def sync_redis_from_db(db: AsyncSession) -> None:
-    now = datetime.now(timezone.utc)
-    rows = (await db.execute(select(BlockedIP))).scalars().all()
-    for row in rows:
-        if row.expires_at is not None and _as_utc(row.expires_at) <= now:
-            continue
-        await _cache_block(row.ip_address, row.expires_at)
+    async def sync_cache(self) -> None:
+        now = datetime.now(timezone.utc)
+        for row in await self._uow.blocked_ips.all():
+            if row.expires_at is not None and _as_utc(row.expires_at) <= now:
+                continue
+            await _cache_block(row.ip_address, row.expires_at)

@@ -1,106 +1,75 @@
-from typing import Optional
-from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import HTTPException, status
+from typing import List, Optional
+
+from app.core.security import get_password_hash, verify_password
 from app.domain.models.user import User
 from app.domain.schemas.user import UserCreate, UserUpdate
-from app.infrastructure.repositories.user_repository import UserRepository
-from app.core.security import get_password_hash, verify_password
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.errors import ConflictError, NotFoundError
 
 
 class UserService:
-    def __init__(self, db: AsyncSession):
-        self.repository = UserRepository(db)
-        self.db = db
+    def __init__(self, uow: UnitOfWork):
+        self._uow = uow
 
-    async def create_user(self, user_data: UserCreate) -> User:
-        # Check if email already exists
-        if await self.repository.email_exists(user_data.email):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already registered",
-            )
-
-        # Hash password
-        hashed_password = get_password_hash(user_data.password)
-
-        user_dict = user_data.model_dump(exclude={"password"})
-        user_dict["password"] = hashed_password
-        user_dict["is_active"] = False
-        user_dict["is_approved"] = False
-
-        user = await self.repository.create(user_dict)
-        return user
-
-    async def get_user(self, user_id: int) -> Optional[User]:
-        user = await self.repository.get_by_id(user_id)
+    async def get_user(self, user_id: int) -> User:
+        user = await self._uow.users.get_by_id(user_id)
         if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+            raise NotFoundError("User not found")
         return user
 
-    async def get_user_by_email(self, email: str) -> Optional[User]:
-        return await self.repository.get_by_email(email)
+    async def create_user(self, data: UserCreate) -> User:
+        if await self._uow.users.email_exists(data.email):
+            raise ConflictError("Email already registered")
+        user = self._uow.users.add(
+            User(
+                **data.model_dump(exclude={"password"}),
+                password=get_password_hash(data.password),
+                is_active=False,
+                is_approved=False,
+            )
+        )
+        await self._uow.commit()
+        await self._uow.refresh(user)
+        return user
 
     async def authenticate_user(self, email: str, password: str) -> Optional[User]:
-        user = await self.repository.get_by_email(email)
-        if not user:
+        user = await self._uow.users.get_by_email(email)
+        if not user or not verify_password(password, user.password):
             return None
-
-        if not verify_password(password, user.password):
-            return None
-
         return user
 
-    async def update_user(self, user_id: int, user_data: UserUpdate) -> User:
-        user = await self.repository.get_by_id(user_id)
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    async def update_user(self, user_id: int, data: UserUpdate) -> User:
+        user = await self.get_user(user_id)
+        if data.email and data.email != user.email:
+            if await self._uow.users.email_exists(data.email, exclude_id=user_id):
+                raise ConflictError("Email already registered")
+        return await self._apply(user, data.model_dump(exclude_unset=True))
 
-        # Check email uniqueness if email is being updated
-        if user_data.email and user_data.email != user.email:
-            if await self.repository.email_exists(user_data.email, exclude_id=user_id):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Email already registered",
-                )
+    async def delete_user(self, user_id: int) -> None:
+        await self._uow.users.remove(await self.get_user(user_id))
+        await self._uow.commit()
 
-        # Update user
-        update_dict = user_data.model_dump(exclude_unset=True)
-        updated_user = await self.repository.update(user_id, update_dict)
-        return updated_user
+    async def list_users(self, skip: int = 0, limit: int = 100) -> List[User]:
+        return await self._uow.users.get_all(skip=skip, limit=limit)
 
-    async def delete_user(self, user_id: int) -> bool:
-        user = await self.repository.get_by_id(user_id)
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
-        return await self.repository.delete(user_id)
-
-    async def list_users(self, skip: int = 0, limit: int = 100):
-        return await self.repository.get_all(skip=skip, limit=limit)
-
-    async def list_pending_users(self):
-        from sqlalchemy import select
-
-        result = await self.db.execute(
-            select(User).where(User.is_approved.is_(False)).order_by(User.created_at.asc())
-        )
-        return list(result.scalars().all())
+    async def list_pending_users(self) -> List[User]:
+        return await self._uow.users.pending()
 
     async def approve_user(self, user_id: int) -> User:
-        user = await self.repository.get_by_id(user_id)
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-        updated = await self.repository.update(user_id, {"is_active": True, "is_approved": True})
-        return updated
+        return await self._apply(
+            await self.get_user(user_id), {"is_active": True, "is_approved": True}
+        )
 
     async def set_staff(self, user_id: int, is_staff: bool) -> User:
-        user = await self.repository.get_by_id(user_id)
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-        return await self.repository.update(user_id, {"is_staff": is_staff})
+        return await self._apply(await self.get_user(user_id), {"is_staff": is_staff})
 
     async def reject_user(self, user_id: int) -> None:
-        user = await self.repository.get_by_id(user_id)
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-        await self.repository.delete(user_id)
+        await self.delete_user(user_id)
+
+    async def _apply(self, user: User, changes: dict) -> User:
+        for field, value in changes.items():
+            if value is not None:
+                setattr(user, field, value)
+        await self._uow.commit()
+        await self._uow.refresh(user)
+        return user

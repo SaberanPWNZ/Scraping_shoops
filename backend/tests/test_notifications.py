@@ -1,10 +1,10 @@
-import asyncio
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.services.notifications import telegram
+from tests.fakes import FakeScraper, FakeUow
 from app.services.notifications.bus import EventBus
 from app.services.notifications.events import (
     AvailabilityChanged,
@@ -12,6 +12,7 @@ from app.services.notifications.events import (
     LinkFailing,
     PriceChanged,
     RrpCrossed,
+    UserRegistered,
 )
 
 CONTEXT = LinkContext(
@@ -33,7 +34,7 @@ class RecordingBus:
         self.events.append(event)
 
 
-def testBusKeepsCallingHandlersWhenOneFails():
+async def testBusKeepsCallingHandlersWhenOneFails():
     bus = EventBus()
     calls = []
 
@@ -46,7 +47,7 @@ def testBusKeepsCallingHandlersWhenOneFails():
     bus.subscribe(LinkFailing, broken)
     bus.subscribe(LinkFailing, working)
     event = LinkFailing("https://x.ua", "reason", 3)
-    asyncio.run(bus.publish(event))
+    await bus.publish(event)
     assert calls == [event]
 
 
@@ -57,19 +58,61 @@ def testBusKeepsCallingHandlersWhenOneFails():
         (AvailabilityChanged(CONTEXT, True, False), "channel"),
         (RrpCrossed(CONTEXT, Decimal("2699"), below=True), "channel"),
         (LinkFailing(CONTEXT.url, "HTTP 403", 3), "admins"),
+        (UserRegistered("a@b.ua", None, None), "superusers"),
     ],
 )
-def testTelegramRoutesEventsToTheRightAudience(event, audience):
+async def testTelegramRoutesEventsToTheRightAudience(event, audience):
     bus = EventBus()
     telegram.register(bus)
+    senders = {name: AsyncMock() for name in ("channel", "admins", "superusers")}
     with (
-        patch.object(telegram, "send_channel", new_callable=AsyncMock) as channel,
-        patch.object(telegram, "send_admins", new_callable=AsyncMock) as admins,
+        patch.object(telegram, "send_channel", senders["channel"]),
+        patch.object(telegram, "send_admins", senders["admins"]),
+        patch.object(telegram, "send_superusers", senders["superusers"]),
     ):
-        asyncio.run(bus.publish(event))
-    sent, silent = (channel, admins) if audience == "channel" else (admins, channel)
-    sent.assert_awaited_once()
-    silent.assert_not_awaited()
+        await bus.publish(event)
+    for name, sender in senders.items():
+        assert sender.await_count == (1 if name == audience else 0), name
+
+
+def testUserRegisteredMessageIsEscaped():
+    text = telegram.format_user_registered(UserRegistered("<x>@b.ua", "", None))
+    assert "📧 &lt;x&gt;@b.ua" in text
+    assert "👤 —" in text and "📱 —" in text
+
+
+@pytest.mark.parametrize("include_staff", [True, False])
+async def testRecipientsMergeEnvAdminsWithDatabaseUsers(include_staff):
+    uow = FakeUow()
+    uow.users.admin_telegram_ids = AsyncMock(return_value=["111"])
+
+    with (
+        patch.object(telegram, "UnitOfWork", uow.factory()),
+        patch.object(type(telegram.settings), "telegram_admin_ids_list", [42]),
+    ):
+        ids = await telegram._recipients(include_staff)
+
+    assert ids == {"42", "111"}
+    uow.users.admin_telegram_ids.assert_awaited_once_with(include_staff)
+
+
+@pytest.mark.parametrize("include_staff", [True, False])
+async def testAdminTelegramIdsQueryLimitsRoles(include_staff):
+    from sqlalchemy.dialects import postgresql
+
+    from app.infrastructure.repositories.user_repository import UserRepository
+
+    result = MagicMock()
+    result.all.return_value = [("111",), (None,)]
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=result)
+
+    ids = await UserRepository(db).admin_telegram_ids(include_staff)
+
+    sql = str(db.execute.await_args.args[0].compile(dialect=postgresql.dialect()))
+    assert "is_superuser" in sql and "is_active" in sql
+    assert ("is_staff" in sql) == include_staff
+    assert ids == ["111"]
 
 
 def testPriceChangedMessageIsEscapedAndShowsRrp():
@@ -81,35 +124,30 @@ def testPriceChangedMessageIsEscapedAndShowsRrp():
 
 @pytest.mark.asyncio
 async def testLinkScrapeServicePublishesPriceChangeToInjectedBus():
+    from types import SimpleNamespace
+
     from app.services.link_scrape_service import LinkScrapeService
     from app.services.scraping.product_scraper import ScrapedProduct
 
-    link = MagicMock(id=1, item_id=1, partner_id=2, partner_article="A1", consecutive_failures=0)
-    link.partner_url = "https://shop.com/p"
-    link.is_active = True
-    existing = MagicMock(price=Decimal("1000"), is_available=True)
-    result = MagicMock()
-    result.scalar_one_or_none.return_value = existing
-    result.scalars.return_value.all.return_value = []
-    item = MagicMock(rrp_price=None)
-    item.name = "Item"
-    partner = MagicMock()
-    partner.name = "Shop"
-    db = AsyncMock()
-    db.get = AsyncMock(side_effect=[link, item, partner])
-    db.execute = AsyncMock(return_value=result)
-    session = MagicMock()
-    session.return_value.__aenter__ = AsyncMock(return_value=db)
-    session.return_value.__aexit__ = AsyncMock(return_value=False)
-
-    scraper = MagicMock()
-    scraper.scrape = AsyncMock(
-        return_value=ScrapedProduct(title="Item", price=900.0, availability="in_stock")
+    link = SimpleNamespace(
+        id=1,
+        item_id=1,
+        partner_id=2,
+        partner_article="A1",
+        partner_url="https://shop.com/p",
+        is_active=True,
+        consecutive_failures=0,
     )
+    existing = SimpleNamespace(price=Decimal("1000"), is_available=True)
+    uow = FakeUow()
+    uow.links.get_by_id = AsyncMock(return_value=link)
+    uow.prices.get_by_item_and_partner = AsyncMock(return_value=existing)
+    uow.items.get_by_id = AsyncMock(return_value=SimpleNamespace(name="Item", rrp_price=None))
+    uow.partners.get_by_id = AsyncMock(return_value=SimpleNamespace(name="Shop"))
+    scraper = FakeScraper(ScrapedProduct(title="Item", price=900.0, availability="in_stock"))
     bus = RecordingBus()
 
-    with patch("app.core.database.AsyncSessionLocal", session):
-        await LinkScrapeService(bus, scraper_factory=lambda: scraper).run(1)
+    await LinkScrapeService(bus, scraper_factory=lambda: scraper, uow_factory=uow.factory()).run(1)
 
     assert [type(e).__name__ for e in bus.events] == ["PriceChanged"]
     assert bus.events[0].new_price == Decimal("900.0")

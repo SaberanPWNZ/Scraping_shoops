@@ -2,13 +2,12 @@ import ipaddress
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, field_validator
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.api.deps import get_ip_block_service
 from app.core.dependencies import get_current_active_superuser
-from app.services import ip_block_service
+from app.services.ip_block_service import IPBlockService
 
 router = APIRouter()
 
@@ -43,10 +42,10 @@ def _serialize(entry) -> dict:
 async def listBlockedIPs(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
-    db: AsyncSession = Depends(get_db),
+    service: IPBlockService = Depends(get_ip_block_service),
     _admin=Depends(get_current_active_superuser),
 ):
-    rows, total = await ip_block_service.list_blocked(db, skip, limit)
+    rows, total = await service.list(skip, limit)
     return {
         "total": total,
         "skip": skip,
@@ -58,11 +57,10 @@ async def listBlockedIPs(
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def createBlockedIP(
     payload: BlockedIPCreate,
-    db: AsyncSession = Depends(get_db),
+    service: IPBlockService = Depends(get_ip_block_service),
     admin=Depends(get_current_active_superuser),
 ):
-    entry = await ip_block_service.block_ip(
-        db,
+    entry = await service.block(
         ip=payload.ip_address,
         reason=payload.reason,
         blocked_by_id=admin.id,
@@ -74,9 +72,7 @@ async def createBlockedIP(
 @router.delete("/{ip_address}", status_code=status.HTTP_204_NO_CONTENT)
 async def deleteBlockedIP(
     ip_address: str,
-    db: AsyncSession = Depends(get_db),
+    service: IPBlockService = Depends(get_ip_block_service),
     _admin=Depends(get_current_active_superuser),
 ):
-    removed = await ip_block_service.unblock_ip(db, ip_address)
-    if not removed:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="IP не знайдено")
+    await service.unblock(ip_address)

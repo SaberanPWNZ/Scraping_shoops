@@ -12,6 +12,7 @@ from typing import Optional
 import httpx
 
 from app.core.config import settings
+from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.notifications.events import (
     AvailabilityChanged,
     LinkContext,
@@ -21,8 +22,8 @@ from app.services.notifications.events import (
     PriceChanged,
     PriceRejected,
     RrpCrossed,
-    TrackedPriceChanged,
     TrackedUrlFailed,
+    UserRegistered,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,30 +46,29 @@ async def send_channel(text: str) -> None:
     await send_to_chat(settings.TELEGRAM_CHAT_ID, text)
 
 
+async def _recipients(include_staff: bool) -> set:
+    chat_ids = {str(uid) for uid in settings.telegram_admin_ids_list}
+    try:
+        async with UnitOfWork() as uow:
+            chat_ids.update(await uow.users.admin_telegram_ids(include_staff))
+    except Exception as e:
+        logger.warning("Failed to load admin telegram ids: %s", e)
+    return chat_ids
+
+
 async def send_admins(text: str) -> None:
     """Admins from TELEGRAM_ADMIN_IDS plus active staff/superusers with a Telegram id."""
     if not settings.TELEGRAM_BOT_TOKEN:
         return
-    from sqlalchemy import select
+    for cid in await _recipients(include_staff=True):
+        await send_to_chat(cid, text)
 
-    from app.core.database import AsyncSessionLocal
-    from app.domain.models.user import User
 
-    chat_ids = {str(uid) for uid in settings.telegram_admin_ids_list}
-    try:
-        async with AsyncSessionLocal() as db:
-            result = await db.execute(
-                select(User.telegram_id).where(
-                    User.is_active.is_(True),
-                    User.telegram_id.isnot(None),
-                    (User.is_staff.is_(True)) | (User.is_superuser.is_(True)),
-                )
-            )
-            chat_ids.update(str(tid) for (tid,) in result.all() if tid)
-    except Exception as e:
-        logger.warning("Failed to load admin telegram ids: %s", e)
-
-    for cid in chat_ids:
+async def send_superusers(text: str) -> None:
+    """Admins from TELEGRAM_ADMIN_IDS plus active superusers: only they can approve users."""
+    if not settings.TELEGRAM_BOT_TOKEN:
+        return
+    for cid in await _recipients(include_staff=False):
         await send_to_chat(cid, text)
 
 
@@ -152,27 +152,39 @@ def format_tracked_url_failed(e: TrackedUrlFailed) -> str:
     return f"⚠️ <b>Не оновлено</b>\nURL: {escape(e.url)}\nСпроби вичерпані"
 
 
+def format_user_registered(e: UserRegistered) -> str:
+    return (
+        f"👤 <b>Новий користувач зареєструвався</b>\n\n"
+        f"📧 {escape(e.email)}\n"
+        f"👤 {escape(e.name or '—')}\n"
+        f"📱 {escape(e.phone or '—')}\n\n"
+        f"Очікує підтвердження в адмін-панелі."
+    )
+
+
 # (event type, formatter, audience). Senders are looked up at call time so tests can patch them.
 _ROUTES = [
     (PriceChanged, format_price_changed, "channel"),
     (AvailabilityChanged, format_availability_changed, "channel"),
     (RrpCrossed, format_rrp_crossed, "channel"),
-    (TrackedPriceChanged, format_price_changed, "admins"),
     (PriceRejected, format_price_rejected, "admins"),
     (LinkFailing, format_link_failing, "admins"),
     (LinkRecovered, format_link_recovered, "admins"),
     (LinkDisabled, format_link_disabled, "admins"),
     (TrackedUrlFailed, format_tracked_url_failed, "admins"),
+    (UserRegistered, format_user_registered, "superusers"),
 ]
+
+_SENDERS = {
+    "channel": lambda text: send_channel(text),
+    "admins": lambda text: send_admins(text),
+    "superusers": lambda text: send_superusers(text),
+}
 
 
 def _handler(formatter, audience: str):
     async def handle(event) -> None:
-        text = formatter(event)
-        if audience == "channel":
-            await send_channel(text)
-        else:
-            await send_admins(text)
+        await _SENDERS[audience](formatter(event))
 
     handle.__name__ = f"telegram_{formatter.__name__}"
     return handle

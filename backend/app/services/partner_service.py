@@ -1,19 +1,15 @@
 import re
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Protocol, Tuple
+from typing import List, Optional, Tuple
 
 from app.core.config import settings
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
 from app.domain.models.partner import Partner
 from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.scrape_queue import ScrapeQueue
 from app.services.errors import ConflictError, NotFoundError
 
 LinkRow = Tuple[ItemPartnerLink, Item, Optional[ItemPrice]]
-
-
-class ScrapeQueue(Protocol):
-    def link(self, link_id: int) -> None:
-        ...
 
 
 def slugify(name: str) -> str:
@@ -58,8 +54,12 @@ class PartnerService:
     async def update(self, partner_id: int, changes: dict) -> Partner:
         partner = await self.get(partner_id)
         if changes.get("name") is not None:
+            slug = slugify(changes["name"])
+            taken = await self._uow.partners.get_by_slug(slug)
+            if taken and taken.id != partner.id:
+                raise ConflictError("Partner with this name already exists")
             partner.name = changes["name"]
-            partner.slug = slugify(changes["name"])
+            partner.slug = slug
         if changes.get("web_site") is not None:
             partner.web_site = changes["web_site"]
         if changes.get("is_active") is not None:
@@ -83,19 +83,30 @@ class PartnerService:
             raise NotFoundError("Item not found")
         if await self._uow.links.find(item_id, partner_id, url):
             raise ConflictError("Link already exists")
+        article = article or item.article
+        await self._ensure_article_free(item_id, partner_id, article)
 
         link = self._uow.links.add(
             ItemPartnerLink(
                 item_id=item_id,
                 partner_id=partner_id,
                 partner_url=url,
-                partner_article=article or item.article,
+                partner_article=article,
             )
         )
         await self._uow.commit()
         await self._uow.refresh(link)
         self._queue.link(link.id)
         return link
+
+    async def _ensure_article_free(
+        self, item_id: int, partner_id: int, article: Optional[str], link_id: Optional[int] = None
+    ) -> None:
+        if not article:
+            return
+        other = await self._uow.links.find_by_article(item_id, partner_id, article)
+        if other and other.id != link_id:
+            raise ConflictError("This item already has a link with this article for the partner")
 
     async def _get_link(self, link_id: int) -> ItemPartnerLink:
         link = await self._uow.links.get_by_id(link_id)
@@ -108,9 +119,13 @@ class PartnerService:
     ) -> ItemPartnerLink:
         link = await self._get_link(link_id)
         url_changed = url is not None and url != link.partner_url
-        if url is not None:
+        if url_changed:
+            other = await self._uow.links.find(link.item_id, link.partner_id, url)
+            if other and other.id != link.id:
+                raise ConflictError("Link already exists")
             link.partner_url = url
-        if article is not None:
+        if article is not None and article != link.partner_article:
+            await self._ensure_article_free(link.item_id, link.partner_id, article, link.id)
             link.partner_article = article
         await self._uow.commit()
         await self._uow.refresh(link)
@@ -120,9 +135,11 @@ class PartnerService:
 
     async def delete_link(self, link_id: int) -> None:
         link = await self._get_link(link_id)
-        price = await self._uow.prices.get_by_item_and_partner(link.item_id, link.partner_id)
-        if price:
-            await self._uow.prices.remove(price)
+        siblings = await self._uow.links.get_by_item_and_partner(link.item_id, link.partner_id)
+        if all(other.id == link.id for other in siblings):
+            price = await self._uow.prices.get_by_item_and_partner(link.item_id, link.partner_id)
+            if price:
+                await self._uow.prices.remove(price)
         await self._uow.links.remove(link)
         await self._uow.commit()
 

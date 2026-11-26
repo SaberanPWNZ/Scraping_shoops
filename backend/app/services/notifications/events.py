@@ -38,13 +38,6 @@ class RrpCrossed:
 
 
 @dataclass(frozen=True)
-class TrackedPriceChanged:
-    link: LinkContext
-    old_price: Decimal
-    new_price: Decimal
-
-
-@dataclass(frozen=True)
 class PriceRejected:
     url: str
     old_price: Optional[Decimal]
@@ -74,3 +67,10 @@ class LinkDisabled:
 @dataclass(frozen=True)
 class TrackedUrlFailed:
     url: str
+
+
+@dataclass(frozen=True)
+class UserRegistered:
+    email: str
+    name: Optional[str]
+    phone: Optional[str]

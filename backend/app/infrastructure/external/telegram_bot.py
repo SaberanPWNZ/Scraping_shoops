@@ -1,11 +1,16 @@
 import asyncio
 import io
 import logging
+
+import openpyxl
 from aiogram import Bot, Dispatcher, Router
 from aiogram.filters import Command
 from aiogram.types import BufferedInputFile, Message
+from openpyxl.styles import Alignment, Font, PatternFill
 
 from app.core.config import settings
+from app.core.redis import get_redis
+from app.infrastructure.unit_of_work import UnitOfWork
 
 logger = logging.getLogger(__name__)
 
@@ -37,59 +42,10 @@ async def cmd_demping(message: Message) -> None:
 
 
 async def _build_excel() -> io.BytesIO:
-    import openpyxl
-    from openpyxl.styles import Font, PatternFill, Alignment
-    from sqlalchemy import select, and_
-
-    from app.core.database import AsyncSessionLocal
-    from app.domain.models.item import Item, ItemPrice
-    from app.domain.models.partner import Partner
-
-    async with AsyncSessionLocal() as db:
-        dumping_result = await db.execute(
-            select(Item.article, Item.name, Item.rrp_price, ItemPrice.price, Partner.name)
-            .join(ItemPrice, ItemPrice.item_id == Item.id)
-            .join(Partner, Partner.id == ItemPrice.partner_id)
-            .where(
-                and_(
-                    Item.rrp_price.isnot(None),
-                    ItemPrice.price < Item.rrp_price,
-                    ItemPrice.is_available.is_(True),
-                )
-            )
-            .order_by(Partner.name, Item.article)
-        )
-        dumping_rows = dumping_result.all()
-
-        above_result = await db.execute(
-            select(Item.article, Item.name, Item.rrp_price, ItemPrice.price, Partner.name)
-            .join(ItemPrice, ItemPrice.item_id == Item.id)
-            .join(Partner, Partner.id == ItemPrice.partner_id)
-            .where(
-                and_(
-                    Item.rrp_price.isnot(None),
-                    ItemPrice.price > Item.rrp_price,
-                    ItemPrice.is_available.is_(True),
-                )
-            )
-            .order_by(Partner.name, Item.article)
-        )
-        above_rows = above_result.all()
-
-        avail_result = await db.execute(
-            select(Item.article, Item.name, Item.status, Partner.name)
-            .join(ItemPrice, ItemPrice.item_id == Item.id)
-            .join(Partner, Partner.id == ItemPrice.partner_id)
-            .where(
-                and_(
-                    ItemPrice.is_available.is_(True),
-                    Item.status.notin_(["у наявності"]),
-                    Item.status.isnot(None),
-                )
-            )
-            .order_by(Partner.name, Item.article)
-        )
-        avail_rows = avail_result.all()
+    async with UnitOfWork() as uow:
+        dumping_rows = await uow.prices.dumping()
+        above_rows = await uow.prices.above_rrp()
+        avail_rows = await uow.prices.availability_mismatches()
 
     wb = openpyxl.Workbook()
 
@@ -104,10 +60,7 @@ async def _build_excel() -> io.BytesIO:
     _write_sheet(
         ws_dump,
         headers=["Партнер", "Артикул", "Назва", "Ціна партнера", "РРЦ", "Різниця"],
-        rows=[
-            (partner, art, name, float(price), float(rrp), float(price) - float(rrp))
-            for art, name, rrp, price, partner in dumping_rows
-        ],
+        rows=[_rrp_row(r) for r in dumping_rows],
         header_font=header_font,
         header_fill=header_fill_red,
         center=center,
@@ -118,10 +71,7 @@ async def _build_excel() -> io.BytesIO:
     _write_sheet(
         ws_above,
         headers=["Партнер", "Артикул", "Назва", "Ціна партнера", "РРЦ", "Різниця"],
-        rows=[
-            (partner, art, name, float(price), float(rrp), float(price) - float(rrp))
-            for art, name, rrp, price, partner in above_rows
-        ],
+        rows=[_rrp_row(r) for r in above_rows],
         header_font=header_font,
         header_fill=header_fill_yellow,
         center=center,
@@ -132,7 +82,7 @@ async def _build_excel() -> io.BytesIO:
     _write_sheet(
         ws_avail,
         headers=["Партнер", "Артикул", "Назва", "Статус товару"],
-        rows=[(partner, art, name, status) for art, name, status, partner in avail_rows],
+        rows=[(r.partner_name, r.article, r.name, r.status) for r in avail_rows],
         header_font=header_font,
         header_fill=header_fill_orange,
         center=center,
@@ -143,6 +93,11 @@ async def _build_excel() -> io.BytesIO:
     wb.save(buf)
     buf.seek(0)
     return buf
+
+
+def _rrp_row(r) -> tuple:
+    price, rrp = float(r.price), float(r.rrp_price)
+    return (r.partner_name, r.article, r.name, price, rrp, price - rrp)
 
 
 def _write_sheet(ws, headers, rows, header_font, header_fill, center, col_widths):
@@ -160,8 +115,6 @@ async def start_bot() -> None:
     if not settings.TELEGRAM_BOT_TOKEN:
         logger.warning("TELEGRAM_BOT_TOKEN not set, bot disabled")
         return
-
-    from app.core.redis import get_redis
 
     redis = get_redis()
     while True:

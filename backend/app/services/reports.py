@@ -4,6 +4,8 @@ from html import escape as _esc
 from typing import Awaitable, Callable
 
 from app.core.config import settings
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.link_health import summarize_shop_health
 from app.services.notifications import telegram
 from app.services.scraping.factory import default_scraper
 
@@ -18,10 +20,12 @@ class ReportService:
         send_admins: Sender = telegram.send_admins,
         send_channel: Sender = telegram.send_channel,
         scraper_factory: Callable = default_scraper,
+        uow_factory: Callable[[], UnitOfWork] = UnitOfWork,
     ):
         self._send_admins = send_admins
         self._send_channel = send_channel
         self._scraper_factory = scraper_factory
+        self._uow_factory = uow_factory
 
     async def check_canary_urls(self) -> list:
         problems = []
@@ -41,22 +45,11 @@ class ReportService:
         return problems
 
     async def shop_health(self) -> None:
-        from sqlalchemy import select
-
-        from app.core.database import AsyncSessionLocal
-        from app.domain.models.item import ItemPartnerLink
-        from app.domain.models.partner import Partner
-        from app.services.link_health import summarize_shop_health
-
-        async with AsyncSessionLocal() as db:
-            result = await db.execute(
-                select(ItemPartnerLink, Partner.name)
-                .join(Partner, Partner.id == ItemPartnerLink.partner_id)
-                .where(ItemPartnerLink.is_active.is_(True))
-            )
-            links_by_shop = defaultdict(list)
-            for link, partner_name in result.all():
-                links_by_shop[partner_name].append(link)
+        async with self._uow_factory() as uow:
+            rows = await uow.links.active_with_partner_name()
+        links_by_shop = defaultdict(list)
+        for link, partner_name in rows:
+            links_by_shop[partner_name].append(link)
 
         shop_problems = summarize_shop_health(links_by_shop)
         canary_problems = await self.check_canary_urls()
@@ -79,41 +72,9 @@ class ReportService:
         await self._send_admins("\n".join(parts))
 
     async def dumping(self) -> None:
-        from sqlalchemy import select, and_
-        from app.core.database import AsyncSessionLocal
-        from app.domain.models.item import Item, ItemPrice
-        from app.domain.models.partner import Partner
-
-        async with AsyncSessionLocal() as db:
-            dumping_result = await db.execute(
-                select(Item.article, Item.rrp_price, ItemPrice.price, Partner.name)
-                .join(ItemPrice, ItemPrice.item_id == Item.id)
-                .join(Partner, Partner.id == ItemPrice.partner_id)
-                .where(
-                    and_(
-                        Item.rrp_price.isnot(None),
-                        ItemPrice.price < Item.rrp_price,
-                        ItemPrice.is_available.is_(True),
-                    )
-                )
-                .order_by(Item.article, Partner.name)
-            )
-            dumping_rows = dumping_result.all()
-
-            avail_result = await db.execute(
-                select(Item.article, Partner.name)
-                .join(ItemPrice, ItemPrice.item_id == Item.id)
-                .join(Partner, Partner.id == ItemPrice.partner_id)
-                .where(
-                    and_(
-                        ItemPrice.is_available.is_(True),
-                        Item.status.notin_(["у наявності"]),
-                        Item.status.isnot(None),
-                    )
-                )
-                .order_by(Item.article, Partner.name)
-            )
-            avail_rows = avail_result.all()
+        async with self._uow_factory() as uow:
+            dumping_rows = await uow.prices.dumping(by_article=True)
+            avail_rows = await uow.prices.availability_mismatches(by_article=True)
 
         if not dumping_rows and not avail_rows:
             return
@@ -122,32 +83,36 @@ class ReportService:
 
         if dumping_rows:
             lines.append("🔴 <b>Демпінг</b>")
-            for article, rrp, price, partner_name in dumping_rows:
+            for row in dumping_rows:
                 lines.append(
-                    f"  {_esc(str(article))} — <b>{_esc(partner_name)}</b>: {price} ₴ (РРЦ {rrp} ₴)"
+                    f"  {_esc(str(row.article))} — <b>{_esc(row.partner_name)}</b>: "
+                    f"{row.price} ₴ (РРЦ {row.rrp_price} ₴)"
                 )
 
         if avail_rows:
             if lines:
                 lines.append("")
             lines.append("⚠️ <b>Некоректна наявність</b>")
-            for article, partner_name in avail_rows:
-                lines.append(f"  {_esc(str(article))} — <b>{_esc(partner_name)}</b>")
+            for row in avail_rows:
+                lines.append(f"  {_esc(str(row.article))} — <b>{_esc(row.partner_name)}</b>")
 
-        MAX_LEN = 4000
-        msg = "\n".join(lines)
-        if len(msg) > MAX_LEN:
-            chunks = []
-            current = ""
-            for line in lines:
-                if len(current) + len(line) + 1 > MAX_LEN:
-                    chunks.append(current)
-                    current = line
-                else:
-                    current = f"{current}\n{line}" if current else line
-            if current:
-                chunks.append(current)
-            for chunk in chunks:
-                await self._send_channel(chunk)
+        for chunk in _chunks(lines, _TELEGRAM_MAX_LEN):
+            await self._send_channel(chunk)
+
+
+_TELEGRAM_MAX_LEN = 4000
+
+
+def _chunks(lines: list, max_len: int) -> list:
+    """Join lines into messages no longer than max_len, splitting only between lines."""
+    chunks = []
+    current = ""
+    for line in lines:
+        if len(current) + len(line) + 1 > max_len:
+            chunks.append(current)
+            current = line
         else:
-            await self._send_channel(msg)
+            current = f"{current}\n{line}" if current else line
+    if current:
+        chunks.append(current)
+    return chunks

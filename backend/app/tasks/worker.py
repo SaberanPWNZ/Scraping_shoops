@@ -2,6 +2,7 @@ import asyncio
 import logging
 import random
 from collections import defaultdict
+from datetime import datetime, timezone
 from html import escape
 
 from celery import Celery
@@ -9,12 +10,15 @@ from celery.schedules import crontab
 
 from app.core.config import settings
 from app.core.logging_config import setup_logging
+from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import get_event_bus
 from app.services.notifications.telegram import send_admins
 from app.services.scraping.errors import ScrapeEmptyError  # noqa: F401  re-exported for callers
 from app.services.scraping.rate_limiter import DomainRateLimitedError, domain_of
+from app.services.google_sheets_service import GoogleSheetsService, configured_sheets
 from app.services.reports import ReportService
+from app.services.scrape_progress import REFRESH_LOCK_KEY, ScrapeProgress
 from app.services.tracked_url_service import TrackedUrlService, url_key
 
 setup_logging()
@@ -22,21 +26,10 @@ setup_logging()
 logger = logging.getLogger(__name__)
 
 
-def _requeue_rate_limited(task, obj_id: int, exc: Exception) -> None:
+def _requeue_rate_limited(task, obj_id: int, exc: Exception, run_id=None) -> None:
     countdown = random.uniform(60, 180)
     logger.info("%s id=%s requeued in %.0fs: %s", task.name, obj_id, countdown, exc)
-    task.apply_async(args=[obj_id], countdown=countdown)
-
-
-def _increment_scrape_progress():
-    try:
-        from app.core.redis import get_redis
-
-        r = get_redis()
-        r.incr("scrape_progress_done")
-        r.close()
-    except Exception as exc:
-        logger.debug("_increment_scrape_progress redis error: %s", exc)
+    task.apply_async(args=[obj_id], kwargs={"run_id": run_id}, countdown=countdown)
 
 
 celery_app = Celery(
@@ -79,6 +72,13 @@ celery_app.conf.beat_schedule = {
     },
 }
 
+BEAT_LABELS = {
+    "refresh-all-tracked-urls": "Оновлення цін партнерів",
+    "sync-sheets-from-env": "Синхронізація Google Sheets",
+    "send-dumping-report": "Звіт демпінг",
+    "send-shop-health-report": "Звіт про стан парсингу магазинів",
+}
+
 
 @celery_app.task(
     name="app.tasks.worker.scrape_product_url",
@@ -87,12 +87,12 @@ celery_app.conf.beat_schedule = {
     default_retry_delay=60,
     rate_limit="60/m",
 )
-def scrape_product_url(self, product_url_id: int):
+def scrape_product_url(self, product_url_id: int, run_id=None):
     try:
         asyncio.run(TrackedUrlService(get_event_bus()).scrape(product_url_id))
-        _increment_scrape_progress()
+        ScrapeProgress().increment(run_id)
     except DomainRateLimitedError as exc:
-        _requeue_rate_limited(scrape_product_url, product_url_id, exc)
+        _requeue_rate_limited(scrape_product_url, product_url_id, exc, run_id)
     except Exception as exc:
         if self.request.retries >= self.max_retries:
             logger.error(
@@ -101,7 +101,7 @@ def scrape_product_url(self, product_url_id: int):
                 exc,
             )
             asyncio.run(TrackedUrlService(get_event_bus()).notify_failed(product_url_id))
-            _increment_scrape_progress()
+            ScrapeProgress().increment(run_id)
             return
         countdown = 2**self.request.retries * 60
         logger.warning(
@@ -120,7 +120,7 @@ def refresh_all_tracked_urls(task_id: int = 0):
     from app.core.redis import get_redis
 
     r = get_redis()
-    lock = r.lock("refresh_all_lock", timeout=3600, blocking=False)
+    lock = r.lock(REFRESH_LOCK_KEY, timeout=3600, blocking=False)
     if not lock.acquire(blocking=False):
         logger.info("refresh_all_tracked_urls: skipped — previous run still active")
         return
@@ -159,34 +159,14 @@ def _spread_schedule(jobs: list, window: int) -> list:
 
 
 async def _async_refresh_all(task_id: int = 0) -> None:
-    from datetime import datetime, timezone
-    from sqlalchemy import select
-
-    from app.core.database import AsyncSessionLocal
-    from app.domain.models.item import ItemPartnerLink
-    from app.domain.models.partner import ProductData, ProductURL, URLMatch
-
     try:
-        async with AsyncSessionLocal() as db:
-            result = await db.execute(
-                select(ProductURL.id, ProductURL.url)
-                .join(ProductData, ProductData.product_url_id == ProductURL.id)
-                .join(URLMatch, URLMatch.product_data_id == ProductData.id)
-                .where(URLMatch.is_confirmed.is_(True))
-                .distinct()
-            )
-            url_rows = result.all()
-
-            link_result = await db.execute(
-                select(ItemPartnerLink.id, ItemPartnerLink.partner_url).where(
-                    ItemPartnerLink.is_active.is_(True)
-                )
-            )
-            link_rows = link_result.all()
+        async with UnitOfWork() as uow:
+            url_rows = await uow.product_urls.confirmed_ids_and_urls()
+            link_rows = await uow.links.active_ids_and_urls()
     except Exception as exc:
         logger.error("_async_refresh_all: DB query failed: %s", exc)
         await send_admins(
-            f"\u274c <b>\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044c \u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0438 \u043c\u0430\u0441\u043e\u0432\u0435 \u043e\u043d\u043e\u0432\u043b\u0435\u043d\u043d\u044f</b>\n\u041f\u043e\u043c\u0438\u043b\u043a\u0430: {escape(str(exc))}"  # noqa: E501
+            "❌ <b>Не вдалось запустити масове оновлення</b>\n" f"Помилка: {escape(str(exc))}"
         )
         return
 
@@ -202,17 +182,10 @@ async def _async_refresh_all(task_id: int = 0) -> None:
         jobs.append((scrape_item_link, link_id, url))
     total = len(jobs)
 
-    from app.core.redis import get_redis
-
-    r = get_redis()
-    r.set("scrape_progress_total", total)
-    r.set("scrape_progress_done", 0)
-    r.expire("scrape_progress_total", 7200)
-    r.expire("scrape_progress_done", 7200)
-    r.close()
+    run_id = ScrapeProgress().start(total)
 
     for task, obj_id, countdown in _spread_schedule(jobs, settings.SCRAPE_SPREAD_SECONDS):
-        task.apply_async(args=[obj_id], countdown=countdown)
+        task.apply_async(args=[obj_id], kwargs={"run_id": run_id}, countdown=countdown)
 
     logger.info(
         "_async_refresh_all: queued %s product URLs + %s partner links over %ss "
@@ -225,15 +198,13 @@ async def _async_refresh_all(task_id: int = 0) -> None:
 
     if task_id:
         try:
-            async with AsyncSessionLocal() as db:
-                from app.domain.models.item import ScrapingTask
-
-                task = await db.get(ScrapingTask, task_id)
+            async with UnitOfWork() as uow:
+                task = await uow.tasks.get_by_id(task_id)
                 if task:
                     task.status = "completed"
                     task.items_found = total
                     task.completed_at = datetime.now(timezone.utc)
-                    await db.commit()
+                    await uow.commit()
         except Exception as exc:
             logger.warning("_async_refresh_all: failed to update ScrapingTask %s: %s", task_id, exc)
 
@@ -248,17 +219,17 @@ async def _async_scrape_item_link(link_id: int, final_attempt: bool = True) -> N
     max_retries=3,
     rate_limit="60/m",
 )
-def scrape_item_link(self, link_id: int):
+def scrape_item_link(self, link_id: int, run_id=None):
     final_attempt = self.request.retries >= self.max_retries
     try:
         asyncio.run(_async_scrape_item_link(link_id, final_attempt=final_attempt))
-        _increment_scrape_progress()
+        ScrapeProgress().increment(run_id)
     except DomainRateLimitedError as exc:
-        _requeue_rate_limited(scrape_item_link, link_id, exc)
+        _requeue_rate_limited(scrape_item_link, link_id, exc, run_id)
     except Exception as exc:
         if final_attempt:
             logger.error("scrape_item_link exhausted retries for link_id=%s: %s", link_id, exc)
-            _increment_scrape_progress()
+            ScrapeProgress().increment(run_id)
             return
         countdown = 2**self.request.retries * 60
         logger.warning(
@@ -281,29 +252,15 @@ def sync_sheets_from_env():
 
 
 async def _async_sync_sheets() -> None:
-    from app.core.database import AsyncSessionLocal
-    from app.services.google_sheets_service import GoogleSheetsService
-
-    sheet_names = [
-        s.strip()
-        for s in (settings.GOOGLE_SHEET_NAMES or settings.GOOGLE_SHEET_NAME or "").split(",")
-        if s.strip()
-    ] or [""]
-
-    gids = [s.strip() for s in (settings.GOOGLE_SHEET_GIDS or "").split(",") if s.strip()]
-
-    pairs = [(name, gids[i] if i < len(gids) else "") for i, name in enumerate(sheet_names)]
-
-    async with AsyncSessionLocal() as db:
-        service = GoogleSheetsService(db)
-        for sheet_name, gid in pairs:
+    async with UnitOfWork() as uow:
+        service = GoogleSheetsService(uow)
+        for sheet_name, gid in configured_sheets():
             try:
                 result = await service.import_items(
                     sheet_id=settings.GOOGLE_SHEET_ID,
                     sheet_name=sheet_name,
                     gid=gid,
                 )
-                await db.commit()
                 logger.info(
                     "Sheets sync complete [%s]: created=%s updated=%s skipped=%s errors=%s",
                     sheet_name or "default",
@@ -313,6 +270,7 @@ async def _async_sync_sheets() -> None:
                     len(result["errors"]),
                 )
             except Exception as exc:
+                await uow.rollback()
                 logger.error("Sheets sync failed for sheet=%s: %s", sheet_name or "default", exc)
 
 

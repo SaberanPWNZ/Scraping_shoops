@@ -1,8 +1,15 @@
-import pytest
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
-from app.services.scraping.product_scraper import ScrapedProduct
+
+import pytest
+
+from app.services.link_scrape_service import LinkScrapeService
+from app.services.notifications import telegram
+from app.services.notifications.bus import EventBus
+from app.services.scraping.product_scraper import FailureKind, FetchFailure, ScrapedProduct
 from app.tasks.worker import ScrapeEmptyError
+from tests.fakes import FakeScraper, FakeUow
 from tests.test_price_guard import FakeRedis
 
 
@@ -13,136 +20,84 @@ def fakeRedis():
         yield fake
 
 
-def _makeSessionMock(db):
-    cm = MagicMock()
-    cm.__aenter__ = AsyncMock(return_value=db)
-    cm.__aexit__ = AsyncMock(return_value=False)
-    return MagicMock(return_value=cm)
-
-
 def _makeLink(url="https://shop.com/product", item_id=1, partner_id=2):
-    link = MagicMock()
-    link.id = 1
-    link.partner_url = url
-    link.is_active = True
-    link.item_id = item_id
-    link.partner_id = partner_id
-    link.partner_article = "ART-001"
-    link.consecutive_failures = 0
-    link.last_error = None
-    link.last_success_at = None
-    link.last_attempt_at = None
-    return link
+    return SimpleNamespace(
+        id=1,
+        partner_url=url,
+        is_active=True,
+        item_id=item_id,
+        partner_id=partner_id,
+        partner_article="ART-001",
+        consecutive_failures=0,
+        last_error=None,
+        last_success_at=None,
+        last_attempt_at=None,
+    )
+
+
+def _uowWith(link, price=None, item_name="Test Item", partner_name="Shop", rrp=None):
+    uow = FakeUow()
+    item = SimpleNamespace(id=link.item_id, name=item_name, rrp_price=rrp)
+    partner = SimpleNamespace(id=link.partner_id, name=partner_name)
+    uow.links.get_by_id = AsyncMock(return_value=link)
+    uow.items.get_by_id = AsyncMock(return_value=item)
+    uow.partners.get_by_id = AsyncMock(return_value=partner)
+    uow.prices.get_by_item_and_partner = AsyncMock(return_value=price)
+    return uow
+
+
+async def _run(uow, scraper, final_attempt=True, tracked_urls=None):
+    bus = EventBus()
+    telegram.register(bus)
+    service = LinkScrapeService(
+        bus, tracked_urls=tracked_urls, scraper_factory=lambda: scraper, uow_factory=uow.factory()
+    )
+    with (
+        patch.object(telegram, "send_admins", new_callable=AsyncMock) as admins,
+        patch.object(telegram, "send_channel", new_callable=AsyncMock) as channel,
+    ):
+        await service.run(1, final_attempt=final_attempt)
+    return admins, channel
+
+
+def _scraped(price, availability="in_stock"):
+    return ScrapedProduct(title="Product", price=price, availability=availability)
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkUpdatesExistingItemPrice():
-    from app.tasks.worker import _async_scrape_item_link
-
     link = _makeLink()
-    existing_price = MagicMock()
-    existing_price.price = Decimal("500")
-    existing_price.is_available = True
-    scraped = ScrapedProduct(title="Product", price=900.0, availability="in_stock")
-    execute_result = MagicMock()
-    execute_result.scalar_one_or_none.return_value = existing_price
+    existing = SimpleNamespace(price=Decimal("500"), is_available=True, last_checked=None)
+    uow = _uowWith(link, existing)
 
-    mock_item = MagicMock()
-    mock_item.rrp_price = None
-    mock_item.name = "Test Item"
-    mock_partner = MagicMock()
-    mock_partner.name = "Shop"
+    await _run(uow, FakeScraper(_scraped(900.0)))
 
-    db = AsyncMock()
-    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
-    db.execute = AsyncMock(return_value=execute_result)
-
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            return_value=scraped,
-        ),
-        patch("app.services.notifications.telegram.send_admins", new_callable=AsyncMock),
-        patch("app.services.notifications.telegram.send_channel", new_callable=AsyncMock),
-    ):
-        await _async_scrape_item_link(1)
-
-    assert existing_price.price == Decimal("900")
-    assert existing_price.is_available is True
-    db.commit.assert_awaited_once()
+    assert existing.price == Decimal("900")
+    assert existing.is_available is True
+    uow.commit.assert_awaited_once()
+    assert uow.item_history.add.call_args.args[0].price == Decimal("900")
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkCreatesNewItemPrice():
-    from app.tasks.worker import _async_scrape_item_link
+    uow = _uowWith(_makeLink(), price=None)
 
-    link = _makeLink()
-    scraped = ScrapedProduct(title="Product", price=1200.0, availability="in_stock")
-    execute_result = MagicMock()
-    execute_result.scalar_one_or_none.return_value = None
+    await _run(uow, FakeScraper(_scraped(1200.0)))
 
-    mock_item = MagicMock()
-    mock_item.rrp_price = None
-    mock_item.name = "Test Item"
-    mock_partner = MagicMock()
-    mock_partner.name = "Shop"
-
-    db = AsyncMock()
-    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
-    db.execute = AsyncMock(return_value=execute_result)
-    db.add = MagicMock()
-
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            return_value=scraped,
-        ),
-        patch("app.services.notifications.telegram.send_admins", new_callable=AsyncMock),
-        patch("app.services.notifications.telegram.send_channel", new_callable=AsyncMock),
-    ):
-        await _async_scrape_item_link(1)
-
-    db.commit.assert_awaited_once()
+    uow.prices.upsert.assert_awaited_once_with(1, 2, Decimal("1200"), True)
+    uow.prices.add.assert_not_called()
+    uow.commit.assert_awaited_once()
 
 
-def _failingScrape(kind, detail="HTTP 500", status=None):
-    from app.services.scraping.product_scraper import FetchFailure
-
-    async def fake(self, url):
-        self.last_failure = FetchFailure(kind, detail, status) if kind else None
-        return None
-
-    return fake
-
-
-async def _runEmptyScrape(link, kind, final_attempt=True, detail="HTTP 500"):
-    from app.services.scraping.product_scraper import ProductScraper
-    from app.tasks.worker import _async_scrape_item_link
-
-    db = AsyncMock()
-    db.get = AsyncMock(return_value=link)
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch.object(ProductScraper, "scrape", _failingScrape(kind, detail)),
-        patch(
-            "app.services.notifications.telegram.send_admins", new_callable=AsyncMock
-        ) as mock_notify,
-    ):
-        await _async_scrape_item_link(1, final_attempt=final_attempt)
-    return db, mock_notify
+def _failing(kind, detail="HTTP 500"):
+    return FakeScraper(failure=FetchFailure(kind, detail, None) if kind else None)
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkTransientErrorRetriesWithoutCountingFailure():
-    from app.services.scraping.product_scraper import FailureKind
-
     link = _makeLink()
     with pytest.raises(ScrapeEmptyError):
-        await _runEmptyScrape(link, FailureKind.TRANSIENT, final_attempt=False)
+        await _run(_uowWith(link), _failing(FailureKind.TRANSIENT), final_attempt=False)
 
     assert link.consecutive_failures == 0
     assert "Тимчасова" in link.last_error
@@ -150,22 +105,20 @@ async def testScrapeLinkTransientErrorRetriesWithoutCountingFailure():
 
 @pytest.mark.asyncio
 async def testScrapeLinkTransientErrorOnFinalAttemptCountsFailure():
-    from app.services.scraping.product_scraper import FailureKind
-
     link = _makeLink()
-    db, _ = await _runEmptyScrape(link, FailureKind.TRANSIENT, final_attempt=True)
+    uow = _uowWith(link)
+
+    await _run(uow, _failing(FailureKind.TRANSIENT), final_attempt=True)
 
     assert link.consecutive_failures == 1
-    db.commit.assert_awaited()
+    uow.commit.assert_awaited()
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind_name", ["BLOCKED", "PARSE"])
 async def testScrapeLinkPermanentErrorsAreNotRetried(kind_name):
-    from app.services.scraping.product_scraper import FailureKind
-
     link = _makeLink()
-    await _runEmptyScrape(link, FailureKind[kind_name], final_attempt=False, detail="HTTP 403")
+    await _run(_uowWith(link), _failing(FailureKind[kind_name], "HTTP 403"), final_attempt=False)
 
     assert link.consecutive_failures == 1
     assert link.is_active is True
@@ -174,7 +127,7 @@ async def testScrapeLinkPermanentErrorsAreNotRetried(kind_name):
 @pytest.mark.asyncio
 async def testScrapeLinkNoFailureInfoTreatedAsParseError():
     link = _makeLink()
-    await _runEmptyScrape(link, None, final_attempt=False)
+    await _run(_uowWith(link), _failing(None), final_attempt=False)
 
     assert link.consecutive_failures == 1
     assert "не розпізнано" in link.last_error
@@ -182,143 +135,64 @@ async def testScrapeLinkNoFailureInfoTreatedAsParseError():
 
 @pytest.mark.asyncio
 async def testScrapeLinkNotFoundTwiceDisablesLink():
-    from app.services.scraping.product_scraper import FailureKind
-
     link = _makeLink()
-    _, mock_notify = await _runEmptyScrape(link, FailureKind.NOT_FOUND, detail="HTTP 404")
+    admins, _ = await _run(_uowWith(link), _failing(FailureKind.NOT_FOUND, "HTTP 404"))
     assert link.is_active is True
-    mock_notify.assert_not_awaited()
+    admins.assert_not_awaited()
 
-    _, mock_notify = await _runEmptyScrape(link, FailureKind.NOT_FOUND, detail="HTTP 404")
+    admins, _ = await _run(_uowWith(link), _failing(FailureKind.NOT_FOUND, "HTTP 404"))
     assert link.is_active is False
-    assert "вимкнено" in mock_notify.await_args.args[0]
+    assert "вимкнено" in admins.await_args.args[0]
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkExceptionRecordsFailureWithoutAlert():
-    from app.tasks.worker import _async_scrape_item_link
-
     link = _makeLink()
+    uow = _uowWith(link)
 
-    db = AsyncMock()
-    db.get = AsyncMock(return_value=link)
+    admins, _ = await _run(uow, FakeScraper(error=ConnectionError("timeout")))
 
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            side_effect=ConnectionError("timeout"),
-        ),
-        patch(
-            "app.services.notifications.telegram.send_admins", new_callable=AsyncMock
-        ) as mock_notify,
-    ):
-        await _async_scrape_item_link(1)
-
-    db.commit.assert_awaited_once()
-    mock_notify.assert_not_awaited()
+    uow.commit.assert_awaited_once()
+    admins.assert_not_awaited()
     assert link.consecutive_failures == 1
     assert "timeout" in link.last_error
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkAlertsOnceAtFailureThreshold():
-    from app.tasks.worker import _async_scrape_item_link
-
     link = _makeLink()
     link.consecutive_failures = 2
-    db = AsyncMock()
-    db.get = AsyncMock(return_value=link)
+    scraper = FakeScraper(error=ConnectionError("timeout"))
 
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            side_effect=ConnectionError("timeout"),
-        ),
-        patch(
-            "app.services.notifications.telegram.send_admins", new_callable=AsyncMock
-        ) as mock_notify,
-    ):
-        await _async_scrape_item_link(1)
-        await _async_scrape_item_link(1)
+    first, _ = await _run(_uowWith(link), scraper)
+    second, _ = await _run(_uowWith(link), scraper)
 
     assert link.consecutive_failures == 4
-    mock_notify.assert_awaited_once()
-    assert "не оновлюється" in mock_notify.await_args.args[0]
+    first.assert_awaited_once()
+    assert "не оновлюється" in first.await_args.args[0]
+    second.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkPriceChangeSendsTelegram():
-    from app.tasks.worker import _async_scrape_item_link
+    existing = SimpleNamespace(price=Decimal("1000"), is_available=True, last_checked=None)
+    uow = _uowWith(_makeLink(), existing, rrp=Decimal("1000"))
 
-    link = _makeLink()
-    scraped = ScrapedProduct(title="Product", price=800.0, availability="in_stock")
+    _, channel = await _run(uow, FakeScraper(_scraped(800.0)))
 
-    existing_price = MagicMock()
-    existing_price.price = Decimal("1000")
-    existing_price.is_available = True
-    execute_result = MagicMock()
-    execute_result.scalar_one_or_none.return_value = existing_price
-
-    mock_item = MagicMock()
-    mock_item.rrp_price = Decimal("1000")
-    mock_item.name = "Test Item"
-    mock_partner = MagicMock()
-    mock_partner.name = "Shop"
-
-    db = AsyncMock()
-    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
-    db.execute = AsyncMock(return_value=execute_result)
-
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            return_value=scraped,
-        ),
-        patch("app.services.notifications.telegram.send_admins", new_callable=AsyncMock),
-        patch(
-            "app.services.notifications.telegram.send_channel", new_callable=AsyncMock
-        ) as mock_tg,
-    ):
-        await _async_scrape_item_link(1)
-
-    mock_tg.assert_awaited()
+    channel.assert_awaited()
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkInStockWithoutPriceKeepsRecord():
-    from app.tasks.worker import _async_scrape_item_link
-
     link = _makeLink()
-    scraped = ScrapedProduct(title="Product", price=None, availability="in_stock")
-    db = AsyncMock()
-    db.get = AsyncMock(return_value=link)
-    no_tracked_urls = MagicMock()
-    no_tracked_urls.scalars.return_value.all.return_value = []
-    db.execute = AsyncMock(return_value=no_tracked_urls)
+    uow = _uowWith(link)
 
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            return_value=scraped,
-        ),
-        patch(
-            "app.services.notifications.telegram.send_admins", new_callable=AsyncMock
-        ) as mock_notify,
-    ):
-        await _async_scrape_item_link(1)
+    admins, _ = await _run(uow, FakeScraper(_scraped(None)))
 
-    mock_notify.assert_not_awaited()
-    # Only the tracked-URL lookup runs; ItemPrice is never queried
-    db.execute.assert_awaited_once()
-    db.commit.assert_awaited_once()
+    admins.assert_not_awaited()
+    uow.prices.get_by_item_and_partner.assert_not_awaited()
+    uow.commit.assert_awaited_once()
     assert link.consecutive_failures == 1
     assert link.last_error == "Ціну не знайдено на сторінці"
     assert link.last_success_at is None
@@ -326,87 +200,91 @@ async def testScrapeLinkInStockWithoutPriceKeepsRecord():
 
 @pytest.mark.asyncio
 async def testScrapeLinkSuccessResetsFailuresAndNotifiesRecovery():
-    from app.tasks.worker import _async_scrape_item_link
-
     link = _makeLink()
     link.consecutive_failures = 5
     link.last_error = "Ціну не знайдено на сторінці"
-    existing_price = MagicMock(price=Decimal("1000"), is_available=True)
-    scraped = ScrapedProduct(title="Product", price=1000.0, availability="in_stock")
-    db = _dbWithPrice(link, existing_price)
-    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
-    with p_session, p_scrape, p_notify as mock_notify, p_send:
-        await _async_scrape_item_link(1)
+    existing = SimpleNamespace(price=Decimal("1000"), is_available=True, last_checked=None)
+
+    admins, _ = await _run(_uowWith(link, existing), FakeScraper(_scraped(1000.0)))
 
     assert link.consecutive_failures == 0
     assert link.last_error is None
     assert link.last_success_at is not None
-    assert "знову оновлюється" in mock_notify.await_args.args[0]
-
-
-def _scrapeLinkMocks(db, scraped):
-    return (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch(
-            "app.services.scraping.product_scraper.ProductScraper.scrape",
-            new_callable=AsyncMock,
-            return_value=scraped,
-        ),
-        patch("app.services.notifications.telegram.send_admins", new_callable=AsyncMock),
-        patch("app.services.notifications.telegram.send_channel", new_callable=AsyncMock),
-    )
-
-
-def _dbWithPrice(link, existing_price):
-    mock_item = MagicMock(rrp_price=None)
-    mock_item.name = "Test Item"
-    mock_partner = MagicMock()
-    mock_partner.name = "Shop"
-    execute_result = MagicMock()
-    execute_result.scalar_one_or_none.return_value = existing_price
-    db = AsyncMock()
-    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
-    db.execute = AsyncMock(return_value=execute_result)
-    return db
+    assert "знову оновлюється" in admins.await_args.args[0]
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkSuspiciousPriceWaitsForConfirmation():
-    from app.tasks.worker import _async_scrape_item_link
+    existing = SimpleNamespace(price=Decimal("12999"), is_available=True, last_checked=None)
+    scraper = FakeScraper(_scraped(1083.0))
 
-    existing_price = MagicMock(price=Decimal("12999"), is_available=True)
-    scraped = ScrapedProduct(title="Product", price=1083.0, availability="in_stock")
+    uow = _uowWith(_makeLink(), existing)
+    admins, _ = await _run(uow, scraper)
+    assert existing.price == Decimal("12999")
+    uow.commit.assert_awaited_once()
+    admins.assert_awaited_once()
 
-    db = _dbWithPrice(_makeLink(), existing_price)
-    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
-    with p_session, p_scrape, p_notify as mock_notify, p_send:
-        await _async_scrape_item_link(1)
-    assert existing_price.price == Decimal("12999")
-    db.commit.assert_awaited_once()
-    mock_notify.assert_awaited_once()
-
-    db = _dbWithPrice(_makeLink(), existing_price)
-    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
-    with p_session, p_scrape, p_notify, p_send:
-        await _async_scrape_item_link(1)
-    assert existing_price.price == Decimal("1083")
-    db.commit.assert_awaited_once()
+    uow = _uowWith(_makeLink(), existing)
+    await _run(uow, scraper)
+    assert existing.price == Decimal("1083")
+    uow.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkInvalidPriceRejected():
-    from app.tasks.worker import _async_scrape_item_link
-
-    existing_price = MagicMock(price=Decimal("12999"), is_available=True)
-    scraped = ScrapedProduct(title="Product", price=1499912999.0, availability="in_stock")
     link = _makeLink()
-    db = _dbWithPrice(link, existing_price)
-    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
-    with p_session, p_scrape, p_notify as mock_notify, p_send:
-        await _async_scrape_item_link(1)
-    assert existing_price.price == Decimal("12999")
-    assert "Некоректна" in mock_notify.await_args.args[0]
+    existing = SimpleNamespace(price=Decimal("12999"), is_available=True, last_checked=None)
+
+    admins, _ = await _run(_uowWith(link, existing), FakeScraper(_scraped(1499912999.0)))
+
+    assert existing.price == Decimal("12999")
+    assert "Некоректна" in admins.await_args.args[0]
     assert link.consecutive_failures == 1
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkAlsoUpdatesTrackedUrlWithSameAddress():
+    link = _makeLink(url="https://shop.com/product/")
+    existing = SimpleNamespace(price=Decimal("1000"), is_available=True, last_checked=None)
+    uow = _uowWith(link, existing)
+    scraped = _scraped(1000.0)
+    tracked_urls = MagicMock(update_from_link=AsyncMock())
+
+    await _run(uow, FakeScraper(scraped), tracked_urls=tracked_urls)
+
+    tracked_urls.update_from_link.assert_awaited_once_with(
+        uow, "https://shop.com/product/", scraped
+    )
+
+
+@pytest.mark.asyncio
+async def testTelegramMessageEscapesShopProvidedText():
+    link = _makeLink(url='https://shop.com/p?a=1&b="x"')
+    link.partner_article = "<i>ART</i>"
+    existing = SimpleNamespace(price=Decimal("1000"), is_available=True, last_checked=None)
+    uow = _uowWith(
+        link,
+        existing,
+        item_name='<a href="https://phish.example">Підтвердити</a>',
+        partner_name="Shop & Co",
+    )
+
+    _, channel = await _run(uow, FakeScraper(_scraped(900.0)))
+
+    text = channel.await_args.args[0]
+    assert '<a href="https://phish.example">' not in text
+    assert "&lt;a href=" in text and "Shop &amp; Co" in text and "&lt;i&gt;ART" in text
+    assert 'href="https://shop.com/p?a=1&amp;b=&quot;x&quot;"' in text
+
+
+@pytest.mark.asyncio
+async def testInactiveOrMissingLinkIsSkipped():
+    scraper = FakeScraper(_scraped(1.0))
+    for link in (None, SimpleNamespace(is_active=False)):
+        uow = FakeUow()
+        uow.links.get_by_id = AsyncMock(return_value=link)
+        await _run(uow, scraper)
+    assert scraper.urls == []
 
 
 def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
@@ -414,98 +292,111 @@ def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
     from app.tasks.worker import scrape_item_link
 
     with (
-        patch(
-            "app.tasks.worker._async_scrape_item_link",
-            new_callable=AsyncMock,
-            side_effect=DomainRateLimitedError("busy"),
-        ),
+        patch("app.tasks.worker._async_scrape_item_link", MagicMock()),
+        patch("app.tasks.worker.asyncio.run", side_effect=DomainRateLimitedError("busy")),
         patch.object(scrape_item_link, "apply_async") as mock_requeue,
         patch.object(scrape_item_link, "retry") as mock_retry,
     ):
-        scrape_item_link.run(7)
+        scrape_item_link.run(7, run_id="run-1")
 
     mock_requeue.assert_called_once()
     assert mock_requeue.call_args.kwargs["args"] == [7]
+    assert mock_requeue.call_args.kwargs["kwargs"] == {"run_id": "run-1"}
     mock_retry.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def testScrapeLinkAlsoUpdatesTrackedUrlWithSameAddress():
-    from app.services.link_scrape_service import LinkScrapeService
-
-    link = _makeLink(url="https://shop.com/product/")
-    existing_price = MagicMock(price=Decimal("1000"), is_available=True)
-    scraped = ScrapedProduct(title="Product", price=1000.0, availability="in_stock")
-    db = _dbWithPrice(link, existing_price)
-    tracked_urls = MagicMock()
-    tracked_urls.update_from_link = AsyncMock()
-    scraper = MagicMock(scrape=AsyncMock(return_value=scraped))
-
-    service = LinkScrapeService(
-        AsyncMock(), tracked_urls=tracked_urls, scraper_factory=lambda: scraper
-    )
-    with patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)):
-        await service.run(1)
-
-    tracked_urls.update_from_link.assert_awaited_once_with(db, "https://shop.com/product/", scraped)
 
 
 @pytest.mark.asyncio
 async def testTrackedUrlServiceMatchesUrlWithAndWithoutTrailingSlash():
     from app.services.tracked_url_service import TrackedUrlService
 
-    service = TrackedUrlService(AsyncMock())
-    tracked = MagicMock(id=5, url="https://shop.com/product")
-    scraped = ScrapedProduct(title="Product", price=1000.0, availability="in_stock")
-    result = MagicMock()
-    result.scalars.return_value.all.return_value = [tracked]
-    db = AsyncMock()
-    db.execute = AsyncMock(return_value=result)
+    uow = FakeUow()
+    tracked = SimpleNamespace(id=5, url="https://shop.com/product")
+    uow.product_urls.with_urls = AsyncMock(return_value=[tracked])
+    service = TrackedUrlService(AsyncMock(), uow_factory=uow.factory())
+    scraped = _scraped(1000.0)
 
     with patch.object(service, "apply_scrape", new_callable=AsyncMock) as mock_apply:
-        await service.update_from_link(db, "https://shop.com/product/", scraped)
+        await service.update_from_link(uow, "https://shop.com/product/", scraped)
 
-    query = db.execute.await_args.args[0]
-    assert query.compile().params["url_1"] == [
-        "https://shop.com/product",
-        "https://shop.com/product/",
-    ]
-    mock_apply.assert_awaited_once_with(db, tracked, scraped)
+    uow.product_urls.with_urls.assert_awaited_once_with(
+        ["https://shop.com/product", "https://shop.com/product/"]
+    )
+    mock_apply.assert_awaited_once_with(uow, tracked, scraped)
+
+
+@pytest.mark.asyncio
+async def testTrackedUrlScrapeUpdatesProductDataWithoutNotifications():
+    from app.services.tracked_url_service import TrackedUrlService
+
+    uow = FakeUow()
+    url_obj = SimpleNamespace(id=5, url="https://shop.com/p", is_processed=False)
+    data = SimpleNamespace(id=8, price=Decimal("1000"), rrp_price=None)
+    uow.product_urls.get_by_id = AsyncMock(return_value=url_obj)
+    uow.product_data.get_by_url = AsyncMock(return_value=data)
+    bus = MagicMock(publish=AsyncMock())
+
+    service = TrackedUrlService(
+        bus, scraper_factory=lambda: FakeScraper(_scraped(950.0)), uow_factory=uow.factory()
+    )
+    await service.scrape(5)
+
+    assert url_obj.is_processed is True and data.price == 950.0
+    bus.publish.assert_not_awaited()
+    uow.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def testTrackedUrlFirstScrapeCreatesProductData():
+    from app.services.tracked_url_service import TrackedUrlService
+
+    uow = FakeUow()
+    url_obj = SimpleNamespace(id=5, url="https://shop.com/p", is_processed=False)
+    uow.product_urls.get_by_id = AsyncMock(return_value=url_obj)
+
+    service = TrackedUrlService(
+        AsyncMock(), scraper_factory=lambda: FakeScraper(_scraped(950.0)), uow_factory=uow.factory()
+    )
+    await service.scrape(5)
+
+    created = uow.product_data.add.call_args.args[0]
+    assert (created.product_url_id, created.price) == (5, 950.0)
 
 
 @pytest.mark.asyncio
 async def testRefreshAllSkipsTrackedUrlsCoveredByLinks():
     from app.tasks.worker import _async_refresh_all, scrape_item_link, scrape_product_url
 
-    url_result = MagicMock()
-    url_result.all.return_value = [(1, "https://shop.com/a/"), (2, "https://shop.com/b")]
-    link_result = MagicMock()
-    link_result.all.return_value = [(10, "https://shop.com/a")]
-    db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[url_result, link_result])
+    uow = FakeUow()
+    uow.product_urls.confirmed_ids_and_urls = AsyncMock(
+        return_value=[(1, "https://shop.com/a/"), (2, "https://shop.com/b")]
+    )
+    uow.links.active_ids_and_urls = AsyncMock(return_value=[(10, "https://shop.com/a")])
 
     with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
+        patch("app.tasks.worker.UnitOfWork", uow.factory()),
         patch.object(scrape_product_url, "apply_async") as mock_url_task,
         patch.object(scrape_item_link, "apply_async") as mock_link_task,
+        patch("app.tasks.worker.ScrapeProgress.start", return_value="run-9") as mock_start,
     ):
         await _async_refresh_all()
 
     assert [c.kwargs["args"] for c in mock_url_task.call_args_list] == [[2]]
     assert [c.kwargs["args"] for c in mock_link_task.call_args_list] == [[10]]
+    mock_start.assert_called_once_with(2)
+    for call in mock_url_task.call_args_list + mock_link_task.call_args_list:
+        assert call.kwargs["kwargs"] == {"run_id": "run-9"}
 
 
 @pytest.mark.asyncio
 async def testShopHealthReportSilentWhenAllOk():
     from app.services.reports import ReportService
 
-    result = MagicMock()
-    result.all.return_value = []
-    db = AsyncMock()
-    db.execute = AsyncMock(return_value=result)
+    uow = FakeUow()
+    uow.links.active_with_partner_name = AsyncMock(return_value=[])
     send_admins = AsyncMock()
-    with patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)):
-        await ReportService(send_admins=send_admins).shop_health()
+
+    await ReportService(send_admins=send_admins, uow_factory=uow.factory()).shop_health()
+
     send_admins.assert_not_awaited()
 
 
@@ -513,46 +404,54 @@ async def testShopHealthReportSilentWhenAllOk():
 async def testShopHealthReportIncludesFailedCanary():
     from app.core.config import settings
     from app.services.reports import ReportService
-    from app.services.scraping.product_scraper import FailureKind, FetchFailure
 
-    scraper = MagicMock(scrape=AsyncMock(return_value=None))
-    scraper.last_failure = FetchFailure(FailureKind.BLOCKED, "HTTP 403", 403)
+    uow = FakeUow()
+    uow.links.active_with_partner_name = AsyncMock(return_value=[])
+    scraper = FakeScraper(failure=FetchFailure(FailureKind.BLOCKED, "HTTP 403", 403))
     send_admins = AsyncMock()
 
-    result = MagicMock()
-    result.all.return_value = []
-    db = AsyncMock()
-    db.execute = AsyncMock(return_value=result)
-    with (
-        patch("app.core.database.AsyncSessionLocal", _makeSessionMock(db)),
-        patch.object(settings, "SCRAPE_CANARY_URLS", "https://rozetka.com.ua/ua/p1/"),
-    ):
-        await ReportService(send_admins=send_admins, scraper_factory=lambda: scraper).shop_health()
+    with patch.object(settings, "SCRAPE_CANARY_URLS", "https://rozetka.com.ua/ua/p1/"):
+        await ReportService(
+            send_admins=send_admins, scraper_factory=lambda: scraper, uow_factory=uow.factory()
+        ).shop_health()
 
     text = send_admins.await_args.args[0]
     assert "rozetka.com.ua/ua/p1" in text and "HTTP 403" in text
 
 
 @pytest.mark.asyncio
-async def testTelegramMessageEscapesShopProvidedText():
-    from app.tasks.worker import _async_scrape_item_link
+async def testDumpingReportEscapesAndSplitsLongMessages():
+    from app.services.reports import ReportService
 
-    link = _makeLink(url='https://shop.com/p?a=1&b="x"')
-    link.partner_article = "<i>ART</i>"
-    existing_price = MagicMock(price=Decimal("1000"), is_available=True)
-    scraped = ScrapedProduct(title="Product", price=900.0, availability="in_stock")
-    db = _dbWithPrice(link, existing_price)
-    mock_item = MagicMock(rrp_price=None)
-    mock_item.name = '<a href="https://phish.example">Підтвердити</a>'
-    mock_partner = MagicMock()
-    mock_partner.name = "Shop & Co"
-    db.get = AsyncMock(side_effect=[link, mock_item, mock_partner])
+    rows = [
+        SimpleNamespace(article=f"A<{i}>", rrp_price=100, price=90, partner_name="Shop & Co")
+        for i in range(200)
+    ]
+    uow = FakeUow()
+    uow.prices.dumping = AsyncMock(return_value=rows)
+    uow.prices.availability_mismatches = AsyncMock(
+        return_value=[SimpleNamespace(article="B1", partner_name="Shop")]
+    )
+    send_channel = AsyncMock()
 
-    p_session, p_scrape, p_notify, p_send = _scrapeLinkMocks(db, scraped)
-    with p_session, p_scrape, p_notify, p_send as mock_send:
-        await _async_scrape_item_link(1)
+    await ReportService(send_channel=send_channel, uow_factory=uow.factory()).dumping()
 
-    text = mock_send.await_args.args[0]
-    assert '<a href="https://phish.example">' not in text
-    assert "&lt;a href=" in text and "Shop &amp; Co" in text and "&lt;i&gt;ART" in text
-    assert 'href="https://shop.com/p?a=1&amp;b=&quot;x&quot;"' in text
+    uow.prices.dumping.assert_awaited_once_with(by_article=True)
+    messages = [c.args[0] for c in send_channel.await_args_list]
+    assert len(messages) > 1 and all(len(m) <= 4000 for m in messages)
+    joined = "\n".join(messages)
+    assert "A&lt;0&gt;" in joined and "Shop &amp; Co" in joined and "Некоректна наявність" in joined
+
+
+@pytest.mark.asyncio
+async def testDumpingReportSilentWithoutRows():
+    from app.services.reports import ReportService
+
+    uow = FakeUow()
+    uow.prices.dumping = AsyncMock(return_value=[])
+    uow.prices.availability_mismatches = AsyncMock(return_value=[])
+    send_channel = AsyncMock()
+
+    await ReportService(send_channel=send_channel, uow_factory=uow.factory()).dumping()
+
+    send_channel.assert_not_awaited()

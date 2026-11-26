@@ -1,9 +1,9 @@
 import logging
 from typing import Optional
 
-from app.core.database import AsyncSessionLocal
 from app.core.security import decode_token
-from app.services.audit_service import parsePayload, recordEntry, shouldLog
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.audit_service import AuditService, parsePayload, shouldLog
 
 logger = logging.getLogger(__name__)
 
@@ -60,50 +60,33 @@ class AuditMiddleware:
                     k.decode("latin-1").lower(): v.decode("latin-1")
                     for k, v in scope.get("headers", [])
                 }
-                user_id, user_email = await self._resolveUser(headers.get("authorization"))
-                payload = parsePayload(body_bytes)
+                user_id = _token_user_id(headers.get("authorization"))
                 client = scope.get("client")
-                ip = client[0] if client else None
-                ua = headers.get("user-agent")
+                ip = headers.get("x-real-ip") or (client[0] if client else None)
                 query_bytes = scope.get("query_string", b"") or b""
-                query = query_bytes.decode("latin-1") if query_bytes else None
-                async with AsyncSessionLocal() as db:
-                    await recordEntry(
-                        db,
+                async with UnitOfWork() as uow:
+                    audit = AuditService(uow)
+                    user_email = await audit.user_email(user_id) if user_id else None
+                    await audit.record(
                         user_id=user_id,
                         user_email=user_email,
                         method=method,
                         path=path,
                         status_code=status_code["value"],
-                        payload=payload,
-                        query=query,
+                        payload=parsePayload(body_bytes),
+                        query=query_bytes.decode("latin-1") if query_bytes else None,
                         ip_address=ip,
-                        user_agent=ua,
+                        user_agent=headers.get("user-agent"),
                     )
             except Exception as exc:
                 logger.warning("audit middleware failed: %s", exc)
 
-    async def _resolveUser(self, auth: Optional[str]) -> tuple[Optional[int], Optional[str]]:
-        if not auth or not auth.lower().startswith("bearer "):
-            return None, None
-        token = auth.split(" ", 1)[1].strip()
-        try:
-            payload = decode_token(token)
-            user_id = payload.get("sub")
-            if user_id is None:
-                return None, None
-            user_id = int(user_id)
-        except Exception:
-            return None, None
 
-        try:
-            from app.infrastructure.repositories.user_repository import UserRepository
-
-            async with AsyncSessionLocal() as db:
-                repo = UserRepository(db)
-                user = await repo.get_by_id(user_id)
-                if user:
-                    return user.id, user.email
-        except Exception as exc:
-            logger.warning("audit middleware: user lookup failed: %s", exc)
-        return user_id, None
+def _token_user_id(auth: Optional[str]) -> Optional[int]:
+    if not auth or not auth.lower().startswith("bearer "):
+        return None
+    try:
+        user_id = decode_token(auth.split(" ", 1)[1].strip()).get("sub")
+        return int(user_id) if user_id is not None else None
+    except Exception:
+        return None

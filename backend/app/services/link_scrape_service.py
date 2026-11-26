@@ -4,9 +4,11 @@ from decimal import Decimal
 from typing import Callable, Optional
 
 from app.core.config import settings
+from app.domain.models.item import ItemPriceHistory
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.link_context import build_link_context
 from app.services.notifications.events import (
     AvailabilityChanged,
-    LinkContext,
     LinkDisabled,
     LinkFailing,
     LinkRecovered,
@@ -36,42 +38,54 @@ class LinkScrapeService:
         bus,
         tracked_urls: Optional[TrackedUrlService] = None,
         scraper_factory: Callable = default_scraper,
+        uow_factory: Callable[[], UnitOfWork] = UnitOfWork,
     ):
         self._bus = bus
         self._scraper_factory = scraper_factory
-        self._tracked_urls = tracked_urls or TrackedUrlService(bus, scraper_factory)
+        self._uow_factory = uow_factory
+        self._tracked_urls = tracked_urls or TrackedUrlService(bus, scraper_factory, uow_factory)
 
     async def run(self, link_id: int, final_attempt: bool = True) -> None:
-        from app.core.database import AsyncSessionLocal
-        from app.domain.models.item import ItemPartnerLink
-
-        async with AsyncSessionLocal() as db:
-            link = await db.get(ItemPartnerLink, link_id)
+        # No session stays open while scraping: fetching can take minutes behind the rate limiter.
+        async with self._uow_factory() as uow:
+            link = await uow.links.get_by_id(link_id)
             if not link or not link.is_active:
                 return
-            await self._scrape(db, link, final_attempt)
+            url = link.partner_url
 
-    async def _scrape(self, db, link, final_attempt: bool) -> None:
         scraper = self._scraper_factory()
+        error = None
+        scraped = None
         try:
-            scraped = await scraper.scrape(link.partner_url)
+            scraped = await scraper.scrape(url)
         except DomainRateLimitedError:
             raise
         except Exception as exc:
+            error = exc
+
+        async with self._uow_factory() as uow:
+            link = await uow.links.get_by_id(link_id)
+            if not link or not link.is_active or link.partner_url != url:
+                logger.info("scrape_item_link: link_id=%s changed while scraping, skipped", link_id)
+                return
+            await self._apply(uow, link, scraper, scraped, error, final_attempt)
+
+    async def _apply(self, uow, link, scraper, scraped, error, final_attempt: bool) -> None:
+        if error is not None:
             logger.error(
                 "scrape_item_link: exception for link_id=%s url=%s: %s",
                 link.id,
                 link.partner_url,
-                exc,
+                error,
             )
-            await self._record_failure(db, link, f"Помилка парсингу: {exc}")
+            await self._record_failure(uow, link, f"Помилка парсингу: {error}")
             return
 
         if not scraped:
-            await self._handle_empty(db, link, scraper.last_failure, final_attempt)
+            await self._handle_empty(uow, link, scraper.last_failure, final_attempt)
             return
 
-        await self._tracked_urls.update_from_link(db, link.partner_url, scraped)
+        await self._tracked_urls.update_from_link(uow, link.partner_url, scraped)
 
         silent = str(scraped.raw_data.get("source") or "").endswith("_redirect")
         price = Decimal(str(scraped.price)) if scraped.price is not None else None
@@ -83,10 +97,10 @@ class LinkScrapeService:
                 link.id,
                 link.partner_url,
             )
-            await self._record_failure(db, link, "Ціну не знайдено на сторінці")
+            await self._record_failure(uow, link, "Ціну не знайдено на сторінці")
             return
 
-        existing = await self._current_price(db, link)
+        existing = await self._current_price(uow, link)
         old_price = existing.price if existing else None
         old_available = existing.is_available if existing else None
 
@@ -94,33 +108,21 @@ class LinkScrapeService:
             "link", link.id, old_price, price, link.partner_url, None if silent else self._bus
         )
         if rejection:
-            await self._record_failure(db, link, rejection)
+            await self._record_failure(uow, link, rejection)
             return
 
         recovered_after = link.consecutive_failures or 0
-        await self._save(db, link, existing, price, is_available)
+        await self._save(uow, link, existing, price, is_available)
 
         if recovered_after >= settings.LINK_FAILURE_ALERT_THRESHOLD:
             await self._bus.publish(LinkRecovered(link.partner_url, recovered_after))
         if not silent:
-            await self._publish_changes(db, link, old_price, price, old_available, is_available)
+            await self._publish_changes(uow, link, old_price, price, old_available, is_available)
 
-    async def _current_price(self, db, link):
-        from sqlalchemy import select
+    async def _current_price(self, uow, link):
+        return await uow.prices.get_by_item_and_partner(link.item_id, link.partner_id)
 
-        from app.domain.models.item import ItemPrice
-
-        result = await db.execute(
-            select(ItemPrice).where(
-                ItemPrice.item_id == link.item_id,
-                ItemPrice.partner_id == link.partner_id,
-            )
-        )
-        return result.scalar_one_or_none()
-
-    async def _save(self, db, link, existing, price: Optional[Decimal], is_available: bool):
-        from app.domain.models.item import ItemPrice, ItemPriceHistory
-
+    async def _save(self, uow, link, existing, price: Optional[Decimal], is_available: bool):
         now = datetime.now(timezone.utc)
         link.last_attempt_at = now
         link.last_success_at = now
@@ -133,17 +135,9 @@ class LinkScrapeService:
             existing.is_available = is_available
             existing.last_checked = now
         else:
-            db.add(
-                ItemPrice(
-                    item_id=link.item_id,
-                    partner_id=link.partner_id,
-                    price=price or Decimal("0"),
-                    is_available=is_available,
-                    last_checked=now,
-                )
-            )
+            await uow.prices.upsert(link.item_id, link.partner_id, price, is_available)
         if price is not None:
-            db.add(
+            uow.item_history.add(
                 ItemPriceHistory(
                     item_id=link.item_id,
                     partner_id=link.partner_id,
@@ -151,7 +145,7 @@ class LinkScrapeService:
                     is_available=is_available,
                 )
             )
-        await db.commit()
+        await uow.commit()
         logger.info(
             "scrape_item_link done: link_id=%s price=%s available=%s",
             link.id,
@@ -159,24 +153,8 @@ class LinkScrapeService:
             is_available,
         )
 
-    async def _link_context(self, db, link) -> LinkContext:
-        from app.domain.models.item import Item
-        from app.domain.models.partner import Partner
-
-        item = await db.get(Item, link.item_id)
-        partner = await db.get(Partner, link.partner_id)
-        return LinkContext(
-            item_id=link.item_id,
-            item_name=item.name if item else str(link.item_id),
-            partner_id=link.partner_id,
-            partner_name=partner.name if partner else str(link.partner_id),
-            article=link.partner_article,
-            url=link.partner_url,
-            rrp=item.rrp_price if item else None,
-        )
-
-    async def _publish_changes(self, db, link, old_price, price, old_available, is_available):
-        context = await self._link_context(db, link)
+    async def _publish_changes(self, uow, link, old_price, price, old_available, is_available):
+        context = await build_link_context(uow, link)
         price_changed = old_price is not None and price is not None and old_price != price
 
         if price_changed and is_available:
@@ -194,19 +172,19 @@ class LinkScrapeService:
         elif was_below and price >= rrp:
             await self._bus.publish(RrpCrossed(context, price, below=False))
 
-    async def _record_failure(self, db, link, reason: str, count: bool = True) -> None:
+    async def _record_failure(self, uow, link, reason: str, count: bool = True) -> None:
         link.last_attempt_at = datetime.now(timezone.utc)
         link.last_error = reason[:300]
         if count:
             link.consecutive_failures = (link.consecutive_failures or 0) + 1
-        await db.commit()
+        await uow.commit()
 
         if count and link.consecutive_failures == settings.LINK_FAILURE_ALERT_THRESHOLD:
             await self._bus.publish(
                 LinkFailing(link.partner_url, reason, link.consecutive_failures)
             )
 
-    async def _handle_empty(self, db, link, failure, final_attempt: bool) -> None:
+    async def _handle_empty(self, uow, link, failure, final_attempt: bool) -> None:
         kind = failure.kind.value if failure else "parse"
         detail = f" ({failure.detail})" if failure and failure.detail else ""
         reason = _FAILURE_MESSAGES[kind] + detail
@@ -215,15 +193,15 @@ class LinkScrapeService:
         )
 
         if kind == "transient" and not final_attempt:
-            await self._record_failure(db, link, reason, count=False)
+            await self._record_failure(uow, link, reason, count=False)
             raise ScrapeEmptyError(f"{reason}: {link.partner_url}")
 
-        await self._record_failure(db, link, reason)
+        await self._record_failure(uow, link, reason)
 
         if (
             kind == "not_found"
             and link.consecutive_failures >= settings.LINK_NOT_FOUND_DISABLE_AFTER
         ):
             link.is_active = False
-            await db.commit()
+            await uow.commit()
             await self._bus.publish(LinkDisabled(link.partner_url, detail))

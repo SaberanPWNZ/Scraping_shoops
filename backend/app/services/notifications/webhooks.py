@@ -1,4 +1,6 @@
+from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.notifications.events import AvailabilityChanged, PriceChanged
+from app.services.webhook_service import WebhookService
 
 
 def _base_payload(link) -> dict:
@@ -11,11 +13,8 @@ def _base_payload(link) -> dict:
 
 
 async def _dispatch(event_type: str, payload: dict) -> None:
-    from app.core.database import AsyncSessionLocal
-    from app.services.webhook_service import dispatch_webhooks
-
-    async with AsyncSessionLocal() as db:
-        await dispatch_webhooks(db, event_type, payload)
+    async with UnitOfWork() as uow:
+        await WebhookService(uow).dispatch(event_type, payload)
 
 
 async def on_price_changed(e: PriceChanged) -> None:

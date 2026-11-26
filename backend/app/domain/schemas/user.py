@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, EmailStr, Field, validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 import re
 
 
@@ -16,7 +16,8 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     password: str = Field(..., min_length=8, max_length=100)
 
-    @validator("password")
+    @field_validator("password")
+    @classmethod
     def validate_password(cls, v):
         if not re.search(r"[A-Za-z]", v):
             raise ValueError("Password must contain at least one letter")
@@ -24,7 +25,8 @@ class UserCreate(UserBase):
             raise ValueError("Password must contain at least one digit")
         return v
 
-    @validator("user_phone")
+    @field_validator("user_phone")
+    @classmethod
     def validate_phone(cls, v):
         if v and not re.match(r"^\+?1?\d{9,15}$", v):
             raise ValueError(
@@ -53,8 +55,7 @@ class UserInDB(UserBase):
     updated_at: datetime
     last_login: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserResponse(UserInDB):

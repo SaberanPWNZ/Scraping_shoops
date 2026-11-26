@@ -6,7 +6,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.api.deps import get_partner_service
 from app.core.dependencies import get_current_staff_user, get_current_user
@@ -46,8 +46,7 @@ class PartnerOut(BaseModel):
             logo_url=logo,
         )
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PartnerCreate(BaseModel):
@@ -106,8 +105,7 @@ class LinkOut(BaseModel):
     partner_article: Optional[str] = None
     is_active: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 def _partner_item_out(row: LinkRow) -> PartnerItemOut:

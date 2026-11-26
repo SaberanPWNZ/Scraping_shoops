@@ -1,5 +1,21 @@
 import json
+import os
+
 import pytest
+
+# Settings read ".env" from the working directory, so a run from the repo root would pick up
+# real Telegram and Google credentials. Environment variables win over that file.
+for _name in (
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_CHAT_ID",
+    "TELEGRAM_ADMIN_IDS",
+    "GOOGLE_SHEET_ID",
+    "GOOGLE_SHEET_NAME",
+    "GOOGLE_SHEET_NAMES",
+    "GOOGLE_SHEET_GIDS",
+):
+    os.environ[_name] = ""
+os.environ["DEBUG"] = "False"
 
 
 @pytest.fixture

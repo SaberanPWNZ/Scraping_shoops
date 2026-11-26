@@ -321,9 +321,7 @@ def testFromParserCanvasNoCanvasFallsThrough():
     assert result is None
 
 
-def testScrapeParserUaRoutesCorrectly():
-    import asyncio
-
+async def testScrapeParserUaRoutesCorrectly():
     html_content = """<html>
 <head><meta property="og:image" content="https://parser.ua/img.jpg"></head>
 <body>
@@ -357,7 +355,7 @@ def testScrapeParserUaRoutesCorrectly():
         ),
         patch.object(scraper, "_domain_delay", new=AsyncMock()),
     ):
-        result = asyncio.run(scraper.scrape("https://parser.ua/product/p993256/"))
+        result = await scraper.scrape("https://parser.ua/product/p993256/")
 
     assert result is not None
     assert result.raw_data["source"] == "parser_canvas"
@@ -469,9 +467,7 @@ def testFromCssSkipsCreditAndOldPrice():
     assert result.price == 12999.0 and result.rrp_price == 14999.0
 
 
-def _fetchWith(responses):
-    import asyncio
-
+async def _fetchWith(responses):
     import httpx
 
     from app.services.scraping.product_scraper import ProductScraper
@@ -488,51 +484,49 @@ def _fetchWith(responses):
         patch.object(httpx.AsyncClient, "get", mock_get),
         patch("app.services.scraping.product_scraper.asyncio.sleep", new=AsyncMock()),
     ):
-        html = asyncio.run(scraper._fetch(url))
+        html = await scraper._fetch(url)
     return scraper, html, mock_get
 
 
-def testFetchNotFoundStopsWithoutRetry():
+async def testFetchNotFoundStopsWithoutRetry():
     from app.services.scraping.product_scraper import FailureKind
 
-    scraper, html, mock_get = _fetchWith([(404, "")])
+    scraper, html, mock_get = await _fetchWith([(404, "")])
     assert html is None
     assert scraper.last_failure.kind == FailureKind.NOT_FOUND
     assert mock_get.await_count == 1
 
 
-def testFetchForbiddenIsBlocked():
+async def testFetchForbiddenIsBlocked():
     from app.services.scraping.product_scraper import FailureKind
 
-    scraper, html, mock_get = _fetchWith([(403, "")])
+    scraper, html, mock_get = await _fetchWith([(403, "")])
     assert html is None and scraper.last_failure.kind == FailureKind.BLOCKED
     assert mock_get.await_count == 1
 
 
-def testFetchServerErrorRetriesThenTransient():
+async def testFetchServerErrorRetriesThenTransient():
     from app.services.scraping.product_scraper import FailureKind
 
-    scraper, html, mock_get = _fetchWith([(500, ""), (502, ""), (500, "")])
+    scraper, html, mock_get = await _fetchWith([(500, ""), (502, ""), (500, "")])
     assert html is None and scraper.last_failure.kind == FailureKind.TRANSIENT
     assert mock_get.await_count == 3
 
 
-def testFetchRecoversAfterServerError():
-    scraper, html, _ = _fetchWith([(500, ""), (200, "<html>ok</html>")])
+async def testFetchRecoversAfterServerError():
+    scraper, html, _ = await _fetchWith([(500, ""), (200, "<html>ok</html>")])
     assert html == "<html>ok</html>"
 
 
-def testFetchChallengePageIsBlocked():
+async def testFetchChallengePageIsBlocked():
     from app.services.scraping.product_scraper import FailureKind
 
     page = "<html><head><title>Just a moment...</title></head></html>"
-    scraper, html, _ = _fetchWith([(200, page)])
+    scraper, html, _ = await _fetchWith([(200, page)])
     assert html is None and scraper.last_failure.kind == FailureKind.BLOCKED
 
 
-def testScrapeBlockedPenalizesDomain():
-    import asyncio
-
+async def testScrapeBlockedPenalizesDomain():
     from app.services.scraping.product_scraper import FailureKind, ProductScraper
 
     scraper = ProductScraper()
@@ -545,5 +539,5 @@ def testScrapeBlockedPenalizesDomain():
         patch.object(scraper, "_scrape", side_effect=blocked),
         patch("app.services.scraping.rate_limiter.penalize_domain") as mock_penalize,
     ):
-        assert asyncio.run(scraper.scrape("https://rozetka.com.ua/p1/")) is None
+        assert await scraper.scrape("https://rozetka.com.ua/p1/") is None
     mock_penalize.assert_called_once_with("https://rozetka.com.ua/p1/")

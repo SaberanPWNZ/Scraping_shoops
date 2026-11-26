@@ -1,26 +1,21 @@
-from typing import AsyncIterator
-
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.database import get_db
 from app.services.user_service import UserService
-from app.infrastructure.unit_of_work import UnitOfWork
+from app.infrastructure.unit_of_work import UnitOfWork, get_uow
+from app.services.audit_service import AuditService
+from app.services.ip_block_service import IPBlockService
 from app.services.item_service import ItemService
-from app.services.partner_service import PartnerService, ScrapeQueue
+from app.services.partner_service import PartnerService
+from app.services.scrape_progress import ScrapeProgress
+from app.services.scrape_queue import ScrapeQueue
+from app.services.stats_service import StatsService
+from app.services.task_service import TaskService
+from app.services.tracking_service import TrackingService
+from app.services.webhook_service import WebhookService
 from app.tasks.queue import CeleryScrapeQueue
 
 
-async def get_user_service(db: AsyncSession = Depends(get_db)) -> UserService:
-    return UserService(db)
-
-
-async def get_item_service(db: AsyncSession = Depends(get_db)) -> ItemService:
-    return ItemService(db)
-
-
-async def get_uow() -> AsyncIterator[UnitOfWork]:
-    async with UnitOfWork() as uow:
-        yield uow
+async def get_user_service(uow: UnitOfWork = Depends(get_uow)) -> UserService:
+    return UserService(uow)
 
 
 def get_scrape_queue() -> ScrapeQueue:
@@ -31,3 +26,37 @@ async def get_partner_service(
     uow: UnitOfWork = Depends(get_uow), queue: ScrapeQueue = Depends(get_scrape_queue)
 ) -> PartnerService:
     return PartnerService(uow, queue)
+
+
+async def get_item_service(
+    uow: UnitOfWork = Depends(get_uow), queue: ScrapeQueue = Depends(get_scrape_queue)
+) -> ItemService:
+    return ItemService(uow, queue, ScrapeProgress())
+
+
+async def get_tracking_service(
+    uow: UnitOfWork = Depends(get_uow), queue: ScrapeQueue = Depends(get_scrape_queue)
+) -> TrackingService:
+    return TrackingService(uow, queue)
+
+
+async def get_task_service(
+    uow: UnitOfWork = Depends(get_uow), queue: ScrapeQueue = Depends(get_scrape_queue)
+) -> TaskService:
+    return TaskService(uow, queue)
+
+
+async def get_webhook_service(uow: UnitOfWork = Depends(get_uow)) -> WebhookService:
+    return WebhookService(uow)
+
+
+async def get_audit_service(uow: UnitOfWork = Depends(get_uow)) -> AuditService:
+    return AuditService(uow)
+
+
+async def get_ip_block_service(uow: UnitOfWork = Depends(get_uow)) -> IPBlockService:
+    return IPBlockService(uow)
+
+
+async def get_stats_service(uow: UnitOfWork = Depends(get_uow)) -> StatsService:
+    return StatsService(uow)

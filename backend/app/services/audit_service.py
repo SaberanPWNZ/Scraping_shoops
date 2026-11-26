@@ -1,11 +1,11 @@
 import json
 import logging
 import re
-from typing import Optional, Tuple
-
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import List, Optional, Tuple
 
 from app.domain.models.audit_log import AuditLog
+from app.infrastructure.repositories.audit_repository import AuditFilter
+from app.infrastructure.unit_of_work import UnitOfWork
 
 logger = logging.getLogger(__name__)
 
@@ -78,33 +78,45 @@ def parsePayload(body: bytes) -> Optional[dict]:
         return None
 
 
-async def recordEntry(
-    db: AsyncSession,
-    *,
-    user_id: Optional[int],
-    user_email: Optional[str],
-    method: str,
-    path: str,
-    status_code: int,
-    payload: Optional[dict],
-    query: Optional[str],
-    ip_address: Optional[str],
-    user_agent: Optional[str],
-) -> None:
-    action, resource_type, resource_id = deriveAction(method, path)
-    entry = AuditLog(
-        user_id=user_id,
-        user_email=user_email,
-        method=method.upper(),
-        path=path[:500],
-        status_code=status_code,
-        action=action[:100],
-        resource_type=resource_type[:50] if resource_type else None,
-        resource_id=resource_id,
-        payload=payload,
-        query=(query or None) and query[:500],
-        ip_address=(ip_address or None) and ip_address[:64],
-        user_agent=(user_agent or None) and user_agent[:300],
-    )
-    db.add(entry)
-    await db.commit()
+class AuditService:
+    def __init__(self, uow: UnitOfWork):
+        self._uow = uow
+
+    async def search(self, f: AuditFilter, skip: int, limit: int) -> Tuple[List[AuditLog], int]:
+        return await self._uow.audit_logs.search(f, skip, limit)
+
+    async def user_email(self, user_id: int) -> Optional[str]:
+        user = await self._uow.users.get_by_id(user_id)
+        return user.email if user else None
+
+    async def record(
+        self,
+        *,
+        user_id: Optional[int],
+        user_email: Optional[str],
+        method: str,
+        path: str,
+        status_code: int,
+        payload: Optional[dict],
+        query: Optional[str],
+        ip_address: Optional[str],
+        user_agent: Optional[str],
+    ) -> None:
+        action, resource_type, resource_id = deriveAction(method, path)
+        self._uow.audit_logs.add(
+            AuditLog(
+                user_id=user_id,
+                user_email=user_email,
+                method=method.upper(),
+                path=path[:500],
+                status_code=status_code,
+                action=action[:100],
+                resource_type=resource_type[:50] if resource_type else None,
+                resource_id=resource_id,
+                payload=payload,
+                query=(query or None) and query[:500],
+                ip_address=(ip_address or None) and ip_address[:64],
+                user_agent=(user_agent or None) and user_agent[:300],
+            )
+        )
+        await self._uow.commit()

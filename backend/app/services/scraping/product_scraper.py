@@ -123,6 +123,34 @@ _NON_PRICE_CLASS_TOKENS = {
 }
 
 
+_LIST_PRICE_TYPES = frozenset(
+    {
+        "https://schema.org/listprice",
+        "https://schema.org/msrp",
+        "https://schema.org/strikethroughprice",
+        "strikethroughprice",
+        "listprice",
+        "msrp",
+    }
+)
+
+
+def _price_specs(offer: dict) -> list:
+    specs = offer.get("priceSpecification", [])
+    if isinstance(specs, dict):
+        specs = [specs]
+    if not isinstance(specs, list):
+        return []
+    return [
+        (
+            (spec.get("priceType") or "").lower().rstrip("/") in _LIST_PRICE_TYPES,
+            _clean_price(spec.get("price")),
+        )
+        for spec in specs
+        if isinstance(spec, dict)
+    ]
+
+
 def _clean_price(value) -> Optional[float]:
     if value is None:
         return None
@@ -375,33 +403,14 @@ class ProductScraper:
                     price = _clean_price(offers.get("lowPrice"))
             else:
                 price = _clean_price(offers.get("price"))
-
+                specs = _price_specs(offers)
                 if price is None:
-                    _LIST_PRICE_TYPES = {
-                        "https://schema.org/listprice",
-                        "https://schema.org/msrp",
-                        "https://schema.org/strikethroughprice",
-                        "strikethroughprice",
-                        "listprice",
-                        "msrp",
-                    }
-                    sale_price = None
-                    list_price = None
-                    specs = offers.get("priceSpecification", [])
-                    if isinstance(specs, dict):
-                        specs = [specs]
-                    if isinstance(specs, list):
-                        for spec in specs:
-                            if not isinstance(spec, dict):
-                                continue
-                            pt = (spec.get("priceType") or "").lower().rstrip("/")
-                            p = _clean_price(spec.get("price"))
-                            if pt in _LIST_PRICE_TYPES:
-                                if list_price is None:
-                                    list_price = p
-                            else:
-                                if sale_price is None:
-                                    sale_price = p
+                    sale_price = next(
+                        (p for is_list, p in specs if not is_list and p is not None), None
+                    )
+                    list_price = next(
+                        (p for is_list, p in specs if is_list and p is not None), None
+                    )
                     if sale_price is not None:
                         price = sale_price
                         if list_price and list_price > sale_price:
@@ -409,27 +418,9 @@ class ProductScraper:
                     elif list_price is not None:
                         price = list_price
                 else:
-                    _LIST_PRICE_TYPES = {
-                        "https://schema.org/listprice",
-                        "https://schema.org/msrp",
-                        "https://schema.org/strikethroughprice",
-                        "strikethroughprice",
-                        "listprice",
-                        "msrp",
-                    }
-                    specs = offers.get("priceSpecification", [])
-                    if isinstance(specs, dict):
-                        specs = [specs]
-                    if isinstance(specs, list):
-                        for spec in specs:
-                            if not isinstance(spec, dict):
-                                continue
-                            pt = (spec.get("priceType") or "").lower().rstrip("/")
-                            p = _clean_price(spec.get("price"))
-                            if pt in _LIST_PRICE_TYPES and p and rrp_price is None:
-                                rrp_price = p
-                            elif p and p > price and rrp_price is None:
-                                rrp_price = p
+                    rrp_price = next(
+                        (p for is_list, p in specs if p and (is_list or p > price)), None
+                    )
 
                 if rrp_price is None:
                     high = _clean_price(offers.get("highPrice"))

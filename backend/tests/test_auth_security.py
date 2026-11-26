@@ -1,4 +1,3 @@
-import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -38,36 +37,36 @@ def counterRedis():
         yield fake
 
 
-def _fail(times, ip="1.2.3.4", email="a@b.com"):
+async def _fail(times, ip="1.2.3.4", email="a@b.com"):
     for _ in range(times):
-        asyncio.run(login_throttle.register_failure(ip, email))
+        await login_throttle.register_failure(ip, email)
 
 
-def testLoginThrottleLocksAccountAfterMaxFailures(counterRedis):
-    _fail(settings.LOGIN_MAX_FAILURES_PER_ACCOUNT - 1)
-    assert asyncio.run(login_throttle.retry_after("1.2.3.4", "a@b.com")) is None
+async def testLoginThrottleLocksAccountAfterMaxFailures(counterRedis):
+    await _fail(settings.LOGIN_MAX_FAILURES_PER_ACCOUNT - 1)
+    assert await login_throttle.retry_after("1.2.3.4", "a@b.com") is None
 
-    _fail(1)
-    assert asyncio.run(login_throttle.retry_after("1.2.3.4", "A@B.com ")) == 600
-    assert asyncio.run(login_throttle.retry_after("5.6.7.8", "a@b.com")) is None
+    await _fail(1)
+    assert await login_throttle.retry_after("1.2.3.4", "A@B.com ") == 600
+    assert await login_throttle.retry_after("5.6.7.8", "a@b.com") is None
 
 
-def testLoginThrottleLocksIpTryingManyAccounts(counterRedis):
+async def testLoginThrottleLocksIpTryingManyAccounts(counterRedis):
     for i in range(settings.LOGIN_MAX_FAILURES_PER_IP):
-        _fail(1, email=f"user{i}@b.com")
-    assert asyncio.run(login_throttle.retry_after("1.2.3.4", "new@b.com")) == 600
+        await _fail(1, email=f"user{i}@b.com")
+    assert await login_throttle.retry_after("1.2.3.4", "new@b.com") == 600
 
 
-def testLoginThrottleResetClearsAccountCounter(counterRedis):
-    _fail(settings.LOGIN_MAX_FAILURES_PER_ACCOUNT)
-    asyncio.run(login_throttle.reset("1.2.3.4", "a@b.com"))
-    assert asyncio.run(login_throttle.retry_after("1.2.3.4", "a@b.com")) is None
+async def testLoginThrottleResetClearsAccountCounter(counterRedis):
+    await _fail(settings.LOGIN_MAX_FAILURES_PER_ACCOUNT)
+    await login_throttle.reset("1.2.3.4", "a@b.com")
+    assert await login_throttle.retry_after("1.2.3.4", "a@b.com") is None
 
 
-def testLoginThrottleFailsOpenWhenRedisDown():
+async def testLoginThrottleFailsOpenWhenRedisDown():
     with patch("app.core.redis.get_redis", side_effect=ConnectionError("down")):
-        assert asyncio.run(login_throttle.retry_after("1.2.3.4", "a@b.com")) is None
-        asyncio.run(login_throttle.register_failure("1.2.3.4", "a@b.com"))
+        assert await login_throttle.retry_after("1.2.3.4", "a@b.com") is None
+        await login_throttle.register_failure("1.2.3.4", "a@b.com")
 
 
 @pytest.mark.parametrize(
@@ -89,19 +88,20 @@ def testEnsureSecureRejectsWeakKeysInProduction(key, debug, should_fail):
         s.ensure_secure()
 
 
-def testSetStaffUpdatesOnlyStaffFlag():
+async def testSetStaffUpdatesOnlyStaffFlag():
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
     from app.services.user_service import UserService
+    from tests.fakes import FakeUow
 
-    service = UserService.__new__(UserService)
-    service.repository = SimpleNamespace(
-        get_by_id=AsyncMock(return_value=SimpleNamespace(id=7)),
-        update=AsyncMock(return_value="updated"),
-    )
-    assert asyncio.run(service.set_staff(7, True)) == "updated"
-    service.repository.update.assert_awaited_once_with(7, {"is_staff": True})
+    uow = FakeUow()
+    user = SimpleNamespace(id=7, is_staff=False, is_active=True, email="a@b.ua")
+    uow.users.get_by_id = AsyncMock(return_value=user)
+
+    assert await UserService(uow).set_staff(7, True) is user
+    assert user.is_staff is True and user.is_active is True
+    uow.commit.assert_awaited_once()
 
 
 def testSetStaffEndpointRequiresSuperuser():

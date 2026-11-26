@@ -1,5 +1,3 @@
-from html import escape
-
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from app.core.security import create_access_token, create_refresh_token
@@ -7,7 +5,8 @@ from app.domain.schemas.user import Token, UserCreate, UserResponse
 from app.services import login_throttle
 from app.services.user_service import UserService
 from app.api.deps import get_user_service
-from app.infrastructure.external.telegram import telegram_service
+from app.services.notifications.bus import get_event_bus
+from app.services.notifications.events import UserRegistered
 
 router = APIRouter()
 
@@ -20,17 +19,8 @@ def _client_ip(request: Request) -> str:
 async def register(user_data: UserCreate, user_service: UserService = Depends(get_user_service)):
     user = await user_service.create_user(user_data)
 
-    name_parts = [user_data.first_name, user_data.last_name]
-    name = " ".join(p for p in name_parts if p) or "—"
-    phone = user_data.user_phone or "—"
-    message = (
-        f"👤 <b>Новий користувач зареєструвався</b>\n\n"
-        f"📧 {escape(user_data.email)}\n"
-        f"👤 {escape(name)}\n"
-        f"📱 {escape(phone)}\n\n"
-        f"Очікує підтвердження в адмін-панелі."
-    )
-    await telegram_service.send_to_admins(message)
+    name = " ".join(p for p in (user_data.first_name, user_data.last_name) if p)
+    await get_event_bus().publish(UserRegistered(user_data.email, name, user_data.user_phone))
 
     return user
 
