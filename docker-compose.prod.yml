@@ -6,6 +6,8 @@ services:
     container_name: scraping_nginx
     environment:
       - NGINX_IP_RULES=${NGINX_IP_RULES:-allow all;}
+      - NGINX_TRUSTED_PROXIES=${NGINX_TRUSTED_PROXIES:-}
+      - NGINX_REAL_IP_HEADER=${NGINX_REAL_IP_HEADER:-CF-Connecting-IP}
     ports:
       - "80:80"
       - "443:443"
