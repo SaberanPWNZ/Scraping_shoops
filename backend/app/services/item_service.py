@@ -2,12 +2,19 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Protocol, Tuple
 
-from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ItemPriceHistory, ScrapingTask
+from app.domain.models.item import (
+    Item,
+    ItemPartnerLink,
+    ItemPrice,
+    ItemPriceHistory,
+    ScrapingTask,
+    article_key,
+)
 from app.domain.models.partner import Partner
 from app.domain.schemas.item import ItemCreate, ItemUpdate
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.scrape_queue import ScrapeQueue
-from app.services.errors import NotFoundError
+from app.services.errors import ConflictError, NotFoundError
 
 
 class ProgressCounter(Protocol):
@@ -26,7 +33,7 @@ def dedupe_by_article(items: List[Item]) -> List[Item]:
     """One item per article: prefer the one with prices, then the one with a status."""
     chosen: dict = {}
     for item in items:
-        key = (item.article or "").strip().upper()
+        key = article_key(item.article)
         if not key:
             chosen[f"__id_{item.id}"] = item
             continue
@@ -54,7 +61,15 @@ class ItemService:
             raise NotFoundError("Item not found")
         return item
 
+    async def _ensure_article_free(self, article: Optional[str], item_id: Optional[int] = None):
+        if not article_key(article):
+            return
+        other = await self._uow.items.get_by_article(article)
+        if other and other.id != item_id:
+            raise ConflictError(f"Item with article {article.strip()} already exists")
+
     async def create(self, data: ItemCreate) -> Item:
+        await self._ensure_article_free(data.article)
         item = self._uow.items.add(Item(**data.model_dump()))
         await self._uow.commit()
         await self._uow.refresh(item)
@@ -62,6 +77,8 @@ class ItemService:
 
     async def update(self, item_id: int, data: ItemUpdate) -> Item:
         item = await self.get(item_id)
+        if data.article is not None and article_key(data.article) != article_key(item.article):
+            await self._ensure_article_free(data.article, item.id)
         for field, value in data.model_dump(exclude_unset=True).items():
             if value is not None:
                 setattr(item, field, value)

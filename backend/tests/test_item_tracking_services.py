@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.domain.schemas.item import ItemUpdate
+from app.domain.schemas.item import ItemCreate, ItemUpdate
 from app.infrastructure.repositories.partner_repository import ProductURLRepository
 from app.services.errors import AlreadyExistsError, ConflictError, NotFoundError
 from app.services.item_service import ItemService, dedupe_by_article
@@ -345,3 +345,28 @@ def testScrapeProgressReadsZerosWithoutRedis():
 
     assert ScrapeProgress(broken).read() == (0, 0)
     ScrapeProgress(broken).increment("run")
+
+
+@pytest.mark.asyncio
+async def testCreateRejectsArticleTakenIgnoringCase():
+    uow = FakeUow()
+    uow.items.get_by_article = AsyncMock(return_value=_item(7, article="CTL-1"))
+    service = ItemService(uow, RecordingQueue(), RecordingProgress())
+
+    with pytest.raises(ConflictError):
+        await service.create(ItemCreate(name="Tablet", article=" ctl-1 "))
+    uow.items.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def testUpdateChecksArticleOnlyWhenItChanges():
+    uow = FakeUow()
+    item = _item(1, article="CTL-1")
+    uow.items.get_by_id = AsyncMock(return_value=item)
+    uow.items.get_by_article = AsyncMock(return_value=_item(2, article="CTL-2"))
+    service = ItemService(uow, RecordingQueue(), RecordingProgress())
+
+    await service.update(1, ItemUpdate(article="ctl-1"))
+    with pytest.raises(ConflictError):
+        await service.update(1, ItemUpdate(article="CTL-2"))
+    uow.items.get_by_article.assert_awaited_once_with("CTL-2")

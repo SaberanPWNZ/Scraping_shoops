@@ -13,6 +13,8 @@ from app.domain.models.item import (
     ItemPrice,
     ItemPriceHistory,
     ScrapingTask,
+    article_key,
+    article_key_sql,
 )
 from app.domain.models.partner import Partner
 from app.infrastructure.repositories.base import BaseRepository
@@ -23,17 +25,20 @@ class ItemRepository(BaseRepository[Item]):
         super().__init__(Item, db)
 
     async def get_by_article(self, article: str) -> Optional[Item]:
-        result = await self.db.execute(select(Item).where(Item.article == article))
+        result = await self.db.execute(
+            select(Item).where(article_key_sql(Item.article) == article_key(article)).limit(1)
+        )
         return result.scalar_one_or_none()
 
     async def by_articles(self, articles) -> dict:
-        """{article: item}; with duplicate articles in the catalog the oldest item wins."""
-        if not articles:
+        """{article_key: item}, matched case- and whitespace-insensitively."""
+        keys = {article_key(a) for a in articles} - {""}
+        if not keys:
             return {}
         result = await self.db.execute(
-            select(Item).where(Item.article.in_(list(articles))).order_by(Item.id.desc())
+            select(Item).where(article_key_sql(Item.article).in_(sorted(keys)))
         )
-        return {item.article: item for item in result.scalars().all()}
+        return {article_key(item.article): item for item in result.scalars().all()}
 
     async def get_with_prices(self, item_id: int) -> Optional[Item]:
         result = await self.db.execute(

@@ -15,6 +15,14 @@ from sqlalchemy.orm import relationship
 from app.core.database import Base
 
 
+def article_key(article) -> str:
+    return (article or "").strip().upper()
+
+
+def article_key_sql(column):
+    return func.upper(func.btrim(column))
+
+
 class Item(Base):
     __tablename__ = "items_item"
 
@@ -44,6 +52,15 @@ class Item(Base):
     prices = relationship("ItemPrice", back_populates="item", cascade="all, delete-orphan")
     partner_links = relationship(
         "ItemPartnerLink", back_populates="item", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        Index(
+            "ux_items_item_article_key",
+            article_key_sql(article),
+            unique=True,
+            postgresql_where=func.btrim(article) != "",
+        ),
     )
 
     def __repr__(self):

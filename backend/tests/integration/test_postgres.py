@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.security import create_access_token, get_password_hash
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice
@@ -143,3 +144,23 @@ async def testEveryReadEndpointAnswersWithoutServerError(sessionFactory):
 
     assert len(paths) > 20
     assert failures == {}
+
+
+async def testConcurrentCreatesKeepOneItemPerArticle(sessionFactory):
+    from app.domain.schemas.item import ItemCreate
+    from app.services.errors import ConflictError
+    from app.services.item_service import ItemService
+
+    async def create(article):
+        async with UnitOfWork() as uow:
+            service = ItemService(uow, queue=None, progress=None)
+            return await service.create(ItemCreate(name="Tablet", article=article))
+
+    results = await asyncio.gather(
+        *[create(a) for a in ("CTL-9", " ctl-9", "Ctl-9 ")], return_exceptions=True
+    )
+
+    errors = [r for r in results if isinstance(r, Exception)]
+    assert len(errors) == 2
+    assert all(isinstance(e, (ConflictError, IntegrityError)) for e in errors)
+    assert await _count(sessionFactory, Item) == 1

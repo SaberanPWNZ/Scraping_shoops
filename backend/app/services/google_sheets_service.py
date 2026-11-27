@@ -9,12 +9,12 @@ from typing import Callable, Dict, List, Optional
 import httpx
 
 from app.core.config import settings
-from app.domain.models.item import Item
+from app.domain.models.item import Item, article_key
 from app.infrastructure.unit_of_work import UnitOfWork
 
 logger = logging.getLogger(__name__)
 
-# items.article has no unique index, so concurrent imports (beat + manual) must not interleave.
+# Without it a concurrent import (beat + manual) hits the unique article index and fails whole.
 CATALOG_IMPORT_LOCK = 7_340_001
 
 _ARTICLE_COL = "ГРАФІЧНІ ПЛАНШЕТИ WACOM        "
@@ -154,7 +154,7 @@ class SheetItem:
 def parse_row(row: Dict[str, str], sheet_name: str = "") -> Optional[SheetItem]:
     """The catalog item described by a sheet row, or None for rows without article or name."""
     headers = list(row.keys())
-    article_key = next(
+    article_col = next(
         (k for k in headers if k.upper() == "АРТИКУЛ" or "WACOM" in k.upper() or k == _ARTICLE_COL),
         headers[0] if headers else "",
     )
@@ -162,7 +162,7 @@ def parse_row(row: Dict[str, str], sheet_name: str = "") -> Optional[SheetItem]:
         (k for k in headers if "НАЗВА" in k.upper()),
         headers[1] if len(headers) > 1 else "",
     )
-    article = (row.get(article_key) or "").strip()
+    article = (row.get(article_col) or "").strip()
     name = (row.get(name_key) or "").strip()
     if not article or not name:
         return None
@@ -222,12 +222,13 @@ class GoogleSheetsService:
         items_updated: list = []
         for sheet_item in parsed:
             summary = {"article": sheet_item.article, "name": sheet_item.name}
-            existing = catalog.get(sheet_item.article)
+            key = article_key(sheet_item.article)
+            existing = catalog.get(key)
             if existing:
                 sheet_item.update(existing)
                 items_updated.append(summary)
             else:
-                catalog[sheet_item.article] = self._uow.items.add(sheet_item.new_item())
+                catalog[key] = self._uow.items.add(sheet_item.new_item())
                 items_created.append(summary)
 
         await self._uow.commit()

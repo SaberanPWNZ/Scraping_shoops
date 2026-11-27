@@ -17,6 +17,7 @@ REPOS = (
 )
 
 _DEFAULTS = {
+    "items": {"get_by_article": None},
     "partners": {"get_by_slug": None},
     "links": {"find": None, "find_by_article": None, "get_by_item_and_partner": []},
     "prices": {"get_by_item_and_partner": None},

@@ -122,18 +122,29 @@ async def testImportWithoutSheetIdFailsBeforeFetching():
 
 
 @pytest.mark.asyncio
-async def testByArticlesQueriesOnceAndKeepsOldestDuplicate():
-    old = SimpleNamespace(id=1, article="A")
-    new = SimpleNamespace(id=2, article="A")
+async def testByArticlesMatchesIgnoringCaseAndSpaces():
+    item = SimpleNamespace(id=1, article=" ctl-1 ")
     result = MagicMock()
-    result.scalars.return_value.all.return_value = [new, old]
+    result.scalars.return_value.all.return_value = [item]
     db = AsyncMock()
     db.execute = AsyncMock(return_value=result)
 
-    assert await ItemRepository(db).by_articles({"A"}) == {"A": old}
+    assert await ItemRepository(db).by_articles({"CTL-1", "  "}) == {"CTL-1": item}
+    sql = str(db.execute.await_args.args[0].compile(compile_kwargs={"literal_binds": True}))
+    assert "upper(btrim(items_item.article)) IN ('CTL-1')" in sql
+    assert await ItemRepository(db).by_articles({" "}) == {}
     db.execute.assert_awaited_once()
-    assert await ItemRepository(db).by_articles(set()) == {}
-    db.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def testImportUpdatesItemWhoseArticleDiffersOnlyInCase():
+    existing = SimpleNamespace(article="ctl-6100", name="Old")
+    existing_rows = [_row(article="CTL-6100")]
+
+    uow, result = await _import(existing_rows, catalog={"CTL-6100": existing})
+
+    uow.items.add.assert_not_called()
+    assert result["updated"] == 1
 
 
 def testTestsIgnoreCredentialsFromDotEnvInWorkingDirectory(tmp_path):
