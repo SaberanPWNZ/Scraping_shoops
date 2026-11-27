@@ -40,7 +40,7 @@ jobs:
             git reset --hard origin/main
 
             echo "=== Building and restarting services ==="
-            docker compose build
+            docker compose build backend
             docker compose up -d
 
             echo "=== Running database migrations ==="
@@ -48,6 +48,7 @@ jobs:
 
             echo "=== Cleaning up old images ==="
             docker image prune -f
+            docker builder prune -f --filter until=72h
 
             echo "=== Checking service health ==="
             sleep 10

@@ -7,12 +7,16 @@ RUN apt-get update && apt-get install -y \
     postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
+# Browsers are the heaviest layer: pin them before requirements so other dependency changes reuse it.
+RUN pip install --no-cache-dir playwright==1.62.0 "camoufox[geoip]==0.5.9" \
+    && playwright install --with-deps chromium \
+    && playwright install-deps firefox \
+    && python -m camoufox fetch \
+    && rm -rf /root/.cache/pip /tmp/*
+
 COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
-
-RUN playwright install --with-deps chromium firefox \
-    && python -m camoufox fetch
 
 COPY . .
 RUN rm -f .env .env.*
