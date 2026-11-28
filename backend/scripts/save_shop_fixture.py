@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from app.services.scraping.product_scraper import ProductScraper
+from app.services.scraping.scraper import ProductScraper
 from app.services.scraping.shops.base import HtmlShopStrategy
 from app.services.scraping.shops.registry import get_strategy
 
@@ -28,7 +28,7 @@ def _case_name(url: str) -> str:
 
 async def _fetch(strategy: HtmlShopStrategy, url: str) -> str:
     scraper = ProductScraper()
-    html = await strategy.fetch_html(scraper, url)
+    html = await strategy.fetch_html(scraper.fetchers, url)
     if not html:
         failure = scraper.last_failure
         sys.exit(f"Could not fetch {url}: {failure.detail if failure else 'unknown error'}")
@@ -56,7 +56,7 @@ def main() -> None:
     html = (
         args.html.read_text(encoding="utf-8") if args.html else asyncio.run(_fetch(strategy, url))
     )
-    result = strategy.extract(ProductScraper(), html)
+    result = strategy.extract(html)
     if not result:
         print(f"WARNING: {strategy.name} extracted nothing; fill in 'expected' by hand")
 

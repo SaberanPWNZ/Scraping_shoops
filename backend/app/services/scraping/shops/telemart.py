@@ -1,15 +1,20 @@
 from scrapling import Selector
 
-from app.services.scraping.product_scraper import ScrapedProduct, _clean_price
+from app.services.scraping.extraction.css import extract_css
+from app.services.scraping.extraction.jsonld import extract_jsonld
+from app.services.scraping.extraction.meta import extract_meta
+from app.services.scraping.models import ScrapedProduct
+from app.services.scraping.normalize import clean_price
 from app.services.scraping.shops.base import HtmlShopStrategy
 
 
-def add_telemart_old_price(result: ScrapedProduct | None, html: str) -> ScrapedProduct | None:
-    """Telemart's JSON-LD has only the current price; the crossed-out one is in the price card."""
+def extract_telemart_jsonld(html: str) -> ScrapedProduct | None:
+    # JSON-LD has only the current price; the crossed-out one is in the price card.
+    result = extract_jsonld(html)
     if not result or result.price is None or result.rrp_price:
         return result
     el = Selector(html).css(".card-block__price-old").first
-    old = _clean_price(el.get_all_text(separator=" ")) if el else None
+    old = clean_price(el.get_all_text(separator=" ")) if el else None
     if old and old > result.price:
         result.rrp_price = old
     return result
@@ -18,10 +23,4 @@ def add_telemart_old_price(result: ScrapedProduct | None, html: str) -> ScrapedP
 class TelemartStrategy(HtmlShopStrategy):
     name = "telemart"
     domains = ("telemart.ua",)
-
-    def extractors(self, scraper):
-        return [
-            lambda html: add_telemart_old_price(scraper._from_jsonld(html), html),
-            scraper._from_css,
-            scraper._from_meta,
-        ]
+    extractors = (extract_telemart_jsonld, extract_css, extract_meta)

@@ -1,16 +1,30 @@
-import json
 import logging
 
 from scrapling import Selector
 
-from app.services.scraping.product_scraper import (
-    ScrapedProduct,
-    _clean_price,
-    _normalize_availability,
+from app.services.scraping.extraction.css import extract_css
+from app.services.scraping.extraction.jsonld import product_nodes
+from app.services.scraping.extraction.meta import extract_meta
+from app.services.scraping.extraction.page import (
+    h1_or_og_title,
+    h1_text,
+    itemprop_availability,
+    og_image,
 )
+from app.services.scraping.models import ScrapedProduct
+from app.services.scraping.normalize import clean_price, normalize_availability
 from app.services.scraping.shops.base import HtmlShopStrategy
 
 logger = logging.getLogger(__name__)
+
+_PRICE_SELECTORS = (
+    "h3.special-price",
+    ".special-price",
+    "h3.product-price",
+    '[class*="PriceAndBuy__price-new"]',
+    '[class*="price-current"]',
+)
+_BUY_TEXTS = ("купити", "в кошик", "замовити", "в 1 клік", "add to cart")
 
 
 def extract_wo_css(html: str) -> ScrapedProduct | None:
@@ -18,103 +32,56 @@ def extract_wo_css(html: str) -> ScrapedProduct | None:
         page = Selector(html)
         if page.css('[class*="PriceAndBuyTellMe"]').first:
             # Sold out: the only prices left on the page belong to related items.
-            h1 = page.css("h1").first
             return ScrapedProduct(
-                title=(h1.text or "").strip() if h1 else "wo.ua product",
+                title=h1_text(page) or "wo.ua product",
                 price=None,
                 availability="out_of_stock",
                 raw_data={"source": "wo_sold"},
             )
-        price = None
-        for sel in (
-            "h3.special-price",
-            ".special-price",
-            "h3.product-price",
-            '[class*="PriceAndBuy__price-new"]',
-            '[class*="price-current"]',
-        ):
-            el = page.css(sel).first
-            if el:
-                price = _clean_price(el.text)
-                if price:
-                    logger.debug("wo/lifestore %r → price=%s", sel, price)
-                    break
-        if not price:
+        price = _price(page)
+        title = h1_or_og_title(page)
+        if not price or not title:
             return None
-        h1 = page.css("h1").first
-        title = h1.text.strip() if h1 else ""
-        if not title:
-            og = page.css('meta[property="og:title"]').first
-            title = (og.attrib.get("content") or "") if og else ""
-        if not title:
-            return None
-        availability = "unknown"
-        avail_el = page.css('[itemprop="availability"]').first
-        if avail_el:
-            val = (
-                avail_el.attrib.get("href") or avail_el.attrib.get("content") or avail_el.text or ""
-            ).strip()
-            if val:
-                availability = _normalize_availability(val)
-        if availability == "unknown":
-            for el in page.css("button,a"):
-                if any(
-                    w in (el.text or "").lower()
-                    for w in (
-                        "купити",
-                        "в кошик",
-                        "замовити",
-                        "в 1 клік",
-                        "add to cart",
-                    )
-                ):
-                    availability = "in_stock"
-                    break
-        if availability == "unknown":
-            for s in page.css('script[type="application/ld+json"]'):
-                try:
-                    d = json.loads(s.text)
-                    cands = d.get("@graph", [d]) if isinstance(d, dict) else d
-                    if not isinstance(cands, list):
-                        cands = [cands]
-                    for item in cands:
-                        if isinstance(item, dict) and item.get("@type") in (
-                            "Product",
-                            "product",
-                        ):
-                            offers = item.get("offers", {})
-                            if isinstance(offers, list):
-                                offers = offers[0] if offers else {}
-                            avail = offers.get("availability", "")
-                            if avail:
-                                availability = _normalize_availability(avail)
-                                break
-                except Exception:
-                    pass
-        og_img = page.css('meta[property="og:image"]').first
-        image = og_img.attrib.get("content") if og_img else None
-        logger.debug(
-            "wo/lifestore CSS extracted: price=%s avail=%s title=%.50s",
-            price,
-            availability,
-            title,
-        )
         return ScrapedProduct(
             title=title,
             price=price,
-            availability=availability,
-            image_url=image,
+            availability=_availability(page),
+            image_url=og_image(page),
             raw_data={"source": "wo_css"},
         )
-    except Exception as e:
-        logger.error("wo.ua CSS extraction failed: %s", e)
+    except Exception as exc:
+        logger.error("wo.ua CSS extraction failed: %s", exc)
     return None
+
+
+def _price(page: Selector) -> float | None:
+    for selector in _PRICE_SELECTORS:
+        el = page.css(selector).first
+        if el:
+            price = clean_price(el.text)
+            if price:
+                return price
+    return None
+
+
+def _availability(page: Selector) -> str:
+    availability = itemprop_availability(page)
+    if availability != "unknown":
+        return availability
+    for el in page.css("button,a"):
+        if any(word in (el.text or "").lower() for word in _BUY_TEXTS):
+            return "in_stock"
+    for node in product_nodes(page):
+        offers = node.get("offers", {})
+        if isinstance(offers, list):
+            offers = offers[0] if offers else {}
+        if isinstance(offers, dict) and offers.get("availability"):
+            return normalize_availability(offers["availability"])
+    return "unknown"
 
 
 class WoStrategy(HtmlShopStrategy):
     name = "wo/lifestore"
     domains = ("wo.ua", "lifestore.com.ua")
     impersonate = True
-
-    def extractors(self, scraper):
-        return [extract_wo_css, scraper._from_css, scraper._from_meta]
+    extractors = (extract_wo_css, extract_css, extract_meta)

@@ -7,7 +7,7 @@ import httpx
 from parsel import Selector
 
 sys.path.insert(0, "/app")
-from app.services.scraping.product_scraper import ProductScraper  # noqa: E402
+from app.services.scraping.scraper import ProductScraper  # noqa: E402
 
 
 async def main():

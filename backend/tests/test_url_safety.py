@@ -80,7 +80,8 @@ async def testSafeClientBlocksRedirectToInternalHost():
 
 
 async def testScrapeRefusesUnsafeUrlWithoutFetching():
-    from app.services.scraping.product_scraper import FailureKind, ProductScraper
+    from app.services.scraping.models import FailureKind
+    from app.services.scraping.scraper import ProductScraper
 
     scraper = ProductScraper()
     with (

@@ -1,5 +1,5 @@
 from app.core.config import settings
-from app.services.scraping.product_scraper import ProductScraper
+from app.services.scraping.scraper import ProductScraper
 
 
 def default_scraper() -> ProductScraper:

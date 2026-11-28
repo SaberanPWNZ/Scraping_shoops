@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from app.services.scraping.product_scraper import ProductScraper
 from app.services.scraping.shops.registry import get_strategy
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "shops"
@@ -22,7 +21,7 @@ def testSavedShopPageParsesToExpectedValues(case_path):
     html = case_path.with_suffix(".html").read_text(encoding="utf-8")
     strategy = get_strategy(case["url"])
 
-    result = strategy.extract(ProductScraper(), html)
+    result = strategy.extract(html)
 
     assert result is not None, f"{strategy.name}: nothing extracted from {case_path.name}"
     expected = case["expected"]

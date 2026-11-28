@@ -127,7 +127,7 @@ async def testLinkScrapeServicePublishesPriceChangeToInjectedBus():
     from types import SimpleNamespace
 
     from app.services.link_scrape_service import LinkScrapeService
-    from app.services.scraping.product_scraper import ScrapedProduct
+    from app.services.scraping.models import ScrapedProduct
 
     link = SimpleNamespace(
         id=1,

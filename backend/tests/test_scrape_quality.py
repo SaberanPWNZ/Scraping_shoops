@@ -4,11 +4,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.scrape_quality import summarize_extraction_quality
-from app.services.scraping.product_scraper import (
-    ScrapedProduct,
-    _normalize_availability,
-    extractor_name,
-)
+from app.services.scraping.models import ScrapedProduct, extractor_name
+from app.services.scraping.normalize import normalize_availability
 from tests.fakes import FakeScraper
 from tests.test_worker import _makeLink, _run, _uowWith, fakeRedis  # noqa: F401
 
@@ -76,7 +73,7 @@ def testManyInStockPricesFarFromRrp():
     ],
 )
 def testSchemaOrgStatusesAreKnown(value, expected):
-    assert _normalize_availability(value) == expected
+    assert normalize_availability(value) == expected
 
 
 def testExtractorNameFromSourceOrJsonLd():

@@ -1,12 +1,11 @@
 from app.services.scraping.rate_limiter import domain_of
 from app.services.scraping.shops.base import ShopStrategy
+from app.services.scraping.shops.canvas_shops import ExeUaStrategy, ParserUaStrategy
 from app.services.scraping.shops.comfy import ComfyStrategy
-from app.services.scraping.shops.exe_ua import ExeUaStrategy
 from app.services.scraping.shops.foxtrot import FoxtrotStrategy
 from app.services.scraping.shops.generic import GenericStrategy
 from app.services.scraping.shops.ktc import KtcStrategy
 from app.services.scraping.shops.moyo import MoyoStrategy
-from app.services.scraping.shops.parser_ua import ParserUaStrategy
 from app.services.scraping.shops.rozetka import RozetkaStrategy
 from app.services.scraping.shops.telemart import TelemartStrategy
 from app.services.scraping.shops.wo import WoStrategy

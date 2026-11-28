@@ -7,7 +7,7 @@ import pytest
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications import telegram
 from app.services.notifications.bus import EventBus
-from app.services.scraping.product_scraper import FailureKind, FetchFailure, ScrapedProduct
+from app.services.scraping.models import FailureKind, FetchFailure, ScrapedProduct
 from app.tasks.worker import ScrapeEmptyError
 from tests.fakes import FakeScraper, FakeUow
 from tests.test_price_guard import FakeRedis

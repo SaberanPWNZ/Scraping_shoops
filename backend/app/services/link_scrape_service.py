@@ -17,8 +17,8 @@ from app.services.notifications.events import (
 )
 from app.services.scraping.errors import ScrapeEmptyError
 from app.services.scraping.factory import default_scraper
+from app.services.scraping.models import extractor_name, is_unrecognized
 from app.services.scraping.price_guard import check_price
-from app.services.scraping.product_scraper import extractor_name, is_unrecognized
 from app.services.scraping.rate_limiter import DomainRateLimitedError
 from app.services.tracked_url_service import TrackedUrlService
 

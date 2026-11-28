@@ -1,78 +1,84 @@
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.services.scraping.extraction.css import extract_css
+from app.services.scraping.extraction.jsonld import extract_jsonld
+from app.services.scraping.extraction.meta import extract_meta
+from app.services.scraping.fetching.failures import FailureLog
+from app.services.scraping.fetching.http import HttpFetcher
+from app.services.scraping.models import FailureKind
+from app.services.scraping.normalize import clean_price, normalize_availability
 from app.services.scraping.partner_detector import PartnerDetector
-from app.services.scraping.product_scraper import (
-    ProductScraper,
-    _clean_price,
-    _normalize_availability,
+from app.services.scraping.scraper import ProductScraper
+from app.services.scraping.shops.canvas_shops import (
+    ParserUaStrategy,
+    extract_exe_canvas,
+    extract_parser_canvas,
 )
-from app.services.scraping.shops.exe_ua import extract_exe_canvas
-from app.services.scraping.shops.parser_ua import extract_parser_canvas
 
 
 def testCleanPriceNone():
-    assert _clean_price(None) is None
+    assert clean_price(None) is None
 
 
 def testCleanPriceEmpty():
-    assert _clean_price("") is None
+    assert clean_price("") is None
 
 
 def testCleanPriceInteger():
-    assert _clean_price(2686) == 2686.0
+    assert clean_price(2686) == 2686.0
 
 
 def testCleanPriceSpacesAndCurrency():
-    assert _clean_price("2 686 ₴") == 2686.0
+    assert clean_price("2 686 ₴") == 2686.0
 
 
 def testCleanPriceCommaDecimal():
-    assert _clean_price("1 234,56") == 1234.56
+    assert clean_price("1 234,56") == 1234.56
 
 
 def testCleanPriceEuropeanFormat():
-    assert _clean_price("1.234,56") == 1234.56
+    assert clean_price("1.234,56") == 1234.56
 
 
 def testCleanPriceDotDecimal():
-    assert _clean_price("1234.56") == 1234.56
+    assert clean_price("1234.56") == 1234.56
 
 
 def testCleanPriceNonNumeric():
-    assert _clean_price("abc") is None
+    assert clean_price("abc") is None
 
 
 def testNormalizeAvailabilityInStock():
-    assert _normalize_availability("InStock") == "in_stock"
+    assert normalize_availability("InStock") == "in_stock"
 
 
 def testNormalizeAvailabilityLower():
-    assert _normalize_availability("in_stock") == "in_stock"
+    assert normalize_availability("in_stock") == "in_stock"
 
 
 def testNormalizeAvailabilitySchemaOrgHttps():
-    assert _normalize_availability("https://schema.org/InStock") == "in_stock"
+    assert normalize_availability("https://schema.org/InStock") == "in_stock"
 
 
 def testNormalizeAvailabilityOutOfStock():
-    assert _normalize_availability("OutOfStock") == "out_of_stock"
+    assert normalize_availability("OutOfStock") == "out_of_stock"
 
 
 def testNormalizeAvailabilityPreorder():
-    assert _normalize_availability("PreOrder") == "preorder"
+    assert normalize_availability("PreOrder") == "preorder"
 
 
 def testNormalizeAvailabilityUnknown():
-    assert _normalize_availability("SomeRandomValue") == "unknown"
+    assert normalize_availability("SomeRandomValue") == "unknown"
 
 
 def testNormalizeAvailabilityEmpty():
-    assert _normalize_availability("") == "unknown"
+    assert normalize_availability("") == "unknown"
 
 
 def testFromJsonldExtractsProduct(productJsonldHtml):
-    result = ProductScraper()._from_jsonld(productJsonldHtml)
+    result = extract_jsonld(productJsonldHtml)
     assert result is not None
     assert result.title == "Test Laptop"
     assert result.price == 25999.0
@@ -85,12 +91,12 @@ def testFromJsonldReturnsNoneNoProduct():
     html = (
         '<html><head><script type="application/ld+json">{"@type":"WebPage"}</script></head></html>'
     )
-    assert ProductScraper()._from_jsonld(html) is None
+    assert extract_jsonld(html) is None
 
 
 def testFromJsonldReturnsNoneMalformedJson():
     html = '<html><head><script type="application/ld+json">{invalid}</script></head></html>'
-    assert ProductScraper()._from_jsonld(html) is None
+    assert extract_jsonld(html) is None
 
 
 def testFromJsonldGraphStructure():
@@ -100,7 +106,7 @@ def testFromJsonldGraphStructure():
         '"availability":"https://schema.org/InStock"}}]}'
     )
     html = f'<html><head><script type="application/ld+json">{json_ld}</script></head></html>'
-    result = ProductScraper()._from_jsonld(html)
+    result = extract_jsonld(html)
     assert result is not None and result.price == 1500.0
 
 
@@ -110,12 +116,12 @@ def testFromJsonldHighPriceBecomesRrp():
         '"offers":{"price":"1000","highPrice":"1500","availability":"InStock"}}'
     )
     html = f'<html><head><script type="application/ld+json">{json_ld}</script></head></html>'
-    result = ProductScraper()._from_jsonld(html)
+    result = extract_jsonld(html)
     assert result.price == 1000.0 and result.rrp_price == 1500.0
 
 
 def testFromCssExtractsProduct(productCssHtml):
-    result = ProductScraper()._from_css(productCssHtml)
+    result = extract_css(productCssHtml)
     assert result is not None
     assert result.title == "Samsung Monitor 27"
     assert result.price == 8999.0
@@ -124,11 +130,11 @@ def testFromCssExtractsProduct(productCssHtml):
 
 def testFromCssReturnsNoneNoTitle():
     html = '<html><body><span itemprop="price">999</span></body></html>'
-    assert ProductScraper()._from_css(html) is None
+    assert extract_css(html) is None
 
 
 def testFromMetaExtractsProduct(productMetaHtml):
-    result = ProductScraper()._from_meta(productMetaHtml)
+    result = extract_meta(productMetaHtml)
     assert result is not None
     assert result.title == "Wireless Mouse"
     assert result.price == 599.0
@@ -136,7 +142,7 @@ def testFromMetaExtractsProduct(productMetaHtml):
 
 def testFromMetaReturnsNoneNoTitle():
     html = '<html><head><meta property="product:price:amount" content="100"></head></html>'
-    assert ProductScraper()._from_meta(html) is None
+    assert extract_meta(html) is None
 
 
 def testFromExeCanvasNoData():
@@ -183,7 +189,7 @@ def testPartnerDetectorRecognizesMainframe():
 
 
 def testMainframeExtractsAllFields(mainframeProductHtml):
-    result = ProductScraper()._from_jsonld(mainframeProductHtml)
+    result = extract_jsonld(mainframeProductHtml)
     assert result is not None
     assert result.title == "Миша Razer Orochi V2 Wireless White (RZ01-03730400-R3G1)"
     assert result.price == 1699.0
@@ -194,7 +200,7 @@ def testMainframeExtractsAllFields(mainframeProductHtml):
 
 
 def testMainframeOutOfStock(mainframeOutOfStockHtml):
-    result = ProductScraper()._from_jsonld(mainframeOutOfStockHtml)
+    result = extract_jsonld(mainframeOutOfStockHtml)
     assert result is not None
     assert result.availability == "out_of_stock"
     assert result.price == 999.0
@@ -346,15 +352,10 @@ async def testScrapeParserUaRoutesCorrectly():
 
     with (
         patch.object(
-            scraper,
-            "_fetch_with_impersonation",
-            new=AsyncMock(return_value=html_content),
+            scraper.fetchers.impersonating, "fetch", new=AsyncMock(return_value=html_content)
         ),
-        patch(
-            "app.services.scraping.shops.parser_ua.extract_parser_canvas",
-            return_value=mock_canvas_result,
-        ),
-        patch.object(scraper, "_domain_delay", new=AsyncMock()),
+        patch.object(ParserUaStrategy, "extractors", (lambda html: mock_canvas_result,)),
+        patch.object(scraper._throttle, "wait", new=AsyncMock()),
     ):
         result = await scraper.scrape("https://parser.ua/product/p993256/")
 
@@ -363,9 +364,9 @@ async def testScrapeParserUaRoutesCorrectly():
 
 
 def testCleanPriceTakesFirstNumberOnly():
-    assert _clean_price("14 999₴ 12 999₴") == 14999.0
-    assert _clean_price("від 3 499 до 12 999 ₴") == 3499.0
-    assert _clean_price("12 999 ₴") == 12999.0
+    assert clean_price("14 999₴ 12 999₴") == 14999.0
+    assert clean_price("від 3 499 до 12 999 ₴") == 3499.0
+    assert clean_price("12 999 ₴") == 12999.0
 
 
 def _jsonldHtml(data):
@@ -386,7 +387,7 @@ def testFromJsonldOffersListPicksOfferOfThisPage():
             ],
         }
     )
-    assert ProductScraper()._from_jsonld(html).price == 2699.0
+    assert extract_jsonld(html).price == 2699.0
 
 
 def testFromJsonldOffersListWithoutUrlsPicksFirstInStock():
@@ -405,7 +406,7 @@ def testFromJsonldOffersListWithoutUrlsPicksFirstInStock():
             ],
         }
     )
-    result = ProductScraper()._from_jsonld(html)
+    result = extract_jsonld(html)
     assert result.price == 15499.0 and result.availability == "in_stock"
 
 
@@ -424,7 +425,7 @@ def testFromJsonldStrikethroughPriceBecomesRrp():
             },
         }
     )
-    result = ProductScraper()._from_jsonld(html)
+    result = extract_jsonld(html)
     assert result.price == 2699.0 and result.rrp_price == 3359.0
 
 
@@ -436,7 +437,7 @@ def testFromJsonldAggregateOfferHighPriceIsNotRrp():
             "offers": {"@type": "AggregateOffer", "lowPrice": "9999", "highPrice": "12999"},
         }
     )
-    result = ProductScraper()._from_jsonld(html)
+    result = extract_jsonld(html)
     assert result.price == 9999.0 and result.rrp_price is None
 
 
@@ -444,7 +445,7 @@ def testFromJsonldTypeAsList():
     html = _jsonldHtml(
         {"@type": ["Product"], "name": "Item", "offers": {"@type": "Offer", "price": "500"}}
     )
-    assert ProductScraper()._from_jsonld(html).price == 500.0
+    assert extract_jsonld(html).price == 500.0
 
 
 def testFromCssRozetkaPriceBlock():
@@ -453,7 +454,7 @@ def testFromCssRozetkaPriceBlock():
         "<p class='product-price__small'>14&nbsp;999₴</p>"
         "<p class='product-price__big'>12&nbsp;999<span>₴</span></p></div></html>"
     )
-    result = ProductScraper()._from_css(html)
+    result = extract_css(html)
     assert result.price == 12999.0 and result.rrp_price == 14999.0
 
 
@@ -464,17 +465,16 @@ def testFromCssSkipsCreditAndOldPrice():
         "<div class='card-block__price-old'>14 999 ₴</div>"
         "<div class='card-block__price-summ'>12 999 <span>₴</span></div></html>"
     )
-    result = ProductScraper()._from_css(html)
+    result = extract_css(html)
     assert result.price == 12999.0 and result.rrp_price == 14999.0
 
 
 async def _fetchWith(responses):
     import httpx
 
-    from app.services.scraping.product_scraper import ProductScraper
-
     url = "https://shop.com/p/1"
-    scraper = ProductScraper(max_retries=3)
+    failures = FailureLog()
+    fetcher = HttpFetcher(failures, timeout=30, max_retries=3)
     mock_get = AsyncMock(
         side_effect=[
             httpx.Response(code, text=text, request=httpx.Request("GET", url))
@@ -483,62 +483,77 @@ async def _fetchWith(responses):
     )
     with (
         patch.object(httpx.AsyncClient, "get", mock_get),
-        patch("app.services.scraping.product_scraper.asyncio.sleep", new=AsyncMock()),
+        patch("app.services.scraping.fetching.http.asyncio.sleep", new=AsyncMock()),
     ):
-        html = await scraper._fetch(url)
-    return scraper, html, mock_get
+        html = await fetcher.fetch(url)
+    return failures, html, mock_get
 
 
 async def testFetchNotFoundStopsWithoutRetry():
-    from app.services.scraping.product_scraper import FailureKind
-
-    scraper, html, mock_get = await _fetchWith([(404, "")])
+    failures, html, mock_get = await _fetchWith([(404, "")])
     assert html is None
-    assert scraper.last_failure.kind == FailureKind.NOT_FOUND
+    assert failures.last.kind == FailureKind.NOT_FOUND
     assert mock_get.await_count == 1
 
 
 async def testFetchForbiddenIsBlocked():
-    from app.services.scraping.product_scraper import FailureKind
-
-    scraper, html, mock_get = await _fetchWith([(403, "")])
-    assert html is None and scraper.last_failure.kind == FailureKind.BLOCKED
+    failures, html, mock_get = await _fetchWith([(403, "")])
+    assert html is None and failures.last.kind == FailureKind.BLOCKED
     assert mock_get.await_count == 1
 
 
 async def testFetchServerErrorRetriesThenTransient():
-    from app.services.scraping.product_scraper import FailureKind
-
-    scraper, html, mock_get = await _fetchWith([(500, ""), (502, ""), (500, "")])
-    assert html is None and scraper.last_failure.kind == FailureKind.TRANSIENT
+    failures, html, mock_get = await _fetchWith([(500, ""), (502, ""), (500, "")])
+    assert html is None and failures.last.kind == FailureKind.TRANSIENT
     assert mock_get.await_count == 3
 
 
 async def testFetchRecoversAfterServerError():
-    scraper, html, _ = await _fetchWith([(500, ""), (200, "<html>ok</html>")])
+    failures, html, _ = await _fetchWith([(500, ""), (200, "<html>ok</html>")])
     assert html == "<html>ok</html>"
 
 
 async def testFetchChallengePageIsBlocked():
-    from app.services.scraping.product_scraper import FailureKind
-
     page = "<html><head><title>Just a moment...</title></head></html>"
-    scraper, html, _ = await _fetchWith([(200, page)])
-    assert html is None and scraper.last_failure.kind == FailureKind.BLOCKED
+    failures, html, _ = await _fetchWith([(200, page)])
+    assert html is None and failures.last.kind == FailureKind.BLOCKED
 
 
 async def testScrapeBlockedPenalizesDomain():
-    from app.services.scraping.product_scraper import FailureKind, ProductScraper
-
     scraper = ProductScraper()
 
     async def blocked(url):
-        scraper._note_failure(FailureKind.BLOCKED, "HTTP 403", 403)
+        scraper.fetchers.failures.note(FailureKind.BLOCKED, "HTTP 403", 403)
         return None
 
     with (
         patch.object(scraper, "_scrape", side_effect=blocked),
-        patch("app.services.scraping.rate_limiter.penalize_domain") as mock_penalize,
+        patch("app.services.scraping.scraper.penalize_domain") as mock_penalize,
     ):
         assert await scraper.scrape("https://rozetka.com.ua/p1/") is None
     mock_penalize.assert_called_once_with("https://rozetka.com.ua/p1/")
+
+
+async def _scrapeRedirected(final_url):
+    from app.services.scraping.fetching.fetchers import Fetchers
+    from app.services.scraping.fetching.http import FetchedPage
+    from app.services.scraping.shops.foxtrot import FoxtrotStrategy
+
+    fetchers = Fetchers.create()
+    page = FetchedPage(
+        url=final_url,
+        html=_jsonldHtml({"@type": "Product", "name": "X", "offers": {"price": "100"}}),
+    )
+    with patch.object(fetchers.http, "fetch_once", new=AsyncMock(return_value=page)):
+        return await FoxtrotStrategy().scrape(fetchers, "https://www.foxtrot.com.ua/uk/shop/x.html")
+
+
+async def testRedirectAwayFromProductPageMeansOutOfStock():
+    result = await _scrapeRedirected("https://www.foxtrot.com.ua/uk/shop/category.html")
+    assert result.availability == "out_of_stock" and result.price is None
+    assert result.raw_data["source"] == "foxtrot_redirect"
+
+
+async def testProductPageWithoutRedirectIsParsed():
+    result = await _scrapeRedirected("https://www.foxtrot.com.ua/uk/shop/x.html")
+    assert result.price == 100.0

@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from decimal import Decimal
 
 from app.core.config import settings
-from app.services.scraping.product_scraper import FALLBACK_EXTRACTORS
+from app.services.scraping.models import FALLBACK_EXTRACTORS
 
 
 def _unknown_status(links: list) -> list[str]:
