@@ -18,6 +18,7 @@ from app.services.notifications.events import (
 from app.services.scraping.errors import ScrapeEmptyError
 from app.services.scraping.factory import default_scraper
 from app.services.scraping.price_guard import check_price
+from app.services.scraping.product_scraper import extractor_name, is_unrecognized
 from app.services.scraping.rate_limiter import DomainRateLimitedError
 from app.services.tracked_url_service import TrackedUrlService
 
@@ -81,8 +82,9 @@ class LinkScrapeService:
             await self._record_failure(uow, link, f"Помилка парсингу: {error}")
             return
 
-        if not scraped:
-            await self._handle_empty(uow, link, scraper.last_failure, final_attempt)
+        if not scraped or is_unrecognized(scraped):
+            failure = scraper.last_failure if not scraped else None
+            await self._handle_empty(uow, link, failure, final_attempt)
             return
 
         await self._tracked_urls.update_from_link(uow, link.partner_url, scraped)
@@ -112,6 +114,8 @@ class LinkScrapeService:
             return
 
         recovered_after = link.consecutive_failures or 0
+        link.last_extractor = extractor_name(scraped)
+        link.last_availability = (scraped.availability or "unknown")[:20]
         await self._save(uow, link, existing, price, is_available)
 
         if recovered_after >= settings.LINK_FAILURE_ALERT_THRESHOLD:

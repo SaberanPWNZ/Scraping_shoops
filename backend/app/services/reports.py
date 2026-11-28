@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.link_health import summarize_shop_health
 from app.services.notifications import telegram
+from app.services.scrape_quality import summarize_extraction_quality
 from app.services.scraping.factory import default_scraper
 
 logger = logging.getLogger(__name__)
@@ -47,13 +48,15 @@ class ReportService:
     async def shop_health(self) -> None:
         async with self._uow_factory() as uow:
             rows = await uow.links.active_with_partner_name()
+            price_rows = await uow.prices.with_rrp_by_shop()
         links_by_shop = defaultdict(list)
         for link, partner_name in rows:
             links_by_shop[partner_name].append(link)
 
         shop_problems = summarize_shop_health(links_by_shop)
+        quality_problems = summarize_extraction_quality(links_by_shop, price_rows)
         canary_problems = await self.check_canary_urls()
-        if not shop_problems and not canary_problems:
+        if not shop_problems and not quality_problems and not canary_problems:
             logger.info("shop health report: all shops OK")
             return
 
@@ -65,6 +68,14 @@ class ReportService:
             for p in shop_problems:
                 parts.append(
                     f"• <b>{_esc(p['shop'])}</b>: {p['bad']} з {p['total']} ({p['ratio']:.0%})"
+                )
+        if quality_problems:
+            parts.append(
+                "\nСторінки розбираються, але дані підозрілі (можливо, змінилась верстка):"
+            )
+            for p in quality_problems:
+                parts.append(
+                    f"• <b>{_esc(p['shop'])}</b>: " + "; ".join(_esc(s) for s in p["signs"])
                 )
         if canary_problems:
             parts.append("\nКонтрольні сторінки не розпізнано:")

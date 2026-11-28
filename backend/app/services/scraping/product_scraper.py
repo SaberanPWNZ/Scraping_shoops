@@ -32,7 +32,16 @@ _AVAILABILITY_MAP = {
     "preorder": "preorder",
     "http://schema.org/preorder": "preorder",
     "https://schema.org/preorder": "preorder",
+    "limitedavailability": "in_stock",
+    "onlineonly": "in_stock",
+    "instoreonly": "in_stock",
+    "soldout": "out_of_stock",
+    "discontinued": "out_of_stock",
+    "backorder": "preorder",
+    "presale": "preorder",
 }
+
+FALLBACK_EXTRACTORS = frozenset({"css", "og_meta"})
 
 _IN_STOCK_STRINGS = {
     "в наявності",
@@ -201,6 +210,17 @@ def _pick_offer(offers: list, product_url: Optional[str] = None) -> Optional[dic
                 return offer
     in_stock = [o for o in offers if "instock" in str(o.get("availability", "")).lower()]
     return (in_stock or offers)[0]
+
+
+def extractor_name(product: "ScrapedProduct") -> str:
+    source = (product.raw_data or {}).get("source")
+    if isinstance(source, str) and source:
+        return source[:40]
+    return "jsonld" if product.raw_data else "unknown"
+
+
+def is_unrecognized(product: "ScrapedProduct") -> bool:
+    return product.price is None and (product.availability or "unknown") == "unknown"
 
 
 def _normalize_availability(value: str) -> str:

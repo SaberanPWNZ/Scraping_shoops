@@ -136,6 +136,15 @@ class ItemPriceRepository(BaseRepository[ItemPrice]):
             .order_by(*order)
         )
 
+    async def with_rrp_by_shop(self) -> list:
+        result = await self.db.execute(
+            select(Partner.name, ItemPrice.price, ItemPrice.is_available, Item.rrp_price)
+            .join(Item, Item.id == ItemPrice.item_id)
+            .join(Partner, Partner.id == ItemPrice.partner_id)
+            .where(ItemPrice.price > 0)
+        )
+        return [tuple(row) for row in result.all()]
+
     async def dumping(self, by_article: bool = False) -> list:
         query = self._rrp_comparison(ItemPrice.price < Item.rrp_price, by_article)
         return list((await self.db.execute(query)).all())

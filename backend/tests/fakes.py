@@ -20,7 +20,7 @@ _DEFAULTS = {
     "items": {"get_by_article": None},
     "partners": {"get_by_slug": None},
     "links": {"find": None, "find_by_article": None, "get_by_item_and_partner": []},
-    "prices": {"get_by_item_and_partner": None},
+    "prices": {"get_by_item_and_partner": None, "with_rrp_by_shop": []},
     "product_urls": {"with_urls": []},
     "product_data": {"get_by_url": None},
     "url_matches": {"confirmed": [], "find": None},
