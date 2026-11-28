@@ -84,7 +84,11 @@ services/scraping/
 
 ## Фонові задачі
 
-`tasks/worker.py` визначає Celery-задачі, `celery_app.conf.beat_schedule` задає розклад:
+- `tasks/celery_app.py`: налаштування Celery і розклад beat;
+- `tasks/worker.py`: тонкі задачі, які лише викликають сервіси (`LinkScrapeService`, `RefreshAllService`, `ReportService`…) і вирішують, повторювати задачу чи здатись;
+- `tasks/queue.py`: `CeleryScrapeQueue` надсилає задачі за іменем, тому сервіси й API не імпортують `worker`.
+
+Розклад:
 
 | Задача | Коли |
 |---|---|
@@ -94,7 +98,7 @@ services/scraping/
 | `send_shop_health_report`: стан парсингу магазинів | 08:30 |
 | `send_dumping_report`: ціни нижче РРЦ | 09:00 |
 
-Сервіси ставлять задачі не напряму, а через інтерфейс `ScrapeQueue`, тому в тестах замість Celery підставляється фейк.
+Сервіси ставлять задачі не напряму, а через інтерфейс `ScrapeQueue` (`services/scrape_queue.py`), тому в тестах замість Celery підставляється фейк. Масове оновлення (`services/refresh_service.py`) розподіляє посилання по годині так, щоб посилання одного магазину не йшли одне за одним.
 
 ## Налаштування
 

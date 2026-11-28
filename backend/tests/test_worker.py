@@ -294,7 +294,6 @@ def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
     from app.tasks.worker import scrape_item_link
 
     with (
-        patch("app.tasks.worker._async_scrape_item_link", MagicMock()),
         patch("app.tasks.worker.asyncio.run", side_effect=DomainRateLimitedError("busy")),
         patch.object(scrape_item_link, "apply_async") as mock_requeue,
         patch.object(scrape_item_link, "retry") as mock_retry,
@@ -366,27 +365,23 @@ async def testTrackedUrlFirstScrapeCreatesProductData():
 
 @pytest.mark.asyncio
 async def testRefreshAllSkipsTrackedUrlsCoveredByLinks():
-    from app.tasks.worker import _async_refresh_all, scrape_item_link, scrape_product_url
+    from app.services.refresh_service import RefreshAllService
 
     uow = FakeUow()
     uow.product_urls.confirmed_ids_and_urls = AsyncMock(
         return_value=[(1, "https://shop.com/a/"), (2, "https://shop.com/b")]
     )
     uow.links.active_ids_and_urls = AsyncMock(return_value=[(10, "https://shop.com/a")])
+    queue = MagicMock()
+    progress = MagicMock(start=MagicMock(return_value="run-9"))
 
-    with (
-        patch("app.tasks.worker.UnitOfWork", uow.factory()),
-        patch.object(scrape_product_url, "apply_async") as mock_url_task,
-        patch.object(scrape_item_link, "apply_async") as mock_link_task,
-        patch("app.tasks.worker.ScrapeProgress.start", return_value="run-9") as mock_start,
-    ):
-        await _async_refresh_all()
+    await RefreshAllService(queue, progress, uow_factory=uow.factory()).run()
 
-    assert [c.kwargs["args"] for c in mock_url_task.call_args_list] == [[2]]
-    assert [c.kwargs["args"] for c in mock_link_task.call_args_list] == [[10]]
-    mock_start.assert_called_once_with(2)
-    for call in mock_url_task.call_args_list + mock_link_task.call_args_list:
-        assert call.kwargs["kwargs"] == {"run_id": "run-9"}
+    assert [c.args for c in queue.product_url.call_args_list] == [(2,)]
+    assert [c.args for c in queue.link.call_args_list] == [(10,)]
+    progress.start.assert_called_once_with(2)
+    for call in queue.product_url.call_args_list + queue.link.call_args_list:
+        assert call.kwargs["run_id"] == "run-9"
 
 
 @pytest.mark.asyncio
@@ -457,3 +452,31 @@ async def testDumpingReportSilentWithoutRows():
     await ReportService(send_channel=send_channel, uow_factory=uow.factory()).dumping()
 
     send_channel.assert_not_awaited()
+
+
+def testCeleryQueueSendsTasksByName():
+    from app.tasks.celery_app import celery_app
+    from app.tasks.queue import CeleryScrapeQueue
+
+    with patch.object(celery_app, "send_task") as send:
+        CeleryScrapeQueue().link(7, run_id="r", countdown=30)
+
+    send.assert_called_once_with(
+        "app.tasks.worker.scrape_item_link", args=[7], kwargs={"run_id": "r"}, countdown=30
+    )
+
+
+def testScrapeProductUrlReportsFailureAfterLastRetry():
+    from app.tasks.worker import scrape_product_url
+
+    notify = AsyncMock()
+    with (
+        patch("app.tasks.worker.TrackedUrlService") as service_cls,
+        patch.object(scrape_product_url, "max_retries", 0),
+        patch("app.tasks.worker.ScrapeProgress"),
+    ):
+        service_cls.return_value.scrape = AsyncMock(side_effect=RuntimeError("down"))
+        service_cls.return_value.notify_failed = notify
+        scrape_product_url.run(5)
+
+    notify.assert_awaited_once_with(5)

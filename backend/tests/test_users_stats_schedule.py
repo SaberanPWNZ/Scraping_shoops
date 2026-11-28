@@ -205,7 +205,7 @@ def testDescribeFallsBackForUnusualSchedules():
 
 
 def testBeatOverviewIsBuiltFromTheRealSchedule():
-    from app.tasks.worker import BEAT_LABELS, celery_app
+    from app.tasks.celery_app import BEAT_LABELS, celery_app
 
     overview = beat_overview()
 

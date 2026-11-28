@@ -1,4 +1,4 @@
-from app.tasks.worker import BEAT_LABELS, celery_app
+from app.tasks.celery_app import BEAT_LABELS, celery_app
 
 
 def describe(schedule) -> str:

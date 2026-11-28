@@ -3,13 +3,13 @@ from unittest.mock import patch
 import pytest
 
 from app.core.config import settings
+from app.services.refresh_service import spread_schedule
 from app.services.scraping.rate_limiter import (
     DomainRateLimitedError,
     domain_interval,
     domain_of,
     reserve_slot,
 )
-from app.tasks.worker import _spread_schedule
 
 
 class SlotRedis:
@@ -82,7 +82,7 @@ def testSpreadScheduleInterleavesDomainsAndFitsWindow():
     jobs = [("t", i, "https://rozetka.com.ua/p") for i in range(4)] + [
         ("t", 10 + i, "https://moyo.ua/p") for i in range(2)
     ]
-    schedule = _spread_schedule(jobs, 600)
+    schedule = spread_schedule(jobs, 600)
 
     assert sorted(obj_id for _, obj_id, _ in schedule) == [0, 1, 2, 3, 10, 11]
     assert all(0 <= countdown < 600 for _, _, countdown in schedule)
@@ -93,7 +93,7 @@ def testSpreadScheduleInterleavesDomainsAndFitsWindow():
 
 
 def testSpreadScheduleEmpty():
-    assert _spread_schedule([], 600) == []
+    assert spread_schedule([], 600) == []
 
 
 def testPenaltyMultipliesIntervalAndClears(slotRedis):

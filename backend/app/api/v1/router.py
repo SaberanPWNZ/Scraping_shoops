@@ -9,7 +9,7 @@ from app.api.v1 import audit, auth, ip_blocks, items, partners, tasks, tracking,
 from app.core.redis import get_redis
 from app.infrastructure.unit_of_work import UnitOfWork, get_uow
 from app.services.stats_service import StatsService
-from app.tasks.worker import celery_app
+from app.tasks.celery_app import celery_app
 
 api_router = APIRouter()
 

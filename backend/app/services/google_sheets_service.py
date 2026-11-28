@@ -242,3 +242,25 @@ class GoogleSheetsService:
             "items_updated": items_updated,
             "items_skipped": items_skipped,
         }
+
+
+async def sync_configured_sheets(uow_factory=UnitOfWork) -> None:
+    async with uow_factory() as uow:
+        service = GoogleSheetsService(uow)
+        for sheet_name, gid in configured_sheets():
+            try:
+                result = await service.import_items(
+                    sheet_id=settings.GOOGLE_SHEET_ID, sheet_name=sheet_name, gid=gid
+                )
+            except Exception as exc:
+                await uow.rollback()
+                logger.error("Sheets sync failed for sheet=%s: %s", sheet_name or "default", exc)
+                continue
+            logger.info(
+                "Sheets sync complete [%s]: created=%s updated=%s skipped=%s errors=%s",
+                sheet_name or "default",
+                result["created"],
+                result["updated"],
+                result["skipped"],
+                len(result["errors"]),
+            )
