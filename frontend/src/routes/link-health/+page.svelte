@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDateTime, SHORT_DATE_TIME } from '$lib/format';
   import { onMount } from 'svelte';
   import { itemsApi } from '$lib/api/items';
   import type { LinkHealth } from '$lib/api/partners';
@@ -37,10 +38,6 @@
     }
   }
 
-  function formatDate(dt: string | null): string {
-    if (!dt) return '—';
-    return new Date(dt).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'short' });
-  }
 </script>
 
 <svelte:head>
@@ -114,8 +111,8 @@
                 <td class="px-4 py-3 text-slate-400 max-w-[320px]">
                   <span class="line-clamp-2" title={l.last_error ?? ''}>{l.last_error || '—'}</span>
                 </td>
-                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDate(l.last_success_at)}</td>
-                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDate(l.last_attempt_at)}</td>
+                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDateTime(l.last_success_at, SHORT_DATE_TIME)}</td>
+                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDateTime(l.last_attempt_at, SHORT_DATE_TIME)}</td>
                 <td class="px-4 py-3 text-right whitespace-nowrap">
                   <a href={l.partner_url} target="_blank" rel="noopener noreferrer" class="text-xs text-slate-500 hover:text-violet-400 mr-3">Сторінка →</a>
                   <button

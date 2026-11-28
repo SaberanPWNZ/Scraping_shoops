@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDateTime, SHORT_DATE_LONG_TIME } from '$lib/format';
   import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -88,11 +89,6 @@
     expanded = new Set(expanded);
   }
 
-  function formatDate(dt: string | null): string {
-    if (!dt) return '—';
-    return new Date(dt).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'medium' });
-  }
-
   function statusColor(code: number): string {
     if (code >= 500) return 'text-red-400 bg-red-500/10 border-red-500/20';
     if (code >= 400) return 'text-amber-400 bg-amber-500/10 border-amber-500/20';
@@ -164,7 +160,7 @@
           {:else}
             {#each entries as e (e.id)}
               <tr class="border-b border-white/[0.04] hover:bg-white/[0.02] transition">
-                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDate(e.created_at)}</td>
+                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDateTime(e.created_at, SHORT_DATE_LONG_TIME)}</td>
                 <td class="px-4 py-3 text-slate-200">
                   {#if e.user_email}
                     <div class="font-medium">{e.user_email}</div>

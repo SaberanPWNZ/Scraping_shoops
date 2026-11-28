@@ -114,9 +114,13 @@ services/scraping/
 ```
 frontend/src/
   lib/api/         один модуль на ресурс API; client.ts: axios, токен, apiErrorMessage()
-  lib/stores/      Svelte-стори зі станом сторінок
-  lib/components/  спільні компоненти
-  routes/          сторінки SvelteKit
+  lib/stores/      Svelte-стори зі станом, спільним для сторінок
+  lib/components/  ui/ (Button, Card, Input, Pagination), item/ і items/ (частини сторінок товару і списку)
+  lib/items/       чисті функції списку товарів: фільтри, сортування, CSV
+  lib/format.ts    формат дат і цін, колір ціни відносно РРЦ
+  lib/poller.ts    опитування сервера під час оновлення цін (старт, стоп, ліміт спроб)
+  lib/download.ts  збереження файлу (CSV) з браузера
+  routes/          сторінки SvelteKit: завантажують дані й складають компоненти
 ```
 
-Сторінки звертаються до backend лише через `lib/api`. Текст помилки для користувача дає `apiErrorMessage(e, 'запасний текст')`.
+Сторінки звертаються до backend лише через `lib/api`. Текст помилки для користувача дає `apiErrorMessage(e, 'запасний текст')`. Логіка без розмітки живе в `lib/*.ts`, а не всередині `.svelte`. Компонент отримує дані через props, а про зміни повідомляє колбеками `onChanged`, `onError`.

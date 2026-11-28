@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDateTime, DATE_ONLY } from '$lib/format';
   import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -97,10 +98,6 @@
     }
   }
 
-  function formatDate(dt: string): string {
-    return new Date(dt).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  }
-
   function displayName(u: UserProfile): string {
     const parts = [u.first_name, u.last_name].filter(Boolean);
     return parts.length ? parts.join(' ') : '—';
@@ -180,7 +177,7 @@
               </div>
               <div class="flex items-center gap-4 flex-wrap text-xs text-slate-500 ml-12">
                 {#if u.user_phone}<span>{u.user_phone}</span>{/if}
-                <span>Зареєстровано: {formatDate(u.created_at)}</span>
+                <span>Зареєстровано: {formatDateTime(u.created_at, DATE_ONLY)}</span>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -259,7 +256,7 @@
                   <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-500">Неактивний</span>
                 {/if}
               </td>
-              <td class="px-4 py-3 text-slate-500 text-xs">{formatDate(u.created_at)}</td>
+              <td class="px-4 py-3 text-slate-500 text-xs">{formatDateTime(u.created_at, DATE_ONLY)}</td>
               <td class="px-4 py-3 text-right">
                 {#if !u.is_superuser}
                   <button

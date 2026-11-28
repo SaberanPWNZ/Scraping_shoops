@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadBlob } from '$lib/download';
   import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { itemsApi, type DumpingRow } from '$lib/api/items';
@@ -74,12 +75,7 @@
     try {
       const res = await itemsApi.dumpingCsv();
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `dumping_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `dumping_${new Date().toISOString().slice(0, 10)}.csv`);
     } catch {
       alert('Не вдалось завантажити CSV');
     }

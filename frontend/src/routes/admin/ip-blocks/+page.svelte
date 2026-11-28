@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDateTime, SHORT_DATE_LONG_TIME } from '$lib/format';
   import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -92,11 +93,6 @@
     }
   }
 
-  function formatDate(dt: string | null): string {
-    if (!dt) return '—';
-    return new Date(dt).toLocaleString('uk-UA', { dateStyle: 'short', timeStyle: 'medium' });
-  }
-
   function isExpired(dt: string | null): boolean {
     return !!dt && new Date(dt).getTime() < Date.now();
   }
@@ -155,14 +151,14 @@
               <tr class="border-b border-white/[0.04] hover:bg-white/[0.02] transition">
                 <td class="px-4 py-3 text-slate-200 font-mono">{e.ip_address}</td>
                 <td class="px-4 py-3 text-slate-400">{e.reason || '—'}</td>
-                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDate(e.created_at)}</td>
+                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDateTime(e.created_at, SHORT_DATE_LONG_TIME)}</td>
                 <td class="px-4 py-3 whitespace-nowrap">
                   {#if !e.expires_at}
                     <span class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold border text-red-300 bg-red-500/10 border-red-500/25">Назавжди</span>
                   {:else if isExpired(e.expires_at)}
                     <span class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold border text-slate-500 bg-white/5 border-white/10">Сплив</span>
                   {:else}
-                    <span class="text-slate-400">{formatDate(e.expires_at)}</span>
+                    <span class="text-slate-400">{formatDateTime(e.expires_at, SHORT_DATE_LONG_TIME)}</span>
                   {/if}
                 </td>
                 <td class="px-4 py-3 text-right">

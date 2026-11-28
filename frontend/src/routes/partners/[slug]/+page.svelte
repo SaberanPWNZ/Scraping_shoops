@@ -8,12 +8,14 @@
   import Card from '$lib/components/ui/Card.svelte';
   import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
+  import { downloadBlob } from '$lib/download';
+  import { priceVsRrpClass } from '$lib/format';
+  import { createPoller } from '$lib/poller';
 
   $: slug = $page.params.slug as string;
 
-  let polling = false;
-  let pollInterval: ReturnType<typeof setInterval> | null = null;
-  let pollCount = 0;
+  const poller = createPoller(() => partnersStore.loadPartnerSilent(slug), POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS);
+  const polling = poller.active;
 
   let editing = false;
   let editName = '';
@@ -23,10 +25,10 @@
   let editError = '';
   let editLogoUrl = '';
 
-  onDestroy(() => stopPolling());
+  onDestroy(poller.stop);
 
   $: if (slug) {
-    stopPolling();
+    poller.stop();
     partnersStore.loadPartner(slug);
   }
 
@@ -67,36 +69,17 @@
     saving = false;
   }
 
-  function stopPolling() {
-    if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
-    polling = false;
-    pollCount = 0;
-  }
-
   async function handleScrape() {
-    if (polling) { stopPolling(); return; }
+    if ($polling) { poller.stop(); return; }
     const p = $partnersStore.current;
     if (!p) return;
     try {
       const res = await partnersApi.scrapePartner(p.id);
       if (res.data.queued === 0) return;
-      polling = true;
-      pollCount = 0;
-      pollInterval = setInterval(async () => {
-        pollCount++;
-        await partnersStore.loadPartnerSilent(slug);
-        if (pollCount >= POLL_MAX_ATTEMPTS) stopPolling();
-      }, POLL_INTERVAL_MS);
+      poller.start();
     } catch {
       partnersStore.loadPartner(slug);
     }
-  }
-
-  function priceCompare(price: number | null, rrp: number | null): string {
-    if (price === null || rrp === null) return '';
-    if (price < rrp) return 'text-red-600';
-    if (price > rrp) return 'text-yellow-600';
-    return 'text-green-600';
   }
 
   function priceIcon(price: number | null, rrp: number | null): string {
@@ -111,12 +94,7 @@
     if (!p) return;
     try {
       const res = await partnersApi.exportCsv(p.slug);
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${p.slug}_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(res.data, `${p.slug}_${new Date().toISOString().slice(0, 10)}.csv`);
     } catch {}
   }
 </script>
@@ -242,13 +220,13 @@
         <button
           on:click={handleScrape}
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
-            {polling ? 'bg-slate-700 text-violet-300 hover:bg-slate-600' : 'bg-violet-600 hover:bg-violet-700 text-white'}
+            {$polling ? 'bg-slate-700 text-violet-300 hover:bg-slate-600' : 'bg-violet-600 hover:bg-violet-700 text-white'}
             transition-colors"
         >
-          <svg class="w-3.5 h-3.5 {polling ? 'animate-spin' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-3.5 h-3.5 {$polling ? 'animate-spin' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          {#if polling}
+          {#if $polling}
             <span class="inline-block w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping mr-0.5"></span>
             Зупинити
           {:else}
@@ -277,7 +255,7 @@
             </thead>
             <tbody>
               {#each p.items as item (item.id)}
-                <tr class="border-b border-slate-800 last:border-0 {polling ? 'animate-pulse' : ''}">
+                <tr class="border-b border-slate-800 last:border-0 {$polling ? 'animate-pulse' : ''}">
                   <td class="py-3">
                     <a href={item.partner_url} target="_blank" rel="noopener noreferrer" class="font-mono text-sm text-violet-400 hover:underline">
                       {item.article || '—'}
@@ -292,7 +270,7 @@
                       <span class="text-slate-500">Не прив'язано</span>
                     {/if}
                   </td>
-                  <td class="py-3 text-right font-medium {priceCompare(item.price, item.item_rrp_price)}">
+                  <td class="py-3 text-right font-medium {priceVsRrpClass(item.price, item.item_rrp_price)}">
                     {item.price !== null ? `${item.price.toLocaleString('uk-UA')} ₴` : '—'}
                     {priceIcon(item.price, item.item_rrp_price)}
                   </td>

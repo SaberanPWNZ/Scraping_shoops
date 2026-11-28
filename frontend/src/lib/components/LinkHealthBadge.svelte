@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDateTime } from '$lib/format';
   import type { LinkHealth } from '$lib/api/partners';
 
   export let health: LinkHealth | null = null;
@@ -16,14 +17,10 @@
     pending: { label: 'Очікує', dot: 'bg-slate-500', badge: 'bg-slate-800 text-slate-400 border-slate-600' },
   };
 
-  function fmt(value: string | null): string {
-    return value ? new Date(value).toLocaleString('uk-UA') : '—';
-  }
-
   $: style = health ? STYLES[health] : null;
   $: tooltip = [
-    `Останнє успішне оновлення: ${fmt(lastSuccessAt)}`,
-    `Остання спроба: ${fmt(lastAttemptAt)}`,
+    `Останнє успішне оновлення: ${formatDateTime(lastSuccessAt)}`,
+    `Остання спроба: ${formatDateTime(lastAttemptAt)}`,
     consecutiveFailures > 0 ? `Невдач поспіль: ${consecutiveFailures}` : null,
     lastError ? `Помилка: ${lastError}` : null,
   ]

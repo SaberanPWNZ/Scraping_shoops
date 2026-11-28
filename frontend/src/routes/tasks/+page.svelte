@@ -1,44 +1,35 @@
 <script lang="ts">
+  import { formatDateTime } from '$lib/format';
   import { apiErrorMessage } from '$lib/api/client';
   import { tasksStore } from '$lib/stores/tasks';
   import { onMount, onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import { POLL_INTERVAL_MS } from '$lib/config';
+  import { createPoller } from '$lib/poller';
 
   let expandedId: number | null = null;
-  let progressInterval: ReturnType<typeof setInterval> | null = null;
+  const poller = createPoller(
+    async () => {
+      await tasksStore.loadProgress();
+      const p = $tasksStore.scrapeProgress;
+      const finished = !!p && (!p.active || (p.total > 0 && p.done >= p.total));
+      if (finished) tasksStore.load();
+      return finished;
+    },
+    POLL_INTERVAL_MS,
+    Infinity
+  );
 
   onMount(async () => {
     await tasksStore.load();
     await tasksStore.loadProgress();
     if ($tasksStore.scrapeProgress?.active) {
-      startPolling();
+      poller.start();
     }
   });
 
-  onDestroy(() => {
-    stopPolling();
-  });
-
-  function startPolling() {
-    stopPolling();
-    progressInterval = setInterval(async () => {
-      await tasksStore.loadProgress();
-      const p = $tasksStore.scrapeProgress;
-      if (p && (!p.active || (p.total > 0 && p.done >= p.total))) {
-        stopPolling();
-        tasksStore.load();
-      }
-    }, POLL_INTERVAL_MS);
-  }
-
-  function stopPolling() {
-    if (progressInterval) {
-      clearInterval(progressInterval);
-      progressInterval = null;
-    }
-  }
+  onDestroy(poller.stop);
 
   async function handleImport() {
     try {
@@ -50,7 +41,7 @@
 
   async function handleScrapeAll() {
     await tasksStore.scrapeAll();
-    startPolling();
+    poller.start();
   }
 
   async function handleDelete(id: number) {
@@ -69,11 +60,6 @@
       case 'failed':    return { label: 'Помилка',    badge: 'bg-red-900/60 text-red-300',    ring: 'ring-2 ring-red-400' };
       default:          return { label: 'Очікує',   badge: 'bg-yellow-900/60 text-yellow-300', ring: 'ring-2 ring-yellow-400' };
     }
-  }
-
-  function formatDate(dt: string | null): string {
-    if (!dt) return '—';
-    return new Date(dt).toLocaleString('uk-UA');
   }
 
   function timeAgo(dt: string | null): string {
@@ -113,12 +99,12 @@
       <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
         <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Остання перевірка</p>
         <p class="text-lg font-bold text-slate-100">{timeAgo($tasksStore.schedule.last_price_check)}</p>
-        <p class="text-xs text-slate-500 mt-0.5">{formatDate($tasksStore.schedule.last_price_check)}</p>
+        <p class="text-xs text-slate-500 mt-0.5">{formatDateTime($tasksStore.schedule.last_price_check)}</p>
       </div>
       <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
         <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Найстаріша перевірка</p>
         <p class="text-lg font-bold text-slate-100">{timeAgo($tasksStore.schedule.oldest_price_check)}</p>
-        <p class="text-xs text-slate-500 mt-0.5">{formatDate($tasksStore.schedule.oldest_price_check)}</p>
+        <p class="text-xs text-slate-500 mt-0.5">{formatDateTime($tasksStore.schedule.oldest_price_check)}</p>
         {#if $tasksStore.schedule.oldest_link}
           {@const ol = $tasksStore.schedule.oldest_link}
           <div class="mt-2 pt-2 border-t border-slate-700">
@@ -223,7 +209,7 @@
             <div class="flex items-center gap-4 px-4 py-3 bg-slate-900">
               <div class="flex-1 min-w-0">
                 <p class="font-medium text-slate-100 text-sm truncate">{task.name}</p>
-                <p class="text-xs text-slate-500 mt-0.5">{formatDate(task.created_at)} → {formatDate(task.completed_at)}</p>
+                <p class="text-xs text-slate-500 mt-0.5">{formatDateTime(task.created_at)} → {formatDateTime(task.completed_at)}</p>
                 {#if task.error_message}
                   <p class="text-xs text-red-400 mt-0.5 truncate">{task.error_message}</p>
                 {/if}
