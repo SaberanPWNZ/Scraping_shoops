@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.domain.models.item import (
     Item,
@@ -26,7 +27,11 @@ class ItemPriceRepository(BaseRepository[ItemPrice]):
         return result.scalar_one_or_none()
 
     async def for_item(self, item_id: int) -> list[ItemPrice]:
-        result = await self.db.execute(select(ItemPrice).where(ItemPrice.item_id == item_id))
+        result = await self.db.execute(
+            select(ItemPrice)
+            .options(selectinload(ItemPrice.partner))
+            .where(ItemPrice.item_id == item_id)
+        )
         return list(result.scalars().all())
 
     def _rrp_comparison(self, condition, by_article: bool):

@@ -134,11 +134,18 @@ class ItemService:
         now = datetime.now(UTC)
         min_30 = await self._uow.item_history.min_per_partner(item_id, now - timedelta(days=30))
         avg_90 = await self._uow.item_history.avg_per_partner(item_id, now - timedelta(days=90))
-        current = {p.partner_id: float(p.price) for p in await self._uow.prices.for_item(item_id)}
+        prices = await self._uow.prices.for_item(item_id)
+        current = {p.partner_id: float(p.price) for p in prices}
+        names = {p.partner_id: p.partner.name for p in prices if p.partner}
 
         insights = []
         for pid in set(min_30) | set(avg_90) | set(current):
-            name = min_30.get(pid, (None,))[0] or avg_90.get(pid, (None,))[0] or str(pid)
+            name = (
+                names.get(pid)
+                or min_30.get(pid, (None,))[0]
+                or avg_90.get(pid, (None,))[0]
+                or str(pid)
+            )
             low = min_30.get(pid, (None, None))[1]
             avg = avg_90.get(pid, (None, None))[1]
             price = current.get(pid)

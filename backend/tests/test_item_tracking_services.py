@@ -141,16 +141,17 @@ async def testInsightsCombinePartnersFromAllSources():
     uow.item_history.avg_per_partner = AsyncMock(return_value={1: ("A", 100.456)})
     uow.prices.for_item = AsyncMock(
         return_value=[
-            SimpleNamespace(partner_id=1, price=95),
-            SimpleNamespace(partner_id=2, price=5),
+            SimpleNamespace(partner_id=1, price=95, partner=None),
+            SimpleNamespace(partner_id=2, price=5, partner=SimpleNamespace(name="Moyo")),
         ]
     )
 
     insights = await ItemService(uow, RecordingQueue(), RecordingProgress()).price_insights(1)
 
     by_partner = {i["partner_id"]: i for i in insights}
+    assert by_partner[1]["partner_name"] == "A"
     assert by_partner[1]["avg_90d"] == 100.46 and by_partner[1]["below_avg_90d"] is True
-    assert by_partner[2]["partner_name"] == "2" and by_partner[2]["below_avg_90d"] is False
+    assert by_partner[2]["partner_name"] == "Moyo" and by_partner[2]["below_avg_90d"] is False
 
 
 def testItemsStaticRoutesAreNotShadowedByItemId():
