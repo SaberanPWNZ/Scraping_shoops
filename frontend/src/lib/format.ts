@@ -16,3 +16,13 @@ export function priceVsRrpClass(price: number | null, rrp: number | null): strin
     if (price > rrp) return 'text-yellow-600';
     return 'text-green-600';
 }
+
+export function timeAgo(value: string | null): string {
+    if (!value) return '—';
+    const mins = Math.floor((Date.now() - new Date(value).getTime()) / 60000);
+    if (mins < 1) return 'щойно';
+    if (mins < 60) return `${mins} хв тому`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours} год тому`;
+    return `${Math.floor(hours / 24)} дн тому`;
+}

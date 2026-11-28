@@ -1,15 +1,14 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
   import { partnersStore } from '$lib/stores/partners';
   import { isStaff } from '$lib/stores/currentUser';
   import { partnersApi } from '$lib/api/partners';
   import { page } from '$app/stores';
   import { onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
-  import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
+  import PartnerEditForm from '$lib/components/partner/PartnerEditForm.svelte';
+  import PartnerItemsTable from '$lib/components/partner/PartnerItemsTable.svelte';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
   import { downloadBlob } from '$lib/download';
-  import { priceVsRrpClass } from '$lib/format';
   import { createPoller } from '$lib/poller';
 
   $: slug = $page.params.slug as string;
@@ -18,12 +17,6 @@
   const polling = poller.active;
 
   let editing = false;
-  let editName = '';
-  let editWebSite = '';
-  let editActive = true;
-  let saving = false;
-  let editError = '';
-  let editLogoUrl = '';
 
   onDestroy(poller.stop);
 
@@ -32,41 +25,9 @@
     partnersStore.loadPartner(slug);
   }
 
-  function startEdit() {
-    const p = $partnersStore.current;
-    if (!p) return;
-    editName = p.name;
-    editWebSite = p.web_site ?? '';
-    editLogoUrl = p.logo_url ?? '';
-    editActive = p.is_active;
-    editError = '';
-    editing = true;
-  }
-
-  function cancelEdit() {
+  async function handleSaved(newSlug: string) {
+    await partnersStore.loadPartner(newSlug);
     editing = false;
-    editError = '';
-  }
-
-  async function handleSave() {
-    if (!editName.trim()) return;
-    const p = $partnersStore.current;
-    if (!p) return;
-    saving = true;
-    editError = '';
-    try {
-      await partnersStore.update(p.id, {
-        name: editName.trim(),
-        web_site: editWebSite.trim() || undefined,
-        logo_url: editLogoUrl.trim() || undefined,
-        is_active: editActive,
-      });
-      await partnersStore.loadPartner(editName.trim().toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-'));
-      editing = false;
-    } catch (e) {
-      editError = apiErrorMessage(e, 'Failed to save');
-    }
-    saving = false;
   }
 
   async function handleScrape() {
@@ -80,13 +41,6 @@
     } catch {
       partnersStore.loadPartner(slug);
     }
-  }
-
-  function priceIcon(price: number | null, rrp: number | null): string {
-    if (price === null || rrp === null) return '';
-    if (price < rrp) return '🛑';
-    if (price > rrp) return '⚠️';
-    return '✅';
   }
 
   async function handleExportCsv() {
@@ -120,60 +74,7 @@
     {@const p = $partnersStore.current}
 
     {#if editing && $isStaff}
-      <div class="mb-6 bg-slate-900 border border-slate-700 rounded-lg p-5">
-        <h2 class="text-base font-semibold text-slate-100 mb-4">Редагувати партнера</h2>
-        <div class="space-y-3">
-          <div>
-            <label for="editName" class="block text-xs font-medium text-slate-400 mb-1">Назва</label>
-            <input
-              id="editName"
-              bind:value={editName}
-              class="w-full border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-              placeholder="Назва партнера"
-            />
-          </div>
-          <div>
-            <label for="editWebSite" class="block text-xs font-medium text-slate-400 mb-1">Веб-сайт</label>
-            <input
-              id="editWebSite"
-              bind:value={editWebSite}
-              class="w-full border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-              placeholder="https://example.com"
-            />
-          </div>
-          <div>
-            <label for="editLogoUrl" class="block text-xs font-medium text-slate-400 mb-1">URL логотипу</label>
-            <input
-              id="editLogoUrl"
-              bind:value={editLogoUrl}
-              class="w-full border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-              placeholder="https://example.com/logo.png"
-            />
-          </div>
-          <div class="flex items-center gap-2">
-            <input type="checkbox" id="editActive" bind:checked={editActive} class="rounded border-slate-600 text-violet-500" />
-            <label for="editActive" class="text-sm text-slate-300">Активний</label>
-          </div>
-          {#if editError}
-            <p class="text-xs text-red-600">{editError}</p>
-          {/if}
-          <div class="flex gap-2 pt-1">
-            <button
-              on:click={handleSave}
-              disabled={saving || !editName.trim()}
-              class="px-4 py-2 rounded-md text-sm font-medium bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50 transition-colors"
-            >
-              {saving ? 'Збереження...' : 'Зберегти'}
-            </button>
-            <button
-              on:click={cancelEdit}
-              class="px-4 py-2 rounded-md text-sm font-medium bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors"
-            >
-              Скасувати
-            </button>
-          </div>
-        </div>
-      </div>
+      <PartnerEditForm partner={p} onSaved={handleSaved} onCancel={() => (editing = false)} />
     {/if}
 
     <div class="flex items-center justify-between mb-6">
@@ -198,7 +99,7 @@
         </span>
         {#if $isStaff}
         <button
-          on:click={startEdit}
+          on:click={() => (editing = true)}
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -240,70 +141,7 @@
       {#if p.items.length === 0}
         <p class="text-center text-slate-400 py-8">Немає прив'язаних товарів</p>
       {:else}
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="border-b border-slate-700 text-left text-slate-400">
-                <th class="pb-3 font-medium">Артикул</th>
-                <th class="pb-3 font-medium">Товар</th>
-                <th class="pb-3 font-medium text-right">Ціна партнера</th>
-                <th class="pb-3 font-medium text-right">РРЦ</th>
-                <th class="pb-3 font-medium">Наявність</th>
-                <th class="pb-3 font-medium">Парсинг</th>
-                <th class="pb-3 font-medium"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each p.items as item (item.id)}
-                <tr class="border-b border-slate-800 last:border-0 {$polling ? 'animate-pulse' : ''}">
-                  <td class="py-3">
-                    <a href={item.partner_url} target="_blank" rel="noopener noreferrer" class="font-mono text-sm text-violet-400 hover:underline">
-                      {item.article || '—'}
-                    </a>
-                  </td>
-                  <td class="py-3">
-                    {#if item.item_id}
-                      <a href="/items/{item.item_id}" class="text-violet-400 hover:underline font-medium">
-                        {item.item_name}
-                      </a>
-                    {:else}
-                      <span class="text-slate-500">Не прив'язано</span>
-                    {/if}
-                  </td>
-                  <td class="py-3 text-right font-medium {priceVsRrpClass(item.price, item.item_rrp_price)}">
-                    {item.price !== null ? `${item.price.toLocaleString('uk-UA')} ₴` : '—'}
-                    {priceIcon(item.price, item.item_rrp_price)}
-                  </td>
-                  <td class="py-3 text-right text-slate-400">
-                    {item.item_rrp_price !== null ? `${item.item_rrp_price.toLocaleString('uk-UA')} ₴` : '—'}
-                  </td>
-                  <td class="py-3">
-                    {#if item.availability}
-                      <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
-                        {item.availability === 'in_stock' ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-700 text-slate-400'}">
-                        {item.availability === 'in_stock' ? 'Є в наявності' : 'Немає'}
-                      </span>
-                    {/if}
-                  </td>
-                  <td class="py-3">
-                    <LinkHealthBadge
-                      health={item.health}
-                      lastError={item.last_error}
-                      lastSuccessAt={item.last_success_at}
-                      lastAttemptAt={item.last_attempt_at}
-                      consecutiveFailures={item.consecutive_failures}
-                    />
-                  </td>
-                  <td class="py-3 text-right">
-                    {#if item.item_id}
-                      <a href="/items/{item.item_id}" class="text-xs text-slate-400 hover:text-violet-400">Відкрити →</a>
-                    {/if}
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
+        <PartnerItemsTable items={p.items} polling={$polling} />
       {/if}
     </Card>
   {/if}

@@ -115,9 +115,10 @@ services/scraping/
 frontend/src/
   lib/api/         один модуль на ресурс API; client.ts: axios, токен, apiErrorMessage()
   lib/stores/      Svelte-стори зі станом, спільним для сторінок
-  lib/components/  ui/ (Button, Card, Input, Pagination), item/ і items/ (частини сторінок товару і списку)
+  lib/components/  ui/ (Button, Card, Input, Pagination) і по теці на сторінку: item/, items/, partner/, tasks/, users/, dashboard/
   lib/items/       чисті функції списку товарів: фільтри, сортування, CSV
-  lib/format.ts    формат дат і цін, колір ціни відносно РРЦ
+  lib/format.ts    формат дат і цін, «N хв тому», колір ціни відносно РРЦ
+  lib/users.ts     ім'я та ініціал користувача
   lib/poller.ts    опитування сервера під час оновлення цін (старт, стоп, ліміт спроб)
   lib/download.ts  збереження файлу (CSV) з браузера
   routes/          сторінки SvelteKit: завантажують дані й складають компоненти

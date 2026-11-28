@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { formatDateTime } from '$lib/format';
   import { apiErrorMessage } from '$lib/api/client';
   import { tasksStore } from '$lib/stores/tasks';
   import { onMount, onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
   import Button from '$lib/components/ui/Button.svelte';
+  import ScheduleOverview from '$lib/components/tasks/ScheduleOverview.svelte';
+  import TaskHistoryItem from '$lib/components/tasks/TaskHistoryItem.svelte';
   import { POLL_INTERVAL_MS } from '$lib/config';
   import { createPoller } from '$lib/poller';
 
@@ -52,27 +53,6 @@
   function toggleExpand(id: number) {
     expandedId = expandedId === id ? null : id;
   }
-
-  function statusStyle(status: string): { label: string; badge: string; ring: string } {
-    switch (status) {
-      case 'completed': return { label: 'Завершено', badge: 'bg-emerald-900/60 text-emerald-300', ring: 'ring-2 ring-emerald-500' };
-      case 'running':   return { label: 'Виконується', badge: 'bg-blue-900/60 text-blue-300',  ring: 'ring-2 ring-blue-400' };
-      case 'failed':    return { label: 'Помилка',    badge: 'bg-red-900/60 text-red-300',    ring: 'ring-2 ring-red-400' };
-      default:          return { label: 'Очікує',   badge: 'bg-yellow-900/60 text-yellow-300', ring: 'ring-2 ring-yellow-400' };
-    }
-  }
-
-  function timeAgo(dt: string | null): string {
-    if (!dt) return '—';
-    const diff = Date.now() - new Date(dt).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'щойно';
-    if (mins < 60) return `${mins} хв тому`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours} год тому`;
-    const days = Math.floor(hours / 24);
-    return `${days} дн тому`;
-  }
 </script>
 
 <svelte:head>
@@ -83,65 +63,7 @@
   <h1 class="text-2xl font-bold text-slate-100 mb-6">Завдання</h1>
 
   {#if $tasksStore.schedule}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-      <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
-        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Beat</p>
-        {#if $tasksStore.schedule.beat_active}
-          <p class="text-lg font-bold text-emerald-400">Активний</p>
-        {:else}
-          <p class="text-lg font-bold text-yellow-400">Зайнятий</p>
-        {/if}
-      </div>
-      <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
-        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Активних посилань</p>
-        <p class="text-lg font-bold text-slate-100">{$tasksStore.schedule.total_links}</p>
-      </div>
-      <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
-        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Остання перевірка</p>
-        <p class="text-lg font-bold text-slate-100">{timeAgo($tasksStore.schedule.last_price_check)}</p>
-        <p class="text-xs text-slate-500 mt-0.5">{formatDateTime($tasksStore.schedule.last_price_check)}</p>
-      </div>
-      <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">
-        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">Найстаріша перевірка</p>
-        <p class="text-lg font-bold text-slate-100">{timeAgo($tasksStore.schedule.oldest_price_check)}</p>
-        <p class="text-xs text-slate-500 mt-0.5">{formatDateTime($tasksStore.schedule.oldest_price_check)}</p>
-        {#if $tasksStore.schedule.oldest_link}
-          {@const ol = $tasksStore.schedule.oldest_link}
-          <div class="mt-2 pt-2 border-t border-slate-700">
-            <p class="text-xs text-slate-300 truncate">{ol.item_name}</p>
-            <p class="text-xs text-slate-500 truncate">{ol.partner_name}</p>
-            {#if ol.url}
-              <a href={ol.url} target="_blank" rel="noopener noreferrer" class="text-xs text-violet-400 hover:text-violet-300 truncate block mt-0.5">
-                Відкрити →
-              </a>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    </div>
-
-    <Card title="Розклад автозадач">
-      <div class="overflow-x-auto -mx-6 px-6">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="text-left text-slate-500 text-xs uppercase tracking-wider">
-              <th class="pb-2 pr-4">Назва</th>
-              <th class="pb-2 pr-4">Задача</th>
-              <th class="pb-2">Розклад</th>
-            </tr>
-          </thead>
-          <tbody class="text-slate-300">
-            {#each $tasksStore.schedule.schedules as s (s.name)}
-              <tr class="border-t border-slate-800">
-                <td class="py-2 pr-4 font-medium">{s.name}</td>
-                <td class="py-2 pr-4 font-mono text-xs text-slate-500">{s.task}</td>
-                <td class="py-2">{s.schedule}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </Card>
+    <ScheduleOverview schedule={$tasksStore.schedule} />
 
     <div class="mb-8"></div>
   {/if}
@@ -203,75 +125,12 @@
     {:else}
       <div class="space-y-2">
         {#each $tasksStore.tasks as task (task.id)}
-          {@const s = statusStyle(task.status)}
-          {@const isOpen = expandedId === task.id}
-          <div class="rounded-lg border border-slate-700 overflow-hidden {s.ring}">
-            <div class="flex items-center gap-4 px-4 py-3 bg-slate-900">
-              <div class="flex-1 min-w-0">
-                <p class="font-medium text-slate-100 text-sm truncate">{task.name}</p>
-                <p class="text-xs text-slate-500 mt-0.5">{formatDateTime(task.created_at)} → {formatDateTime(task.completed_at)}</p>
-                {#if task.error_message}
-                  <p class="text-xs text-red-400 mt-0.5 truncate">{task.error_message}</p>
-                {/if}
-              </div>
-              <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {s.badge}">
-                {s.label}
-              </span>
-              <span class="shrink-0 text-sm font-semibold text-slate-300 w-10 text-right">{task.items_found}</span>
-              {#if task.details_json}
-                <button
-                  on:click={() => toggleExpand(task.id)}
-                  class="shrink-0 text-xs text-slate-500 hover:text-slate-300 transition-colors"
-                  title="Деталі"
-                >
-                  {isOpen ? '▲' : '▼'}
-                </button>
-              {:else}
-                <span class="w-4"></span>
-              {/if}
-              <button
-                on:click={() => handleDelete(task.id)}
-                class="shrink-0 text-xs text-red-400 hover:text-red-600"
-              >
-                ✕
-              </button>
-            </div>
-
-            {#if isOpen && task.details_json}
-              <div class="border-t border-slate-700 bg-slate-800 px-4 py-3 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                <div>
-                  <p class="font-semibold text-emerald-400 mb-1">Створено ({task.details_json.items_created.length})</p>
-                  <div class="space-y-0.5 max-h-48 overflow-y-auto">
-                    {#each task.details_json.items_created as it, i (i)}
-                      <p class="font-mono text-slate-400">{it.article} <span class="text-slate-500">{it.name}</span></p>
-                    {:else}
-                      <p class="text-slate-500 italic">Немає</p>
-                    {/each}
-                  </div>
-                </div>
-                <div>
-                  <p class="font-semibold text-blue-400 mb-1">Оновлено ({task.details_json.items_updated.length})</p>
-                  <div class="space-y-0.5 max-h-48 overflow-y-auto">
-                    {#each task.details_json.items_updated as it, i (i)}
-                      <p class="font-mono text-slate-400">{it.article} <span class="text-slate-500">{it.name}</span></p>
-                    {:else}
-                      <p class="text-slate-500 italic">Немає</p>
-                    {/each}
-                  </div>
-                </div>
-                <div>
-                  <p class="font-semibold text-red-400 mb-1">Помилки ({task.details_json.errors.length})</p>
-                  <div class="space-y-0.5 max-h-48 overflow-y-auto">
-                    {#each task.details_json.errors as err, i (i)}
-                      <p class="text-red-400">{err}</p>
-                    {:else}
-                      <p class="text-slate-500 italic">Немає</p>
-                    {/each}
-                  </div>
-                </div>
-              </div>
-            {/if}
-          </div>
+          <TaskHistoryItem
+            {task}
+            open={expandedId === task.id}
+            onToggle={() => toggleExpand(task.id)}
+            onDelete={() => handleDelete(task.id)}
+          />
         {/each}
       </div>
     {/if}
