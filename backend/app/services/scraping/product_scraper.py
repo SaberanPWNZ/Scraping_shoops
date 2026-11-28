@@ -181,6 +181,14 @@ def _offer_type(item: dict) -> set:
     return {str(x).lower() for x in (t if isinstance(t, list) else [t]) if x}
 
 
+def _offered_variant(group: dict) -> Optional[dict]:
+    # Only the variant shown on the page carries offers; the other variants are bare links.
+    for variant in group.get("hasVariant") or []:
+        if isinstance(variant, dict) and variant.get("offers"):
+            return {"@type": "Product", "name": group.get("name"), **variant}
+    return None
+
+
 def _pick_offer(offers: list, product_url: Optional[str] = None) -> Optional[dict]:
     """The page's own offer, not the cheapest: marketplaces list other sellers and products too."""
     offers = [o for o in offers if isinstance(o, dict)]
@@ -366,6 +374,8 @@ class ProductScraper:
                     if not isinstance(candidates, list):
                         candidates = [candidates]
                     for item in candidates:
+                        if isinstance(item, dict) and "productgroup" in _offer_type(item):
+                            item = _offered_variant(item)
                         if isinstance(item, dict) and "product" in _offer_type(item):
                             product = self._parse_jsonld(item)
                             if product:
