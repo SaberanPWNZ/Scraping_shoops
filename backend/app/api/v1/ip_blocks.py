@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query, status
 
+from app.api.current_user import get_current_active_superuser
 from app.api.deps import get_ip_block_service
-from app.core.dependencies import get_current_active_superuser
 from app.schemas.common import Page
 from app.schemas.ip_block import BlockedIPCreate, BlockedIPOut
 from app.services.ip_block_service import IPBlockService

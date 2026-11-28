@@ -7,10 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.api.error_handlers import register_error_handlers
-from app.core.audit_middleware import AuditMiddleware
+from app.api.middleware.audit import AuditMiddleware
+from app.api.middleware.ip_block import IPBlockMiddleware
 from app.core.config import settings
 from app.core.database import close_db
-from app.core.ip_block_middleware import IPBlockMiddleware
 from app.core.logging_config import setup_logging
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.ip_block_service import IPBlockService

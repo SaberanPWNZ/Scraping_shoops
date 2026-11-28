@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, status
 
+from app.api.current_user import get_current_active_superuser, get_current_user
 from app.api.deps import get_user_service
-from app.core.dependencies import get_current_active_superuser, get_current_user
 from app.domain.models.user import User
 from app.schemas.user import StaffUpdate, UserResponse, UserUpdate
 from app.services.user_service import UserService

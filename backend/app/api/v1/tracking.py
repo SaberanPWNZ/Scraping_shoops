@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, status
 
+from app.api.current_user import get_current_staff_user, get_current_user
 from app.api.deps import get_tracking_service
-from app.core.dependencies import get_current_staff_user, get_current_user
 from app.domain.models.user import User
 from app.schemas.tracking import AddURLIn, LinkItemIn, TrackedURLOut
 from app.services.tracking_service import TrackingService

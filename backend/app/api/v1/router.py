@@ -3,9 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, Depends
 
+from app.api.current_user import get_current_user
 from app.api.deps import get_stats_service
 from app.api.v1 import audit, auth, ip_blocks, items, partners, tasks, tracking, users, webhooks
-from app.core.dependencies import get_current_user
 from app.core.redis import get_redis
 from app.infrastructure.unit_of_work import UnitOfWork, get_uow
 from app.services.stats_service import StatsService

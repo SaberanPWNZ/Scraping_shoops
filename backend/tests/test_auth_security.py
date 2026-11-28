@@ -107,8 +107,8 @@ async def testSetStaffUpdatesOnlyStaffFlag():
 def testSetStaffEndpointRequiresSuperuser():
     import inspect
 
+    from app.api.current_user import get_current_active_superuser
     from app.api.v1.users import set_user_staff
-    from app.core.dependencies import get_current_active_superuser
 
     params = inspect.signature(set_user_staff).parameters
     assert params["current_user"].default.dependency is get_current_active_superuser

@@ -141,7 +141,7 @@ async def testAuditRecordTruncatesAndCommits():
 
 @pytest.mark.asyncio
 async def testAuditMiddlewareRecordsRealClientIp():
-    from app.core.audit_middleware import AuditMiddleware
+    from app.api.middleware.audit import AuditMiddleware
 
     uow = FakeUow()
 
@@ -160,7 +160,7 @@ async def testAuditMiddlewareRecordsRealClientIp():
         "client": ("172.18.0.5", 1234),
         "query_string": b"",
     }
-    with patch("app.core.audit_middleware.UnitOfWork", uow.factory()):
+    with patch("app.api.middleware.audit.UnitOfWork", uow.factory()):
         await AuditMiddleware(app)(scope, receive, AsyncMock())
 
     entry = uow.audit_logs.add.call_args.args[0]
@@ -170,7 +170,7 @@ async def testAuditMiddlewareRecordsRealClientIp():
 
 
 def testTokenUserIdRejectsGarbage():
-    from app.core.audit_middleware import _token_user_id
+    from app.api.middleware.audit import _token_user_id
 
     assert _token_user_id(None) is None
     assert _token_user_id("Basic abc") is None

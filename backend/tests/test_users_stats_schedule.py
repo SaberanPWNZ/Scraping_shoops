@@ -108,8 +108,8 @@ def testCurrentUserAndServiceShareOneUnitOfWorkPerRequest():
     from fastapi import Depends, FastAPI
     from fastapi.testclient import TestClient
 
+    from app.api.current_user import get_current_user, get_current_user_id
     from app.api.deps import get_user_service
-    from app.core.dependencies import get_current_user, get_current_user_id
     from app.infrastructure.unit_of_work import get_uow
 
     created = []

@@ -4,9 +4,9 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
+from app.api.current_user import get_current_staff_user, get_current_user
 from app.api.deps import get_item_service
 from app.api.responses import csv_download
-from app.core.dependencies import get_current_staff_user, get_current_user
 from app.core.security import decode_token, verify_token_type
 from app.domain.models.user import User
 from app.schemas.item import (

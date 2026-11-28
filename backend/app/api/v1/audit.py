@@ -2,8 +2,8 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
 
+from app.api.current_user import get_current_active_superuser
 from app.api.deps import get_audit_service
-from app.core.dependencies import get_current_active_superuser
 from app.domain.audit import AuditFilter
 from app.schemas.audit import AuditLogOut
 from app.schemas.common import Page

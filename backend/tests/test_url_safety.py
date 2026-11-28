@@ -116,7 +116,7 @@ def testApiSchemasRejectInternalUrls(factory):
     [(False, False, False), (True, False, True), (False, True, True)],
 )
 async def testStaffDependency(is_staff, is_superuser, allowed):
-    from app.core.dependencies import get_current_staff_user
+    from app.api.current_user import get_current_staff_user
 
     user = SimpleNamespace(is_staff=is_staff, is_superuser=is_superuser)
     if allowed:
