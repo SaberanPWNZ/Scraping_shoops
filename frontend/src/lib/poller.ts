@@ -2,7 +2,7 @@ import { writable, type Readable } from 'svelte/store';
 
 export interface Poller {
     active: Readable<boolean>;
-    start: () => void;
+    start: (alreadyMade?: number) => void;
     stop: () => void;
 }
 
@@ -19,8 +19,9 @@ export function createPoller(tick: () => Promise<boolean | void>, intervalMs: nu
         active.set(false);
     }
 
-    function start() {
+    function start(alreadyMade = 0) {
         stop();
+        attempts = alreadyMade;
         active.set(true);
         timer = setInterval(async () => {
             attempts++;
