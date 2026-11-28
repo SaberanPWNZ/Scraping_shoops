@@ -7,7 +7,6 @@ messages are sent with parse_mode=HTML.
 import logging
 from decimal import Decimal
 from html import escape
-from typing import Optional
 
 import httpx
 
@@ -83,7 +82,7 @@ def _go(url: str) -> str:
     return f'<a href="{escape(url)}">перейти</a>'
 
 
-def _rrp_line(price: Decimal, rrp: Optional[Decimal]) -> str:
+def _rrp_line(price: Decimal, rrp: Decimal | None) -> str:
     if not rrp:
         return ""
     if price < rrp:

@@ -2,9 +2,9 @@ import csv
 import io
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Callable, Dict, List, Optional
 
 import httpx
 
@@ -43,7 +43,7 @@ _WACOM_ARTICLE_PREFIXES = (
 _WACOM_EAN_PREFIX = "4949268"
 
 
-def configured_sheets(sheet_names: str = "") -> List[tuple]:
+def configured_sheets(sheet_names: str = "") -> list[tuple]:
     names_source = sheet_names or settings.GOOGLE_SHEET_NAMES or settings.GOOGLE_SHEET_NAME or ""
     names = [s.strip() for s in names_source.split(",") if s.strip()] or [""]
     gids = [s.strip() for s in (settings.GOOGLE_SHEET_GIDS or "").split(",") if s.strip()]
@@ -59,7 +59,7 @@ def build_csv_url(sheet_id: str, sheet_name: str = "", gid: str = "") -> str:
     return url
 
 
-def parse_csv(text: str) -> List[Dict[str, str]]:
+def parse_csv(text: str) -> list[dict[str, str]]:
     """Rows of the sheet; a leading title row (dates, a single caption) is skipped."""
     lines = text.splitlines(keepends=True)
     if lines:
@@ -72,14 +72,14 @@ def parse_csv(text: str) -> List[Dict[str, str]]:
     return list(csv.DictReader(io.StringIO(text)))
 
 
-async def fetch_sheet_rows(sheet_id: str, sheet_name: str = "", gid: str = "") -> List[dict]:
+async def fetch_sheet_rows(sheet_id: str, sheet_name: str = "", gid: str = "") -> list[dict]:
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
         response = await client.get(build_csv_url(sheet_id, sheet_name, gid))
         response.raise_for_status()
     return parse_csv(response.text)
 
 
-def _parse_price(value: str) -> Optional[Decimal]:
+def _parse_price(value: str) -> Decimal | None:
     if not value:
         return None
     cleaned = value.replace("\xa0", "").replace(" ", "").replace(",", ".").strip()
@@ -89,7 +89,7 @@ def _parse_price(value: str) -> Optional[Decimal]:
         return None
 
 
-def _get(row: Dict[str, str], *keys: str) -> str:
+def _get(row: dict[str, str], *keys: str) -> str:
     for key in keys:
         val = (row.get(key) or "").strip()
         if val:
@@ -97,7 +97,7 @@ def _get(row: Dict[str, str], *keys: str) -> str:
     return ""
 
 
-def _detect_brand(article: str, ean: str) -> Optional[str]:
+def _detect_brand(article: str, ean: str) -> str | None:
     upper = article.upper()
     if any(upper.startswith(p) for p in _WACOM_ARTICLE_PREFIXES):
         return "Wacom"
@@ -111,15 +111,15 @@ class SheetItem:
     article: str
     name: str
     availability: str
-    rrp_price: Optional[Decimal]
-    warranty: Optional[str]
-    ean: Optional[str]
+    rrp_price: Decimal | None
+    warranty: str | None
+    ean: str | None
     brand: str
     brand_explicit: bool
-    category: Optional[str]
-    image_url: Optional[str]
-    original_url: Optional[str]
-    description: Optional[str]
+    category: str | None
+    image_url: str | None
+    original_url: str | None
+    description: str | None
 
     def new_item(self) -> Item:
         return Item(
@@ -151,7 +151,7 @@ class SheetItem:
             item.status = self.availability
 
 
-def parse_row(row: Dict[str, str], sheet_name: str = "") -> Optional[SheetItem]:
+def parse_row(row: dict[str, str], sheet_name: str = "") -> SheetItem | None:
     """The catalog item described by a sheet row, or None for rows without article or name."""
     headers = list(row.keys())
     article_col = next(
@@ -191,7 +191,7 @@ class GoogleSheetsService:
         self._uow = uow
         self._fetch_rows = fetch_rows
 
-    async def import_items(self, sheet_id: str = "", sheet_name: str = "", gid: str = "") -> Dict:
+    async def import_items(self, sheet_id: str = "", sheet_name: str = "", gid: str = "") -> dict:
         sheet_id = sheet_id or settings.GOOGLE_SHEET_ID
         if not sheet_name and not gid:
             sheet_name = (settings.GOOGLE_SHEET_NAME or "").split(",")[0].strip()
@@ -200,7 +200,7 @@ class GoogleSheetsService:
 
         rows = await self._fetch_rows(sheet_id, sheet_name, gid)
         parsed = []
-        errors: List[str] = []
+        errors: list[str] = []
         items_skipped: list = []
         skipped = 0
         for line, row in enumerate(rows, start=2):

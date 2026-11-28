@@ -49,14 +49,4 @@ prometheus-fastapi-instrumentator==6.1.0
 # Utilities
 python-slugify==8.0.1
 
-# Testing (optional)
-pytest==7.4.4
-pytest-asyncio==0.23.3
-httpx==0.26.0
-
 openpyxl==3.1.2
-
-# Development
-black==23.12.1
-flake8==7.0.0
-mypy==1.8.0

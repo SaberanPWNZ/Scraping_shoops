@@ -1,17 +1,18 @@
 from sqlalchemy import (
-    Column,
-    Integer,
-    String,
-    Numeric,
-    Boolean,
-    DateTime,
-    Text,
-    ForeignKey,
-    Float,
     JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
     func,
 )
 from sqlalchemy.orm import relationship
+
 from app.core.database import Base
 
 

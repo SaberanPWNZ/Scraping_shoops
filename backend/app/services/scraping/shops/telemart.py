@@ -1,12 +1,10 @@
-from typing import Optional
-
 from scrapling import Selector
 
 from app.services.scraping.product_scraper import ScrapedProduct, _clean_price
 from app.services.scraping.shops.base import HtmlShopStrategy
 
 
-def add_telemart_old_price(result: Optional[ScrapedProduct], html: str) -> Optional[ScrapedProduct]:
+def add_telemart_old_price(result: ScrapedProduct | None, html: str) -> ScrapedProduct | None:
     """Telemart's JSON-LD has only the current price; the crossed-out one is in the price card."""
     if not result or result.price is None or result.rrp_price:
         return result

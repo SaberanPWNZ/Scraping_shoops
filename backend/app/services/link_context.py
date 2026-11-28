@@ -1,9 +1,7 @@
-from typing import Optional
-
 from app.services.notifications.events import LinkContext
 
 
-async def build_link_context(uow, link, url: Optional[str] = None) -> LinkContext:
+async def build_link_context(uow, link, url: str | None = None) -> LinkContext:
     item = await uow.items.get_by_id(link.item_id)
     partner = await uow.partners.get_by_id(link.partner_id)
     return LinkContext(

@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-from typing import Optional
 
 from app.core.config import settings
 
@@ -24,7 +23,7 @@ def _limits(ip: str, email: str) -> list:
     ]
 
 
-def _retry_after(ip: str, email: str) -> Optional[int]:
+def _retry_after(ip: str, email: str) -> int | None:
     from app.core.redis import get_redis
 
     r = get_redis()
@@ -64,7 +63,7 @@ def _reset(ip: str, email: str) -> None:
 # Redis outages must not lock everyone out of the app, so every call fails open
 
 
-async def retry_after(ip: str, email: str) -> Optional[int]:
+async def retry_after(ip: str, email: str) -> int | None:
     try:
         return await asyncio.to_thread(_retry_after, ip, email)
     except Exception as exc:

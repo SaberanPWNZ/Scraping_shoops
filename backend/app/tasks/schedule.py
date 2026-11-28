@@ -1,5 +1,3 @@
-from typing import List
-
 from app.tasks.worker import BEAT_LABELS, celery_app
 
 
@@ -19,7 +17,7 @@ def describe(schedule) -> str:
     return str(schedule)
 
 
-def beat_overview(beat_schedule=None) -> List[dict]:
+def beat_overview(beat_schedule=None) -> list[dict]:
     entries = celery_app.conf.beat_schedule if beat_schedule is None else beat_schedule
     return [
         {

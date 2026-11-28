@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict
@@ -15,17 +14,17 @@ router = APIRouter()
 
 class WebhookCreate(BaseModel):
     url: PublicURL
-    secret: Optional[str] = None
+    secret: str | None = None
     on_price_change: bool = True
     on_availability_change: bool = True
 
 
 class WebhookUpdate(BaseModel):
-    url: Optional[PublicURL] = None
-    secret: Optional[str] = None
-    is_active: Optional[bool] = None
-    on_price_change: Optional[bool] = None
-    on_availability_change: Optional[bool] = None
+    url: PublicURL | None = None
+    secret: str | None = None
+    is_active: bool | None = None
+    on_price_change: bool | None = None
+    on_availability_change: bool | None = None
 
 
 class WebhookOut(BaseModel):
@@ -39,7 +38,7 @@ class WebhookOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-@router.get("/", response_model=List[WebhookOut])
+@router.get("/", response_model=list[WebhookOut])
 async def list_webhooks(
     current_user: User = Depends(get_current_user),
     service: WebhookService = Depends(get_webhook_service),

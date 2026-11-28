@@ -1,5 +1,3 @@
-from typing import List, Optional, Tuple
-
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,15 +15,15 @@ class PartnerRepository(BaseRepository[Partner]):
     def __init__(self, db: AsyncSession):
         super().__init__(Partner, db)
 
-    async def get_by_slug(self, slug: str) -> Optional[Partner]:
+    async def get_by_slug(self, slug: str) -> Partner | None:
         result = await self.db.execute(select(Partner).where(Partner.slug == slug))
         return result.scalar_one_or_none()
 
-    async def get_by_name(self, name: str) -> Optional[Partner]:
+    async def get_by_name(self, name: str) -> Partner | None:
         result = await self.db.execute(select(Partner).where(Partner.name == name))
         return result.scalar_one_or_none()
 
-    async def list_by_name(self) -> List[Partner]:
+    async def list_by_name(self) -> list[Partner]:
         result = await self.db.execute(select(Partner).order_by(Partner.name))
         return list(result.scalars().all())
 
@@ -41,7 +39,7 @@ class PartnerRepository(BaseRepository[Partner]):
         )
         return result.scalar_one()
 
-    async def get_active_partners(self) -> List[Partner]:
+    async def get_active_partners(self) -> list[Partner]:
         result = await self.db.execute(
             select(Partner).where(Partner.is_active.is_(True)).order_by(Partner.name)
         )
@@ -52,7 +50,7 @@ class ProductURLRepository(BaseRepository[ProductURL]):
     def __init__(self, db: AsyncSession):
         super().__init__(ProductURL, db)
 
-    async def get_unprocessed(self, limit: int = 10) -> List[ProductURL]:
+    async def get_unprocessed(self, limit: int = 10) -> list[ProductURL]:
         result = await self.db.execute(
             select(ProductURL)
             .where(ProductURL.is_processed.is_(False))
@@ -61,11 +59,11 @@ class ProductURLRepository(BaseRepository[ProductURL]):
         )
         return list(result.scalars().all())
 
-    async def with_urls(self, urls: List[str]) -> List[ProductURL]:
+    async def with_urls(self, urls: list[str]) -> list[ProductURL]:
         result = await self.db.execute(select(ProductURL).where(ProductURL.url.in_(urls)))
         return list(result.scalars().all())
 
-    async def confirmed_ids_and_urls(self) -> List[Tuple[int, str]]:
+    async def confirmed_ids_and_urls(self) -> list[tuple[int, str]]:
         result = await self.db.execute(
             select(ProductURL.id, ProductURL.url)
             .join(ProductData, ProductData.product_url_id == ProductURL.id)
@@ -75,7 +73,7 @@ class ProductURLRepository(BaseRepository[ProductURL]):
         )
         return [tuple(row) for row in result.all()]
 
-    async def find_for_user(self, user_id: int, url: str) -> Optional[ProductURL]:
+    async def find_for_user(self, user_id: int, url: str) -> ProductURL | None:
         result = await self.db.execute(
             select(ProductURL).where(ProductURL.user_id == user_id, ProductURL.url == url)
         )
@@ -83,7 +81,7 @@ class ProductURLRepository(BaseRepository[ProductURL]):
 
     async def list_for_user_with_details(
         self, user_id: int
-    ) -> List[Tuple[ProductURL, Optional[ProductData], Optional[Item]]]:
+    ) -> list[tuple[ProductURL, ProductData | None, Item | None]]:
         confirmed_item_id = (
             select(URLMatch.item_id)
             .where(URLMatch.product_data_id == ProductData.id, URLMatch.is_confirmed.is_(True))
@@ -101,7 +99,7 @@ class ProductURLRepository(BaseRepository[ProductURL]):
         )
         return [tuple(row) for row in result.all()]
 
-    async def get_by_user(self, user_id: int, skip: int = 0, limit: int = 100) -> List[ProductURL]:
+    async def get_by_user(self, user_id: int, skip: int = 0, limit: int = 100) -> list[ProductURL]:
         result = await self.db.execute(
             select(ProductURL)
             .where(ProductURL.user_id == user_id)
@@ -116,13 +114,13 @@ class ProductDataRepository(BaseRepository[ProductData]):
     def __init__(self, db: AsyncSession):
         super().__init__(ProductData, db)
 
-    async def get_by_url(self, product_url_id: int) -> Optional[ProductData]:
+    async def get_by_url(self, product_url_id: int) -> ProductData | None:
         result = await self.db.execute(
             select(ProductData).where(ProductData.product_url_id == product_url_id)
         )
         return result.scalar_one_or_none()
 
-    async def get_by_article(self, article: str) -> List[ProductData]:
+    async def get_by_article(self, article: str) -> list[ProductData]:
         result = await self.db.execute(
             select(ProductData)
             .where(ProductData.article == article)
@@ -135,7 +133,7 @@ class URLMatchRepository(BaseRepository[URLMatch]):
     def __init__(self, db: AsyncSession):
         super().__init__(URLMatch, db)
 
-    async def confirmed(self, product_data_id: int) -> List[URLMatch]:
+    async def confirmed(self, product_data_id: int) -> list[URLMatch]:
         result = await self.db.execute(
             select(URLMatch)
             .where(URLMatch.product_data_id == product_data_id, URLMatch.is_confirmed.is_(True))
@@ -143,7 +141,7 @@ class URLMatchRepository(BaseRepository[URLMatch]):
         )
         return list(result.scalars().all())
 
-    async def find(self, product_data_id: int, item_id: int) -> Optional[URLMatch]:
+    async def find(self, product_data_id: int, item_id: int) -> URLMatch | None:
         result = await self.db.execute(
             select(URLMatch).where(
                 URLMatch.product_data_id == product_data_id, URLMatch.item_id == item_id

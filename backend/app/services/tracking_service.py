@@ -1,6 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import List, Optional
+from datetime import UTC, datetime
 
 from app.domain.models.item import Item
 from app.domain.models.partner import (
@@ -10,16 +9,16 @@ from app.domain.models.partner import (
     URLMatch,
 )
 from app.infrastructure.unit_of_work import UnitOfWork
-from app.services.scrape_queue import ScrapeQueue
 from app.services.errors import AlreadyExistsError, ConflictError, NotFoundError
+from app.services.scrape_queue import ScrapeQueue
 from app.services.scraping.partner_detector import PartnerDetector
 
 
 @dataclass(frozen=True)
 class TrackedUrl:
     url: ProductURL
-    data: Optional[ProductData]
-    item: Optional[Item]
+    data: ProductData | None
+    item: Item | None
 
 
 def article_from_url(url: str) -> str:
@@ -33,7 +32,7 @@ class TrackingService:
         self._uow = uow
         self._queue = queue
 
-    async def list(self, user_id: int) -> List[TrackedUrl]:
+    async def list(self, user_id: int) -> list[TrackedUrl]:
         rows = await self._uow.product_urls.list_for_user_with_details(user_id)
         return [TrackedUrl(*row) for row in rows]
 
@@ -119,7 +118,7 @@ class TrackingService:
         return partner
 
     async def _confirm_match(self, product_data_id: int, item: Item, user_id: int) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         match = await self._uow.url_matches.find(product_data_id, item.id)
         if not match:
             self._uow.url_matches.add(

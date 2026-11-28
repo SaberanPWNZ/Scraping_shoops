@@ -1,5 +1,3 @@
-from typing import List, Optional
-
 from app.core.security import get_password_hash, verify_password
 from app.domain.models.user import User
 from app.domain.schemas.user import UserCreate, UserUpdate
@@ -32,7 +30,7 @@ class UserService:
         await self._uow.refresh(user)
         return user
 
-    async def authenticate_user(self, email: str, password: str) -> Optional[User]:
+    async def authenticate_user(self, email: str, password: str) -> User | None:
         user = await self._uow.users.get_by_email(email)
         if not user or not verify_password(password, user.password):
             return None
@@ -40,19 +38,22 @@ class UserService:
 
     async def update_user(self, user_id: int, data: UserUpdate) -> User:
         user = await self.get_user(user_id)
-        if data.email and data.email != user.email:
-            if await self._uow.users.email_exists(data.email, exclude_id=user_id):
-                raise ConflictError("Email already registered")
+        if (
+            data.email
+            and data.email != user.email
+            and await self._uow.users.email_exists(data.email, exclude_id=user_id)
+        ):
+            raise ConflictError("Email already registered")
         return await self._apply(user, data.model_dump(exclude_unset=True))
 
     async def delete_user(self, user_id: int) -> None:
         await self._uow.users.remove(await self.get_user(user_id))
         await self._uow.commit()
 
-    async def list_users(self, skip: int = 0, limit: int = 100) -> List[User]:
+    async def list_users(self, skip: int = 0, limit: int = 100) -> list[User]:
         return await self._uow.users.get_all(skip=skip, limit=limit)
 
-    async def list_pending_users(self) -> List[User]:
+    async def list_pending_users(self) -> list[User]:
         return await self._uow.users.pending()
 
     async def approve_user(self, user_id: int) -> User:

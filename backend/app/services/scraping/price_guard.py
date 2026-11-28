@@ -1,7 +1,6 @@
 import logging
 from decimal import Decimal
 from enum import Enum
-from typing import Optional
 
 from app.core.config import settings
 
@@ -14,7 +13,7 @@ class PriceVerdict(str, Enum):
     SUSPICIOUS = "suspicious"
 
 
-def evaluate_price(old: Optional[Decimal], new: Optional[Decimal]) -> PriceVerdict:
+def evaluate_price(old: Decimal | None, new: Decimal | None) -> PriceVerdict:
     if new is None:
         return PriceVerdict.OK
     if new <= 0 or new > Decimal(str(settings.PRICE_MAX_VALUE)):
@@ -66,7 +65,7 @@ def clear_pending(scope: str, obj_id: int) -> None:
 
 async def check_price(
     scope: str, obj_id: int, old_price, new_price, url: str, bus=None
-) -> Optional[str]:
+) -> str | None:
     """None when the price may be saved, otherwise the reason it was rejected.
 
     With a bus, a rejection is also published as PriceRejected.

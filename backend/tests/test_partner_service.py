@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -48,7 +48,7 @@ async def testProblemsQueryFiltersFailingAndStaleLinks():
     db = AsyncMock()
     db.execute = AsyncMock(return_value=result)
 
-    await ItemPartnerLinkRepository(db).problems(datetime(2026, 1, 1, tzinfo=timezone.utc))
+    await ItemPartnerLinkRepository(db).problems(datetime(2026, 1, 1, tzinfo=UTC))
 
     sql = _sql(db)
     assert "consecutive_failures >" in sql and "last_success_at <" in sql

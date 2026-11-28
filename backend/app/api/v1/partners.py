@@ -2,7 +2,6 @@ import csv
 import io
 import re
 from datetime import datetime
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import StreamingResponse
@@ -23,9 +22,9 @@ class PartnerOut(BaseModel):
     id: int
     name: str
     slug: str
-    web_site: Optional[str] = None
+    web_site: str | None = None
     is_active: bool
-    logo_url: Optional[str] = None
+    logo_url: str | None = None
 
     @classmethod
     def from_orm_with_logo(cls, partner: "Partner") -> "PartnerOut":
@@ -51,29 +50,29 @@ class PartnerOut(BaseModel):
 
 class PartnerCreate(BaseModel):
     name: str
-    web_site: Optional[str] = None
+    web_site: str | None = None
 
 
 class PartnerUpdate(BaseModel):
-    name: Optional[str] = None
-    web_site: Optional[str] = None
-    is_active: Optional[bool] = None
-    logo_url: Optional[str] = None
+    name: str | None = None
+    web_site: str | None = None
+    is_active: bool | None = None
+    logo_url: str | None = None
 
 
 class PartnerItemOut(BaseModel):
     id: int
-    article: Optional[str] = None
+    article: str | None = None
     partner_url: str
-    price: Optional[float] = None
-    availability: Optional[str] = None
+    price: float | None = None
+    availability: str | None = None
     item_id: int
     item_name: str
-    item_rrp_price: Optional[float] = None
-    health: Optional[str] = None
-    last_attempt_at: Optional[datetime] = None
-    last_success_at: Optional[datetime] = None
-    last_error: Optional[str] = None
+    item_rrp_price: float | None = None
+    health: str | None = None
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    last_error: str | None = None
     consecutive_failures: int = 0
 
 
@@ -81,20 +80,20 @@ class PartnerDetailOut(BaseModel):
     id: int
     name: str
     slug: str
-    web_site: Optional[str] = None
+    web_site: str | None = None
     is_active: bool
-    items: List[PartnerItemOut]
+    items: list[PartnerItemOut]
 
 
 class LinkCreate(BaseModel):
     item_id: int
     partner_url: PublicURL
-    partner_article: Optional[str] = None
+    partner_article: str | None = None
 
 
 class LinkUpdate(BaseModel):
-    partner_url: Optional[PublicURL] = None
-    partner_article: Optional[str] = None
+    partner_url: PublicURL | None = None
+    partner_article: str | None = None
 
 
 class LinkOut(BaseModel):
@@ -102,7 +101,7 @@ class LinkOut(BaseModel):
     item_id: int
     partner_id: int
     partner_url: str
-    partner_article: Optional[str] = None
+    partner_article: str | None = None
     is_active: bool
 
     model_config = ConfigDict(from_attributes=True)
@@ -159,7 +158,7 @@ _CSV_HEADER = [
 ]
 
 
-@router.get("/", response_model=List[PartnerOut])
+@router.get("/", response_model=list[PartnerOut])
 async def list_partners(service: PartnerService = Depends(get_partner_service)):
     return [PartnerOut.from_orm_with_logo(p) for p in await service.list()]
 
@@ -191,13 +190,13 @@ class LinkProblemOut(BaseModel):
     partner_slug: str
     partner_url: str
     health: str
-    last_attempt_at: Optional[datetime] = None
-    last_success_at: Optional[datetime] = None
-    last_error: Optional[str] = None
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    last_error: str | None = None
     consecutive_failures: int = 0
 
 
-@router.get("/links/problems", response_model=List[LinkProblemOut])
+@router.get("/links/problems", response_model=list[LinkProblemOut])
 async def list_problem_links(
     current_user: User = Depends(get_current_user),
     service: PartnerService = Depends(get_partner_service),

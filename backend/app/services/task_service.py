@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from datetime import UTC, datetime
 
 from app.core.config import settings
 from app.domain.models.item import ScrapingTask
@@ -21,9 +20,9 @@ class OldestLink:
 @dataclass(frozen=True)
 class PriceCheckStatus:
     total_links: int
-    last_price_check: Optional[datetime]
-    oldest_price_check: Optional[datetime]
-    oldest_link: Optional[OldestLink]
+    last_price_check: datetime | None
+    oldest_price_check: datetime | None
+    oldest_link: OldestLink | None
 
 
 @dataclass
@@ -32,7 +31,7 @@ class ImportSummary:
     created: int = 0
     updated: int = 0
     skipped: int = 0
-    errors: List[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
     items_created: list = field(default_factory=list)
     items_updated: list = field(default_factory=list)
     items_skipped: list = field(default_factory=list)
@@ -54,7 +53,7 @@ class TaskService:
         self._queue = queue
         self._sheets_factory = sheets_factory
 
-    async def list(self, skip: int, limit: int) -> List[ScrapingTask]:
+    async def list(self, skip: int, limit: int) -> list[ScrapingTask]:
         return await self._uow.tasks.recent(skip, limit)
 
     async def get(self, task_id: int, user_id: int) -> ScrapingTask:
@@ -97,7 +96,7 @@ class TaskService:
 
     async def import_sheets(
         self, sheet_id: str, sheet_names: str, user_id: int
-    ) -> Tuple[ScrapingTask, ImportSummary]:
+    ) -> tuple[ScrapingTask, ImportSummary]:
         """Import catalog items; the task row records the outcome even when the import fails."""
         task = self._uow.tasks.add(
             ScrapingTask(
@@ -123,14 +122,14 @@ class TaskService:
             failed = await self._uow.tasks.get_by_id(task_id)
             failed.status = "failed"
             failed.error_message = str(exc)[:500]
-            failed.completed_at = datetime.now(timezone.utc)
+            failed.completed_at = datetime.now(UTC)
             await self._uow.commit()
             raise ConflictError(str(exc)) from exc
 
         task = await self._uow.tasks.get_by_id(task_id)
         task.status = "completed"
         task.items_found = summary.created + summary.updated
-        task.completed_at = datetime.now(timezone.utc)
+        task.completed_at = datetime.now(UTC)
         task.details_json = {
             "items_created": summary.items_created,
             "items_updated": summary.items_updated,

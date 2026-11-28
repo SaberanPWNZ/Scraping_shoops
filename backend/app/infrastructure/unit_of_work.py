@@ -1,4 +1,4 @@
-from typing import AsyncIterator, Callable, Optional
+from collections.abc import AsyncIterator, Callable
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +24,7 @@ from app.infrastructure.repositories.webhook_repository import WebhookRepository
 
 
 class UnitOfWork:
-    def __init__(self, session_factory: Optional[Callable[[], AsyncSession]] = None):
+    def __init__(self, session_factory: Callable[[], AsyncSession] | None = None):
         self._session_factory = session_factory
 
     async def __aenter__(self) -> "UnitOfWork":

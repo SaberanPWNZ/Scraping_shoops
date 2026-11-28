@@ -1,11 +1,12 @@
 import json
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from app.services.scraping.partner_detector import PartnerDetector
 from app.services.scraping.product_scraper import (
     ProductScraper,
     _clean_price,
     _normalize_availability,
 )
-from app.services.scraping.partner_detector import PartnerDetector
 from app.services.scraping.shops.exe_ua import extract_exe_canvas
 from app.services.scraping.shops.parser_ua import extract_parser_canvas
 

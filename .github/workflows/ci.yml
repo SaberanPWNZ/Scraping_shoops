@@ -20,21 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4.2.2
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: 'pip'
-          cache-dependency-path: backend/requirements.txt
+      - name: Install ruff
+        run: pipx install ruff==0.14.6
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Lint
+        run: ruff check --output-format=github .
 
-      - name: Check formatting with black
-        run: black --check --diff .
-
-      - name: Lint with flake8
-        run: flake8 app/ tests/ --max-line-length=100 --exclude=__pycache__,alembic
+      - name: Formatting
+        run: ruff format --check --diff .
 
   backend-test:
     name: Backend Tests
@@ -50,10 +43,12 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
       - name: Run tests
         env:
@@ -106,10 +101,12 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
       - name: Build schema from migrations
         run: alembic upgrade head

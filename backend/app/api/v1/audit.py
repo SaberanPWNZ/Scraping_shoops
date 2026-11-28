@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 
@@ -31,13 +30,13 @@ def _serialize(row) -> dict:
 
 
 @router.get("")
-async def listAuditLogs(
-    user_id: Optional[int] = None,
-    action: Optional[str] = None,
-    resource_type: Optional[str] = None,
-    date_from: Optional[datetime] = Query(None, alias="from"),
-    date_to: Optional[datetime] = Query(None, alias="to"),
-    q: Optional[str] = None,
+async def list_audit_logs(
+    user_id: int | None = None,
+    action: str | None = None,
+    resource_type: str | None = None,
+    date_from: datetime | None = Query(None, alias="from"),
+    date_to: datetime | None = Query(None, alias="to"),
+    q: str | None = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     service: AuditService = Depends(get_audit_service),

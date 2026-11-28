@@ -1,7 +1,7 @@
 import logging
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Callable, Optional
 
 from app.core.config import settings
 from app.domain.models.item import ItemPriceHistory
@@ -33,7 +33,7 @@ _FAILURE_MESSAGES = {
 }
 
 
-def _confirmed_availability(link, current: Optional[bool], seen: bool) -> bool:
+def _confirmed_availability(link, current: bool | None, seen: bool) -> bool:
     # Shops briefly show the opposite status; a change counts only once it repeats.
     if current is None or seen == current:
         link.pending_available, link.pending_available_count = None, 0
@@ -50,7 +50,7 @@ class LinkScrapeService:
     def __init__(
         self,
         bus,
-        tracked_urls: Optional[TrackedUrlService] = None,
+        tracked_urls: TrackedUrlService | None = None,
         scraper_factory: Callable = default_scraper,
         uow_factory: Callable[[], UnitOfWork] = UnitOfWork,
     ):
@@ -140,8 +140,8 @@ class LinkScrapeService:
     async def _current_price(self, uow, link):
         return await uow.prices.get_by_item_and_partner(link.item_id, link.partner_id)
 
-    async def _save(self, uow, link, existing, price: Optional[Decimal], is_available: bool):
-        now = datetime.now(timezone.utc)
+    async def _save(self, uow, link, existing, price: Decimal | None, is_available: bool):
+        now = datetime.now(UTC)
         link.last_attempt_at = now
         link.last_success_at = now
         link.last_error = None
@@ -191,7 +191,7 @@ class LinkScrapeService:
             await self._bus.publish(RrpCrossed(context, price, below=False))
 
     async def _record_failure(self, uow, link, reason: str, count: bool = True) -> None:
-        link.last_attempt_at = datetime.now(timezone.utc)
+        link.last_attempt_at = datetime.now(UTC)
         link.last_error = reason[:300]
         if count:
             link.consecutive_failures = (link.consecutive_failures or 0) + 1

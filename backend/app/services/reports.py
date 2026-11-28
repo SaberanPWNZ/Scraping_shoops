@@ -1,7 +1,7 @@
 import logging
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from html import escape as _esc
-from typing import Awaitable, Callable
 
 from app.core.config import settings
 from app.infrastructure.unit_of_work import UnitOfWork

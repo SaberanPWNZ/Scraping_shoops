@@ -1,15 +1,15 @@
+import builtins
 import re
-from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Tuple
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import settings
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTask
 from app.domain.models.partner import Partner
 from app.infrastructure.unit_of_work import UnitOfWork
-from app.services.scrape_queue import ScrapeQueue
 from app.services.errors import ConflictError, NotFoundError
+from app.services.scrape_queue import ScrapeQueue
 
-LinkRow = Tuple[ItemPartnerLink, Item, Optional[ItemPrice]]
+LinkRow = tuple[ItemPartnerLink, Item, ItemPrice | None]
 
 
 def slugify(name: str) -> str:
@@ -23,7 +23,7 @@ class PartnerService:
         self._uow = uow
         self._queue = queue
 
-    async def list(self) -> List[Partner]:
+    async def list(self) -> list[Partner]:
         return await self._uow.partners.list_by_name()
 
     async def get(self, partner_id: int) -> Partner:
@@ -38,11 +38,11 @@ class PartnerService:
             raise NotFoundError("Partner not found")
         return partner
 
-    async def detail(self, slug: str) -> Tuple[Partner, List[LinkRow]]:
+    async def detail(self, slug: str) -> tuple[Partner, builtins.list[LinkRow]]:
         partner = await self.get_by_slug(slug)
         return partner, await self._uow.links.active_for_partner(partner.id)
 
-    async def create(self, name: str, web_site: Optional[str]) -> Partner:
+    async def create(self, name: str, web_site: str | None) -> Partner:
         slug = slugify(name)
         if await self._uow.partners.get_by_slug(slug):
             raise ConflictError("Partner with this name already exists")
@@ -75,7 +75,7 @@ class PartnerService:
         await self._uow.commit()
 
     async def create_link(
-        self, partner_id: int, item_id: int, url: str, article: Optional[str]
+        self, partner_id: int, item_id: int, url: str, article: str | None
     ) -> ItemPartnerLink:
         await self.get(partner_id)
         item = await self._uow.items.get_by_id(item_id)
@@ -100,7 +100,7 @@ class PartnerService:
         return link
 
     async def _ensure_article_free(
-        self, item_id: int, partner_id: int, article: Optional[str], link_id: Optional[int] = None
+        self, item_id: int, partner_id: int, article: str | None, link_id: int | None = None
     ) -> None:
         if not article:
             return
@@ -115,7 +115,7 @@ class PartnerService:
         return link
 
     async def update_link(
-        self, link_id: int, url: Optional[str], article: Optional[str]
+        self, link_id: int, url: str | None, article: str | None
     ) -> ItemPartnerLink:
         link = await self._get_link(link_id)
         url_changed = url is not None and url != link.partner_url
@@ -143,8 +143,8 @@ class PartnerService:
         await self._uow.links.remove(link)
         await self._uow.commit()
 
-    async def problem_links(self) -> List[Tuple[ItemPartnerLink, Item, Partner]]:
-        stale_before = datetime.now(timezone.utc) - timedelta(hours=settings.LINK_STALE_HOURS)
+    async def problem_links(self) -> builtins.list[tuple[ItemPartnerLink, Item, Partner]]:
+        stale_before = datetime.now(UTC) - timedelta(hours=settings.LINK_STALE_HOURS)
         return await self._uow.links.problems(stale_before)
 
     async def queue_scrape(self, partner_id: int, user_id: int) -> int:
@@ -159,7 +159,7 @@ class PartnerService:
                 status="completed",
                 created_by_id=user_id,
                 items_found=len(link_ids),
-                completed_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(UTC),
             )
         )
         await self._uow.commit()

@@ -1,9 +1,7 @@
 import json
 import logging
-from typing import Optional
 
 from scrapling import Selector
-
 
 from app.services.scraping.product_scraper import (
     ScrapedProduct,
@@ -15,7 +13,7 @@ from app.services.scraping.shops.base import HtmlShopStrategy
 logger = logging.getLogger(__name__)
 
 
-def extract_wo_css(html: str) -> Optional[ScrapedProduct]:
+def extract_wo_css(html: str) -> ScrapedProduct | None:
     try:
         page = Selector(html)
         if page.css('[class*="PriceAndBuyTellMe"]').first:

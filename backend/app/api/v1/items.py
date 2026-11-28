@@ -3,7 +3,6 @@ import csv
 import io
 import json
 from datetime import datetime
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
@@ -26,51 +25,51 @@ router = APIRouter()
 class ItemListOut(BaseModel):
     id: int
     name: str
-    article: Optional[str] = None
-    brand: Optional[str] = None
-    ean: Optional[str] = None
-    rrp_price: Optional[float] = None
-    status: Optional[str] = None
-    any_available: Optional[bool] = None
+    article: str | None = None
+    brand: str | None = None
+    ean: str | None = None
+    rrp_price: float | None = None
+    status: str | None = None
+    any_available: bool | None = None
     partner_link_count: int = 0
-    device_type: Optional[str] = None
+    device_type: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class PartnerPriceOut(BaseModel):
-    link_id: Optional[int] = None
+    link_id: int | None = None
     partner_id: int
     partner_name: str
     partner_slug: str
-    price: Optional[float] = None
+    price: float | None = None
     is_available: bool = False
-    partner_url: Optional[str] = None
-    partner_article: Optional[str] = None
-    last_checked: Optional[datetime] = None
-    health: Optional[str] = None
-    last_attempt_at: Optional[datetime] = None
-    last_success_at: Optional[datetime] = None
-    last_error: Optional[str] = None
+    partner_url: str | None = None
+    partner_article: str | None = None
+    last_checked: datetime | None = None
+    health: str | None = None
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    last_error: str | None = None
     consecutive_failures: int = 0
 
 
 class ItemDetailOut(BaseModel):
     id: int
     name: str
-    description: Optional[str] = None
-    original_url: Optional[str] = None
-    image_url: Optional[str] = None
-    category: Optional[str] = None
-    brand: Optional[str] = None
-    model: Optional[str] = None
-    article: Optional[str] = None
-    rrp_price: Optional[float] = None
-    status: Optional[str] = None
-    ean: Optional[str] = None
-    warranty: Optional[str] = None
-    device_type: Optional[str] = None
-    partner_prices: List[PartnerPriceOut]
+    description: str | None = None
+    original_url: str | None = None
+    image_url: str | None = None
+    category: str | None = None
+    brand: str | None = None
+    model: str | None = None
+    article: str | None = None
+    rrp_price: float | None = None
+    status: str | None = None
+    ean: str | None = None
+    warranty: str | None = None
+    device_type: str | None = None
+    partner_prices: list[PartnerPriceOut]
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -86,18 +85,18 @@ class PriceHistoryPointOut(BaseModel):
 class PartnerInsight(BaseModel):
     partner_id: int
     partner_name: str
-    min_30d: Optional[float] = None
-    avg_90d: Optional[float] = None
-    current_price: Optional[float] = None
+    min_30d: float | None = None
+    avg_90d: float | None = None
+    current_price: float | None = None
     below_avg_90d: bool = False
 
 
 class PriceInsightsOut(BaseModel):
-    partners: List[PartnerInsight]
+    partners: list[PartnerInsight]
 
 
 class BulkScrapeIn(BaseModel):
-    item_ids: List[int] = []
+    item_ids: list[int] = []
 
 
 def _list_out(item: Item) -> ItemListOut:
@@ -177,7 +176,7 @@ def _dumping_csv_row(row) -> list:
     ]
 
 
-@router.get("/", response_model=List[ItemListOut])
+@router.get("/", response_model=list[ItemListOut])
 async def list_items(
     skip: int = 0,
     limit: int = 100,
@@ -196,7 +195,7 @@ async def create_item(
     return await service.create(item_data)
 
 
-@router.get("/device-types", response_model=List[str])
+@router.get("/device-types", response_model=list[str])
 async def list_device_types(
     current_user: User = Depends(get_current_user),
     service: ItemService = Depends(get_item_service),
@@ -204,7 +203,7 @@ async def list_device_types(
     return await service.device_types()
 
 
-@router.get("/search", response_model=List[ItemListOut])
+@router.get("/search", response_model=list[ItemListOut])
 async def search_items(
     name: str = Query(..., min_length=1),
     limit: int = 100,
@@ -264,8 +263,8 @@ async def scrape_bulk_items(
 async def scrape_progress_sse(token: str = Query(...)):
     try:
         verify_token_type(decode_token(token), "access")
-    except Exception:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
+    except Exception as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token") from exc
 
     progress = ScrapeProgress()
 
@@ -332,7 +331,7 @@ async def delete_item(
     await service.delete(item_id)
 
 
-@router.get("/{item_id}/price-history", response_model=List[PriceHistoryPointOut])
+@router.get("/{item_id}/price-history", response_model=list[PriceHistoryPointOut])
 async def get_item_price_history(
     item_id: int,
     days: int = Query(default=90, ge=1, le=365),

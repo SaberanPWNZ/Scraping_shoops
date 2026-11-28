@@ -1,7 +1,7 @@
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
-from typing import Callable
 
 from app.domain.models.partner import ProductData
 from app.infrastructure.unit_of_work import UnitOfWork

@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -179,7 +179,7 @@ def testTokenUserIdRejectsGarbage():
 @pytest.mark.asyncio
 async def testBlockIpCommitsThenCachesWithTtl():
     uow = FakeUow()
-    expires = datetime.now(timezone.utc) + timedelta(hours=1)
+    expires = datetime.now(UTC) + timedelta(hours=1)
 
     with patch("app.services.ip_block_service._cache_block", new_callable=AsyncMock) as cache:
         entry = await IPBlockService(uow).block("203.0.113.7", "spam", 1, expires)
@@ -192,16 +192,18 @@ async def testBlockIpCommitsThenCachesWithTtl():
 @pytest.mark.asyncio
 async def testUnblockUnknownIpIsNotFound():
     uow = FakeUow()
-    with patch("app.services.ip_block_service._uncache_block", new_callable=AsyncMock) as uncache:
-        with pytest.raises(NotFoundError):
-            await IPBlockService(uow).unblock("203.0.113.7")
+    with (
+        patch("app.services.ip_block_service._uncache_block", new_callable=AsyncMock) as uncache,
+        pytest.raises(NotFoundError),
+    ):
+        await IPBlockService(uow).unblock("203.0.113.7")
     uncache.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def testSyncCacheSkipsExpiredBlocks():
     uow = FakeUow()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     uow.blocked_ips.all = AsyncMock(
         return_value=[
             SimpleNamespace(ip_address="1.1.1.1", expires_at=None),
@@ -303,9 +305,9 @@ async def testSheetImportAggregatesAllSheets():
 @pytest.mark.asyncio
 async def testPriceCheckStatusFindsOldestLink():
     uow = FakeUow()
-    oldest = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    oldest = datetime(2026, 1, 1, tzinfo=UTC)
     uow.links.count_active = AsyncMock(return_value=12)
-    uow.prices.check_bounds = AsyncMock(return_value=(datetime.now(timezone.utc), oldest))
+    uow.prices.check_bounds = AsyncMock(return_value=(datetime.now(UTC), oldest))
     uow.prices.checked_at = AsyncMock(
         return_value=(SimpleNamespace(item_id=1, partner_id=2), "Wacom", "Rozetka")
     )
@@ -361,7 +363,7 @@ def testWebhookOutAcceptsModelTimestamps():
     from app.api.v1.webhooks import WebhookOut
     from app.domain.models.webhook import Webhook
 
-    created = datetime(2026, 11, 26, 9, 0, tzinfo=timezone.utc)
+    created = datetime(2026, 11, 26, 9, 0, tzinfo=UTC)
     hook = Webhook(
         id=1,
         url="https://a.example/hook",

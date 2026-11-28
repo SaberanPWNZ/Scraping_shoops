@@ -1,12 +1,12 @@
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from decimal import Decimal
-from typing import Dict, Iterable, List
 
 from app.core.config import settings
 from app.services.scraping.product_scraper import FALLBACK_EXTRACTORS
 
 
-def _unknown_status(links: list) -> List[str]:
+def _unknown_status(links: list) -> list[str]:
     seen = [link for link in links if link.last_availability]
     unknown = sum(1 for link in seen if link.last_availability == "unknown")
     if (
@@ -18,7 +18,7 @@ def _unknown_status(links: list) -> List[str]:
     return []
 
 
-def _fallback_extractor(links: list) -> List[str]:
+def _fallback_extractor(links: list) -> list[str]:
     counts = Counter(link.last_extractor for link in links if link.last_extractor)
     if not counts:
         return []
@@ -35,8 +35,8 @@ def _fallback_extractor(links: list) -> List[str]:
     return []
 
 
-def _shared_prices(prices: list) -> List[str]:
-    rrps_by_price: Dict[Decimal, list] = defaultdict(list)
+def _shared_prices(prices: list) -> list[str]:
+    rrps_by_price: dict[Decimal, list] = defaultdict(list)
     for price, _, rrp in prices:
         if price and rrp:
             rrps_by_price[price].append(rrp)
@@ -50,7 +50,7 @@ def _shared_prices(prices: list) -> List[str]:
     return found
 
 
-def _rrp_outliers(prices: list) -> List[str]:
+def _rrp_outliers(prices: list) -> list[str]:
     low, high = settings.SCRAPE_QUALITY_RRP_RANGE_LOW, settings.SCRAPE_QUALITY_RRP_RANGE_HIGH
     checked = [(float(p), float(rrp)) for p, available, rrp in prices if available and p and rrp]
     outside = sum(1 for p, rrp in checked if not low * rrp <= p <= high * rrp)
@@ -64,9 +64,9 @@ def _rrp_outliers(prices: list) -> List[str]:
 
 
 def summarize_extraction_quality(
-    links_by_shop: Dict[str, list], price_rows: Iterable[tuple]
-) -> List[dict]:
-    prices_by_shop: Dict[str, list] = defaultdict(list)
+    links_by_shop: dict[str, list], price_rows: Iterable[tuple]
+) -> list[dict]:
+    prices_by_shop: dict[str, list] = defaultdict(list)
     for shop, price, available, rrp in price_rows:
         prices_by_shop[shop].append((price, available, rrp))
 

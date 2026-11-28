@@ -1,9 +1,8 @@
 import logging
-from typing import Optional
 
 from app.core.security import decode_token
 from app.infrastructure.unit_of_work import UnitOfWork
-from app.services.audit_service import AuditService, parsePayload, shouldLog
+from app.services.audit_service import AuditService, parse_payload, should_log
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +21,7 @@ class AuditMiddleware:
         method = scope.get("method", "")
         path = scope.get("path", "")
 
-        if not shouldLog(method, path):
+        if not should_log(method, path):
             await self.app(scope, receive, send)
             return
 
@@ -73,7 +72,7 @@ class AuditMiddleware:
                         method=method,
                         path=path,
                         status_code=status_code["value"],
-                        payload=parsePayload(body_bytes),
+                        payload=parse_payload(body_bytes),
                         query=query_bytes.decode("latin-1") if query_bytes else None,
                         ip_address=ip,
                         user_agent=headers.get("user-agent"),
@@ -82,7 +81,7 @@ class AuditMiddleware:
                 logger.warning("audit middleware failed: %s", exc)
 
 
-def _token_user_id(auth: Optional[str]) -> Optional[int]:
+def _token_user_id(auth: str | None) -> int | None:
     if not auth or not auth.lower().startswith("bearer "):
         return None
     try:

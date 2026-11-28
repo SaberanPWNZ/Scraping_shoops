@@ -150,10 +150,10 @@ async def testImportUpdatesItemWhoseArticleDiffersOnlyInCase():
 def testTestsIgnoreCredentialsFromDotEnvInWorkingDirectory(tmp_path):
     (tmp_path / ".env").write_text("TELEGRAM_BOT_TOKEN=real-token\nDEBUG=True\n")
     probe = (
-        "import sys; sys.path.insert(0, %r); sys.path.insert(0, %r);"
+        f"import sys; sys.path.insert(0, {str(BACKEND)!r}); sys.path.insert(0, {str(BACKEND)!r});"
         "import tests.conftest; from app.core.config import settings as s;"
         "print(repr(s.TELEGRAM_BOT_TOKEN), s.DEBUG)"
-    ) % (str(BACKEND), str(BACKEND))
+    )
     env = {**os.environ, "LOG_FILE": str(tmp_path / "app.log")}
     env.pop("TELEGRAM_BOT_TOKEN", None)
     env.pop("DEBUG", None)

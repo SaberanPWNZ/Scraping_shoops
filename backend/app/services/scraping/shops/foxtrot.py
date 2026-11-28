@@ -1,10 +1,8 @@
 import logging
 import random
-from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
-
 
 from app.core.url_safety import safe_async_client
 from app.services.scraping.product_scraper import _DEFAULT_HEADERS, _USER_AGENTS, ScrapedProduct
@@ -13,7 +11,7 @@ from app.services.scraping.shops.base import HtmlShopStrategy
 logger = logging.getLogger(__name__)
 
 
-async def scrape_foxtrot(scraper, url: str) -> Optional[ScrapedProduct]:
+async def scrape_foxtrot(scraper, url: str) -> ScrapedProduct | None:
     headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
     try:
         async with safe_async_client(
@@ -59,5 +57,5 @@ class FoxtrotStrategy(HtmlShopStrategy):
     name = "foxtrot"
     domains = ("foxtrot.com.ua",)
 
-    async def scrape(self, scraper, url: str) -> Optional[ScrapedProduct]:
+    async def scrape(self, scraper, url: str) -> ScrapedProduct | None:
         return await scrape_foxtrot(scraper, url)

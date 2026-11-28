@@ -1,6 +1,5 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
-from typing import List, Optional, Tuple
 
 from sqlalchemy import String, and_, case, cast, distinct, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -24,7 +23,7 @@ class ItemRepository(BaseRepository[Item]):
     def __init__(self, db: AsyncSession):
         super().__init__(Item, db)
 
-    async def get_by_article(self, article: str) -> Optional[Item]:
+    async def get_by_article(self, article: str) -> Item | None:
         result = await self.db.execute(
             select(Item).where(article_key_sql(Item.article) == article_key(article)).limit(1)
         )
@@ -40,13 +39,13 @@ class ItemRepository(BaseRepository[Item]):
         )
         return {article_key(item.article): item for item in result.scalars().all()}
 
-    async def get_with_prices(self, item_id: int) -> Optional[Item]:
+    async def get_with_prices(self, item_id: int) -> Item | None:
         result = await self.db.execute(
             select(Item).options(selectinload(Item.prices)).where(Item.id == item_id)
         )
         return result.scalar_one_or_none()
 
-    async def search_by_name(self, name: str, limit: int = 10) -> List[Item]:
+    async def search_by_name(self, name: str, limit: int = 10) -> list[Item]:
         result = await self.db.execute(
             select(Item)
             .where(or_(Item.name.ilike(f"%{name}%"), Item.article.ilike(f"%{name}%")))
@@ -54,7 +53,7 @@ class ItemRepository(BaseRepository[Item]):
         )
         return list(result.scalars().all())
 
-    async def list_with_prices_and_links(self, skip: int, limit: int) -> List[Item]:
+    async def list_with_prices_and_links(self, skip: int, limit: int) -> list[Item]:
         result = await self.db.execute(
             select(Item)
             .options(selectinload(Item.prices), selectinload(Item.partner_links))
@@ -64,7 +63,7 @@ class ItemRepository(BaseRepository[Item]):
         )
         return list(result.scalars().all())
 
-    async def search_with_prices_and_links(self, name: str, limit: int) -> List[Item]:
+    async def search_with_prices_and_links(self, name: str, limit: int) -> list[Item]:
         result = await self.db.execute(
             select(Item)
             .options(selectinload(Item.prices), selectinload(Item.partner_links))
@@ -91,7 +90,7 @@ class ItemRepository(BaseRepository[Item]):
         )
         return result.scalar_one()
 
-    async def device_types(self) -> List[str]:
+    async def device_types(self) -> list[str]:
         result = await self.db.execute(
             select(distinct(Item.device_type))
             .where(Item.device_type.isnot(None))
@@ -104,7 +103,7 @@ class ItemPriceRepository(BaseRepository[ItemPrice]):
     def __init__(self, db: AsyncSession):
         super().__init__(ItemPrice, db)
 
-    async def get_by_item_and_partner(self, item_id: int, partner_id: int) -> Optional[ItemPrice]:
+    async def get_by_item_and_partner(self, item_id: int, partner_id: int) -> ItemPrice | None:
         result = await self.db.execute(
             select(ItemPrice).where(
                 ItemPrice.item_id == item_id, ItemPrice.partner_id == partner_id
@@ -112,7 +111,7 @@ class ItemPriceRepository(BaseRepository[ItemPrice]):
         )
         return result.scalar_one_or_none()
 
-    async def for_item(self, item_id: int) -> List[ItemPrice]:
+    async def for_item(self, item_id: int) -> list[ItemPrice]:
         result = await self.db.execute(select(ItemPrice).where(ItemPrice.item_id == item_id))
         return list(result.scalars().all())
 
@@ -181,14 +180,14 @@ class ItemPriceRepository(BaseRepository[ItemPrice]):
         )
         return list(result.all())
 
-    async def check_bounds(self) -> Tuple[Optional[datetime], Optional[datetime]]:
+    async def check_bounds(self) -> tuple[datetime | None, datetime | None]:
         result = await self.db.execute(
             select(func.max(ItemPrice.last_checked), func.min(ItemPrice.last_checked))
         )
         latest, oldest = result.one()
         return latest, oldest
 
-    async def checked_at(self, checked: datetime) -> Optional[Tuple[ItemPrice, str, str]]:
+    async def checked_at(self, checked: datetime) -> tuple[ItemPrice, str, str] | None:
         result = await self.db.execute(
             select(ItemPrice, Item.name, Partner.name)
             .join(Item, Item.id == ItemPrice.item_id)
@@ -200,10 +199,10 @@ class ItemPriceRepository(BaseRepository[ItemPrice]):
         return tuple(row) if row else None
 
     async def upsert(
-        self, item_id: int, partner_id: int, price: Optional[Decimal], is_available: bool
+        self, item_id: int, partner_id: int, price: Decimal | None, is_available: bool
     ) -> None:
         """Atomic so concurrent workers never collide on the first price; None keeps the price."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         changes = {"is_available": is_available, "last_checked": now}
         if price is not None:
             changes["price"] = price
@@ -224,7 +223,7 @@ class ItemPriceHistoryRepository(BaseRepository[ItemPriceHistory]):
     def __init__(self, db: AsyncSession):
         super().__init__(ItemPriceHistory, db)
 
-    async def since(self, item_id: int, since: datetime) -> List[Tuple[ItemPriceHistory, str]]:
+    async def since(self, item_id: int, since: datetime) -> list[tuple[ItemPriceHistory, str]]:
         result = await self.db.execute(
             select(ItemPriceHistory, Partner.name)
             .join(Partner, ItemPriceHistory.partner_id == Partner.id)
@@ -253,7 +252,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
     def __init__(self, db: AsyncSession):
         super().__init__(ItemPartnerLink, db)
 
-    async def get_by_item_and_partner(self, item_id: int, partner_id: int) -> List[ItemPartnerLink]:
+    async def get_by_item_and_partner(self, item_id: int, partner_id: int) -> list[ItemPartnerLink]:
         result = await self.db.execute(
             select(ItemPartnerLink).where(
                 ItemPartnerLink.item_id == item_id,
@@ -262,7 +261,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return list(result.scalars().all())
 
-    async def find(self, item_id: int, partner_id: int, url: str) -> Optional[ItemPartnerLink]:
+    async def find(self, item_id: int, partner_id: int, url: str) -> ItemPartnerLink | None:
         result = await self.db.execute(
             select(ItemPartnerLink)
             .where(
@@ -277,7 +276,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
 
     async def find_by_article(
         self, item_id: int, partner_id: int, article: str
-    ) -> Optional[ItemPartnerLink]:
+    ) -> ItemPartnerLink | None:
         result = await self.db.execute(
             select(ItemPartnerLink).where(
                 ItemPartnerLink.item_id == item_id,
@@ -287,7 +286,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return result.scalar_one_or_none()
 
-    async def active_ids(self, item_ids: Optional[List[int]] = None) -> List[int]:
+    async def active_ids(self, item_ids: list[int] | None = None) -> list[int]:
         query = select(ItemPartnerLink.id).where(ItemPartnerLink.is_active.is_(True))
         if item_ids is not None:
             query = query.where(ItemPartnerLink.item_id.in_(item_ids))
@@ -300,7 +299,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return result.scalar() or 0
 
-    async def active_ids_and_urls(self) -> List[Tuple[int, str]]:
+    async def active_ids_and_urls(self) -> list[tuple[int, str]]:
         result = await self.db.execute(
             select(ItemPartnerLink.id, ItemPartnerLink.partner_url).where(
                 ItemPartnerLink.is_active.is_(True)
@@ -308,7 +307,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return [tuple(row) for row in result.all()]
 
-    async def active_with_partner_name(self) -> List[Tuple[ItemPartnerLink, str]]:
+    async def active_with_partner_name(self) -> list[tuple[ItemPartnerLink, str]]:
         result = await self.db.execute(
             select(ItemPartnerLink, Partner.name)
             .join(Partner, Partner.id == ItemPartnerLink.partner_id)
@@ -316,7 +315,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return [tuple(row) for row in result.all()]
 
-    async def first_active_with_url(self, url: str) -> Optional[ItemPartnerLink]:
+    async def first_active_with_url(self, url: str) -> ItemPartnerLink | None:
         result = await self.db.execute(
             select(ItemPartnerLink)
             .where(ItemPartnerLink.partner_url == url, ItemPartnerLink.is_active.is_(True))
@@ -324,7 +323,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return result.scalar_one_or_none()
 
-    async def first_active_url(self, item_id: int, partner_id: int) -> Optional[str]:
+    async def first_active_url(self, item_id: int, partner_id: int) -> str | None:
         result = await self.db.execute(
             select(ItemPartnerLink.partner_url)
             .where(
@@ -336,7 +335,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return result.scalar()
 
-    async def active_for_item(self, item_id: int) -> List[ItemPartnerLink]:
+    async def active_for_item(self, item_id: int) -> list[ItemPartnerLink]:
         result = await self.db.execute(
             select(ItemPartnerLink).where(
                 ItemPartnerLink.item_id == item_id,
@@ -345,7 +344,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return list(result.scalars().all())
 
-    async def with_url(self, url: str) -> List[ItemPartnerLink]:
+    async def with_url(self, url: str) -> list[ItemPartnerLink]:
         result = await self.db.execute(
             select(ItemPartnerLink).where(ItemPartnerLink.partner_url == url)
         )
@@ -369,7 +368,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return (await self.db.execute(stmt)).scalar_one()
 
-    async def active_ids_for_partner(self, partner_id: int) -> List[int]:
+    async def active_ids_for_partner(self, partner_id: int) -> list[int]:
         result = await self.db.execute(
             select(ItemPartnerLink.id).where(
                 ItemPartnerLink.partner_id == partner_id,
@@ -380,7 +379,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
 
     async def active_for_partner(
         self, partner_id: int
-    ) -> List[Tuple[ItemPartnerLink, Item, Optional[ItemPrice]]]:
+    ) -> list[tuple[ItemPartnerLink, Item, ItemPrice | None]]:
         result = await self.db.execute(
             select(ItemPartnerLink, Item, ItemPrice)
             .join(Item, Item.id == ItemPartnerLink.item_id)
@@ -399,7 +398,7 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return [tuple(row) for row in result.all()]
 
-    async def problems(self, stale_before: datetime) -> List[Tuple[ItemPartnerLink, Item, Partner]]:
+    async def problems(self, stale_before: datetime) -> list[tuple[ItemPartnerLink, Item, Partner]]:
         result = await self.db.execute(
             select(ItemPartnerLink, Item, Partner)
             .join(Item, Item.id == ItemPartnerLink.item_id)
@@ -431,7 +430,7 @@ class ScrapingTaskRepository(BaseRepository[ScrapingTask]):
         )
         return result.scalar_one()
 
-    async def recent(self, skip: int, limit: int) -> List[ScrapingTask]:
+    async def recent(self, skip: int, limit: int) -> list[ScrapingTask]:
         result = await self.db.execute(
             select(ScrapingTask).order_by(ScrapingTask.created_at.desc()).offset(skip).limit(limit)
         )
@@ -439,7 +438,7 @@ class ScrapingTaskRepository(BaseRepository[ScrapingTask]):
 
     async def get_by_user(
         self, user_id: int, skip: int = 0, limit: int = 100
-    ) -> List[ScrapingTask]:
+    ) -> list[ScrapingTask]:
         result = await self.db.execute(
             select(ScrapingTask)
             .where(ScrapingTask.created_by_id == user_id)

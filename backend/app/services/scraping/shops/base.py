@@ -1,11 +1,11 @@
 import logging
-from typing import Callable, List, Optional
+from collections.abc import Callable
 
 from app.services.scraping.product_scraper import ScrapedProduct
 
 logger = logging.getLogger(__name__)
 
-Extractor = Callable[[str], Optional[ScrapedProduct]]
+Extractor = Callable[[str], ScrapedProduct | None]
 
 
 class ShopStrategy:
@@ -15,21 +15,21 @@ class ShopStrategy:
     def matches(self, domain: str) -> bool:
         return any(domain == d or domain.endswith("." + d) for d in self.domains)
 
-    async def scrape(self, scraper, url: str) -> Optional[ScrapedProduct]:
+    async def scrape(self, scraper, url: str) -> ScrapedProduct | None:
         raise NotImplementedError
 
 
 class HtmlShopStrategy(ShopStrategy):
     impersonate = False
 
-    def extractors(self, scraper) -> List[Extractor]:
+    def extractors(self, scraper) -> list[Extractor]:
         return [scraper._from_jsonld, scraper._from_css, scraper._from_meta]
 
-    async def fetch_html(self, scraper, url: str) -> Optional[str]:
+    async def fetch_html(self, scraper, url: str) -> str | None:
         html = await scraper._fetch_with_impersonation(url) if self.impersonate else None
         return html or await scraper._fetch(url)
 
-    async def scrape(self, scraper, url: str) -> Optional[ScrapedProduct]:
+    async def scrape(self, scraper, url: str) -> ScrapedProduct | None:
         html = await self.fetch_html(scraper, url)
         if not html:
             logger.warning("%s: no HTML fetched: %s", self.name, url)
@@ -39,7 +39,7 @@ class HtmlShopStrategy(ShopStrategy):
             logger.warning("%s: all extraction methods failed: %s", self.name, url)
         return result
 
-    def extract(self, scraper, html: str) -> Optional[ScrapedProduct]:
+    def extract(self, scraper, html: str) -> ScrapedProduct | None:
         for extractor in self.extractors(scraper):
             result = extractor(html)
             if result:

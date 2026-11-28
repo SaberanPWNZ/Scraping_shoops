@@ -1,16 +1,14 @@
 import asyncio
-import random
 import json
 import logging
 import os
+import random
 import tempfile
-from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
 
-
-from app.services.scraping.product_scraper import ScrapedProduct, _USER_AGENTS
+from app.services.scraping.product_scraper import _USER_AGENTS, ScrapedProduct
 from app.services.scraping.shops.base import ShopStrategy
 
 logger = logging.getLogger(__name__)
@@ -73,7 +71,7 @@ def _extract_comfy_url_key(url: str) -> str:
 _BROWSER_SEMAPHORE = asyncio.Semaphore(3)
 
 
-async def scrape_comfy(scraper, url: str) -> Optional[ScrapedProduct]:
+async def scrape_comfy(scraper, url: str) -> ScrapedProduct | None:
     url_key = _extract_comfy_url_key(url)
     sku_cache = _load_comfy_sku_cache()
     sku = sku_cache.get(url_key)
@@ -116,7 +114,7 @@ async def scrape_comfy(scraper, url: str) -> Optional[ScrapedProduct]:
     return result
 
 
-async def fetch_comfy_api(scraper, sku: str) -> Optional[ScrapedProduct]:
+async def fetch_comfy_api(scraper, sku: str) -> ScrapedProduct | None:
     try:
         payload = {
             "skus": [sku],
@@ -158,9 +156,7 @@ async def fetch_comfy_api(scraper, sku: str) -> Optional[ScrapedProduct]:
     return None
 
 
-async def fetch_with_camoufox(
-    scraper, url: str, wait_selector: Optional[str] = None
-) -> Optional[str]:
+async def fetch_with_camoufox(scraper, url: str, wait_selector: str | None = None) -> str | None:
     async with _BROWSER_SEMAPHORE:
         try:
             from camoufox.async_api import AsyncCamoufox
@@ -192,9 +188,7 @@ async def fetch_with_camoufox(
     return None
 
 
-async def fetch_with_browser(
-    scraper, url: str, wait_selector: Optional[str] = None
-) -> Optional[str]:
+async def fetch_with_browser(scraper, url: str, wait_selector: str | None = None) -> str | None:
     async with _BROWSER_SEMAPHORE:
         try:
             from playwright.async_api import async_playwright
@@ -239,5 +233,5 @@ class ComfyStrategy(ShopStrategy):
     name = "comfy"
     domains = ("comfy.ua",)
 
-    async def scrape(self, scraper, url: str) -> Optional[ScrapedProduct]:
+    async def scrape(self, scraper, url: str) -> ScrapedProduct | None:
         return await scrape_comfy(scraper, url)

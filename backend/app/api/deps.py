@@ -1,5 +1,5 @@
 from fastapi import Depends
-from app.services.user_service import UserService
+
 from app.infrastructure.unit_of_work import UnitOfWork, get_uow
 from app.services.audit_service import AuditService
 from app.services.ip_block_service import IPBlockService
@@ -10,6 +10,7 @@ from app.services.scrape_queue import ScrapeQueue
 from app.services.stats_service import StatsService
 from app.services.task_service import TaskService
 from app.services.tracking_service import TrackingService
+from app.services.user_service import UserService
 from app.services.webhook_service import WebhookService
 from app.tasks.queue import CeleryScrapeQueue
 

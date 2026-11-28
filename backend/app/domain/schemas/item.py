@@ -1,23 +1,23 @@
 from datetime import datetime
-from typing import Optional
 from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 
 class ItemBase(BaseModel):
     name: str = Field(..., max_length=255)
-    description: Optional[str] = None
-    original_url: Optional[str] = None
-    image_url: Optional[str] = None
-    category: Optional[str] = None
-    brand: Optional[str] = None
-    model: Optional[str] = None
-    article: Optional[str] = None
-    rrp_price: Optional[Decimal] = None
-    status: Optional[str] = None
-    ean: Optional[str] = None
-    warranty: Optional[str] = None
-    device_type: Optional[str] = None
+    description: str | None = None
+    original_url: str | None = None
+    image_url: str | None = None
+    category: str | None = None
+    brand: str | None = None
+    model: str | None = None
+    article: str | None = None
+    rrp_price: Decimal | None = None
+    status: str | None = None
+    ean: str | None = None
+    warranty: str | None = None
+    device_type: str | None = None
 
 
 class ItemCreate(ItemBase):
@@ -25,24 +25,24 @@ class ItemCreate(ItemBase):
 
 
 class ItemUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
-    original_url: Optional[str] = None
-    image_url: Optional[str] = None
-    category: Optional[str] = None
-    brand: Optional[str] = None
-    model: Optional[str] = None
-    article: Optional[str] = None
-    rrp_price: Optional[Decimal] = None
-    status: Optional[str] = None
-    ean: Optional[str] = None
-    warranty: Optional[str] = None
-    device_type: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
+    original_url: str | None = None
+    image_url: str | None = None
+    category: str | None = None
+    brand: str | None = None
+    model: str | None = None
+    article: str | None = None
+    rrp_price: Decimal | None = None
+    status: str | None = None
+    ean: str | None = None
+    warranty: str | None = None
+    device_type: str | None = None
 
 
 class ItemInDB(ItemBase):
     id: int
-    created_at: Optional[datetime] = None
+    created_at: datetime | None = None
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -77,7 +77,7 @@ class ItemPriceResponse(ItemPriceInDB):
 
 
 class ItemPartnerLinkBase(BaseModel):
-    partner_article: Optional[str] = None
+    partner_article: str | None = None
     partner_url: HttpUrl
     is_active: bool = True
 
@@ -115,9 +115,9 @@ class ScrapingTaskInDB(ScrapingTaskBase):
     status: str
     created_by_id: int
     items_found: int
-    error_message: Optional[str] = None
+    error_message: str | None = None
     created_at: datetime
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

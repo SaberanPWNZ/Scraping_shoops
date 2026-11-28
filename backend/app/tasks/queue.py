@@ -1,10 +1,8 @@
-from typing import Optional
-
 from app.tasks.worker import refresh_all_tracked_urls, scrape_item_link, scrape_product_url
 
 
 class CeleryScrapeQueue:
-    def link(self, link_id: int, run_id: Optional[str] = None) -> None:
+    def link(self, link_id: int, run_id: str | None = None) -> None:
         scrape_item_link.delay(link_id, run_id=run_id)
 
     def product_url(self, product_url_id: int) -> None:

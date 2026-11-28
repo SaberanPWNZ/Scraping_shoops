@@ -1,6 +1,7 @@
+import builtins
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Protocol, Tuple
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from app.domain.models.item import (
     Item,
@@ -13,23 +14,22 @@ from app.domain.models.item import (
 from app.domain.models.partner import Partner
 from app.domain.schemas.item import ItemCreate, ItemUpdate
 from app.infrastructure.unit_of_work import UnitOfWork
-from app.services.scrape_queue import ScrapeQueue
 from app.services.errors import ConflictError, NotFoundError
+from app.services.scrape_queue import ScrapeQueue
 
 
 class ProgressCounter(Protocol):
-    def start(self, total: int) -> str:
-        ...
+    def start(self, total: int) -> str: ...
 
 
 @dataclass(frozen=True)
 class PartnerPrice:
     partner: Partner
-    link: Optional[ItemPartnerLink]
-    price: Optional[ItemPrice]
+    link: ItemPartnerLink | None
+    price: ItemPrice | None
 
 
-def dedupe_by_article(items: List[Item]) -> List[Item]:
+def dedupe_by_article(items: list[Item]) -> list[Item]:
     """One item per article: prefer the one with prices, then the one with a status."""
     chosen: dict = {}
     for item in items:
@@ -42,9 +42,13 @@ def dedupe_by_article(items: List[Item]) -> List[Item]:
             chosen[key] = item
             continue
         has_prices, existing_has_prices = bool(item.prices), bool(existing.prices)
-        if has_prices and not existing_has_prices:
-            chosen[key] = item
-        elif has_prices == existing_has_prices and item.status and not existing.status:
+        if (
+            has_prices
+            and not existing_has_prices
+            or has_prices == existing_has_prices
+            and item.status
+            and not existing.status
+        ):
             chosen[key] = item
     return list(chosen.values())
 
@@ -61,7 +65,7 @@ class ItemService:
             raise NotFoundError("Item not found")
         return item
 
-    async def _ensure_article_free(self, article: Optional[str], item_id: Optional[int] = None):
+    async def _ensure_article_free(self, article: str | None, item_id: int | None = None):
         if not article_key(article):
             return
         other = await self._uow.items.get_by_article(article)
@@ -90,16 +94,16 @@ class ItemService:
         await self._uow.items.remove(await self.get(item_id))
         await self._uow.commit()
 
-    async def list(self, skip: int, limit: int) -> List[Item]:
+    async def list(self, skip: int, limit: int) -> list[Item]:
         return dedupe_by_article(await self._uow.items.list_with_prices_and_links(skip, limit))
 
-    async def search(self, name: str, limit: int) -> List[Item]:
+    async def search(self, name: str, limit: int) -> builtins.list[Item]:
         return dedupe_by_article(await self._uow.items.search_with_prices_and_links(name, limit))
 
-    async def device_types(self) -> List[str]:
+    async def device_types(self) -> builtins.list[str]:
         return await self._uow.items.device_types()
 
-    async def detail(self, item_id: int) -> Tuple[Item, List[PartnerPrice]]:
+    async def detail(self, item_id: int) -> tuple[Item, builtins.list[PartnerPrice]]:
         """Linked partners first (with their price, if any), then prices left without a link."""
         item = await self.get(item_id)
         prices = {p.partner_id: p for p in await self._uow.prices.for_item(item_id)}
@@ -118,14 +122,16 @@ class ItemService:
         ]
         return item, result
 
-    async def price_history(self, item_id: int, days: int) -> List[Tuple[ItemPriceHistory, str]]:
+    async def price_history(
+        self, item_id: int, days: int
+    ) -> builtins.list[tuple[ItemPriceHistory, str]]:
         await self.get(item_id)
-        since = datetime.now(timezone.utc) - timedelta(days=days)
+        since = datetime.now(UTC) - timedelta(days=days)
         return await self._uow.item_history.since(item_id, since)
 
-    async def price_insights(self, item_id: int) -> List[dict]:
+    async def price_insights(self, item_id: int) -> builtins.list[dict]:
         await self.get(item_id)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         min_30 = await self._uow.item_history.min_per_partner(item_id, now - timedelta(days=30))
         avg_90 = await self._uow.item_history.avg_per_partner(item_id, now - timedelta(days=90))
         current = {p.partner_id: float(p.price) for p in await self._uow.prices.for_item(item_id)}
@@ -160,11 +166,11 @@ class ItemService:
 
     async def _queue_links(
         self,
-        link_ids: List[int],
+        link_ids: builtins.list[int],
         name: str,
         url: str,
         user_id: int,
-        run_id: Optional[str] = None,
+        run_id: str | None = None,
     ) -> int:
         for link_id in link_ids:
             self._queue.link(link_id, run_id)
@@ -175,7 +181,7 @@ class ItemService:
                 status="completed",
                 created_by_id=user_id,
                 items_found=len(link_ids),
-                completed_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(UTC),
             )
         )
         await self._uow.commit()
@@ -187,7 +193,7 @@ class ItemService:
         name = "Оновити всі ціни партнерів"
         return await self._queue_links(link_ids, name, "all-links", user_id, run_id)
 
-    async def queue_items(self, item_ids: List[int], user_id: int) -> int:
+    async def queue_items(self, item_ids: builtins.list[int], user_id: int) -> int:
         link_ids = await self._uow.links.active_ids(item_ids)
         run_id = self._progress.start(len(link_ids))
         name = f"Bulk: оновити ціни {len(item_ids)} товарів"

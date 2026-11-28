@@ -1,4 +1,3 @@
-from typing import Dict, List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -79,7 +78,7 @@ class Settings(BaseSettings):
     GOOGLE_SHEET_NAMES: str = ""
     GOOGLE_SHEET_GIDS: str = ""
 
-    def insecure_settings(self) -> List[str]:
+    def insecure_settings(self) -> list[str]:
         problems = []
         key = self.SECRET_KEY
         denylist = {k.strip() for k in self.SECRET_KEY_DENYLIST.split(",") if k.strip()}
@@ -100,19 +99,19 @@ class Settings(BaseSettings):
             )
 
     @property
-    def cors_origins_list(self) -> List[str]:
+    def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
     @property
-    def telegram_admin_ids_list(self) -> List[int]:
+    def telegram_admin_ids_list(self) -> list[int]:
         raw = self.TELEGRAM_ADMIN_IDS.strip().strip("[]")
         if not raw:
             return []
         return [int(i.strip()) for i in raw.split(",") if i.strip()]
 
     @property
-    def scrape_domain_intervals(self) -> Dict[str, float]:
-        result: Dict[str, float] = {}
+    def scrape_domain_intervals(self) -> dict[str, float]:
+        result: dict[str, float] = {}
         for pair in self.SCRAPE_DOMAIN_INTERVALS.split(","):
             domain, sep, value = pair.partition("=")
             if not sep:
@@ -124,7 +123,7 @@ class Settings(BaseSettings):
         return result
 
     @property
-    def scrape_canary_urls(self) -> List[str]:
+    def scrape_canary_urls(self) -> list[str]:
         return [u.strip() for u in self.SCRAPE_CANARY_URLS.split(",") if u.strip()]
 
     @property

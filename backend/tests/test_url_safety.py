@@ -42,15 +42,19 @@ def testValidateUrlSyntaxAcceptsShopUrl():
 
 
 def testValidatePublicUrlRejectsHostResolvingToPrivateIp():
-    with patch("app.core.url_safety._resolve", return_value=["172.18.0.3"]):
-        with pytest.raises(UnsafeURLError):
-            validate_public_url("https://evil.example.com/")
+    with (
+        patch("app.core.url_safety._resolve", return_value=["172.18.0.3"]),
+        pytest.raises(UnsafeURLError),
+    ):
+        validate_public_url("https://evil.example.com/")
 
 
 def testValidatePublicUrlRejectsIfAnyAddressIsPrivate():
-    with patch("app.core.url_safety._resolve", return_value=["93.184.216.34", "10.0.0.1"]):
-        with pytest.raises(UnsafeURLError):
-            validate_public_url("https://mixed.example.com/")
+    with (
+        patch("app.core.url_safety._resolve", return_value=["93.184.216.34", "10.0.0.1"]),
+        pytest.raises(UnsafeURLError),
+    ):
+        validate_public_url("https://mixed.example.com/")
 
 
 async def testSafeClientBlocksRedirectToInternalHost():
@@ -68,9 +72,11 @@ async def testSafeClientBlocksRedirectToInternalHost():
         ) as client:
             await client.get("https://shop.example.com/p/1")
 
-    with patch("app.core.url_safety._resolve", side_effect=resolve):
-        with pytest.raises(UnsafeRequestError):
-            await run()
+    with (
+        patch("app.core.url_safety._resolve", side_effect=resolve),
+        pytest.raises(UnsafeRequestError),
+    ):
+        await run()
 
 
 async def testScrapeRefusesUnsafeUrlWithoutFetching():

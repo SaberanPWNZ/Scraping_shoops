@@ -1,11 +1,10 @@
 import asyncio
 import json
+import logging
 import random
 import re
-import logging
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -89,10 +88,10 @@ class FailureKind(str, Enum):
 class FetchFailure:
     kind: FailureKind
     detail: str
-    status: Optional[int] = None
+    status: int | None = None
 
 
-def _classify_status(status: int) -> Optional[FailureKind]:
+def _classify_status(status: int) -> FailureKind | None:
     if status in (404, 410):
         return FailureKind.NOT_FOUND
     if status in (401, 403):
@@ -107,13 +106,13 @@ def _classify_status(status: int) -> Optional[FailureKind]:
 @dataclass
 class ScrapedProduct:
     title: str
-    price: Optional[float] = None
-    rrp_price: Optional[float] = None
-    article: Optional[str] = None
-    ean: Optional[str] = None
-    availability: Optional[str] = None
-    image_url: Optional[str] = None
-    description: Optional[str] = None
+    price: float | None = None
+    rrp_price: float | None = None
+    article: str | None = None
+    ean: str | None = None
+    availability: str | None = None
+    image_url: str | None = None
+    description: str | None = None
     raw_data: dict = field(default_factory=dict)
 
 
@@ -160,7 +159,7 @@ def _price_specs(offer: dict) -> list:
     ]
 
 
-def _clean_price(value) -> Optional[float]:
+def _clean_price(value) -> float | None:
     if value is None:
         return None
     if isinstance(value, (int, float)):
@@ -190,7 +189,7 @@ def _offer_type(item: dict) -> set:
     return {str(x).lower() for x in (t if isinstance(t, list) else [t]) if x}
 
 
-def _offered_variant(group: dict) -> Optional[dict]:
+def _offered_variant(group: dict) -> dict | None:
     # Only the variant shown on the page carries offers; the other variants are bare links.
     for variant in group.get("hasVariant") or []:
         if isinstance(variant, dict) and variant.get("offers"):
@@ -198,7 +197,7 @@ def _offered_variant(group: dict) -> Optional[dict]:
     return None
 
 
-def _pick_offer(offers: list, product_url: Optional[str] = None) -> Optional[dict]:
+def _pick_offer(offers: list, product_url: str | None = None) -> dict | None:
     """The page's own offer, not the cheapest: marketplaces list other sellers and products too."""
     offers = [o for o in offers if isinstance(o, dict)]
     if not offers:
@@ -234,9 +233,9 @@ class ProductScraper:
         self._timeout = timeout
         self._max_retries = max_retries
         self._domain_last_request: dict[str, float] = {}
-        self.last_failure: Optional[FetchFailure] = None
+        self.last_failure: FetchFailure | None = None
 
-    def _note_failure(self, kind: FailureKind, detail: str, status: Optional[int] = None) -> None:
+    def _note_failure(self, kind: FailureKind, detail: str, status: int | None = None) -> None:
         self.last_failure = FetchFailure(kind, detail, status)
 
     def _note_status(self, url: str, status: int) -> bool:
@@ -295,7 +294,7 @@ class ProductScraper:
             )
         )
 
-    async def scrape(self, url: str) -> Optional[ScrapedProduct]:
+    async def scrape(self, url: str) -> ScrapedProduct | None:
         from app.services.scraping.rate_limiter import clear_domain_penalty, penalize_domain
 
         self.last_failure = None
@@ -316,7 +315,7 @@ class ProductScraper:
             penalize_domain(url)
         return None
 
-    async def _scrape(self, url: str) -> Optional[ScrapedProduct]:
+    async def _scrape(self, url: str) -> ScrapedProduct | None:
         from app.services.scraping.shops.registry import get_strategy
 
         strategy = get_strategy(url)
@@ -324,7 +323,7 @@ class ProductScraper:
         await self._domain_delay(url)
         return await strategy.scrape(self, url)
 
-    async def _fetch_with_impersonation(self, url: str) -> Optional[str]:
+    async def _fetch_with_impersonation(self, url: str) -> str | None:
         try:
             from curl_cffi.requests import AsyncSession
 
@@ -346,7 +345,7 @@ class ProductScraper:
             self._note_failure(FailureKind.TRANSIENT, type(e).__name__)
         return None
 
-    async def _fetch(self, url: str) -> Optional[str]:
+    async def _fetch(self, url: str) -> str | None:
         headers = {**_DEFAULT_HEADERS, "User-Agent": random.choice(_USER_AGENTS)}
         for attempt in range(self._max_retries):
             try:
@@ -384,7 +383,7 @@ class ProductScraper:
                 await asyncio.sleep(random.uniform(1.0, 2.0))
         return None
 
-    def _from_jsonld(self, html: str) -> Optional[ScrapedProduct]:
+    def _from_jsonld(self, html: str) -> ScrapedProduct | None:
         try:
             page = Selector(html)
             for script in page.css('script[type="application/ld+json"]'):
@@ -413,7 +412,7 @@ class ProductScraper:
             logger.error("JSON-LD extraction failed: %s", e)
         return None
 
-    def _parse_jsonld(self, data: dict) -> Optional[ScrapedProduct]:
+    def _parse_jsonld(self, data: dict) -> ScrapedProduct | None:
         title = data.get("name") or ""
         if not title:
             return None
@@ -491,7 +490,7 @@ class ProductScraper:
             raw_data=data,
         )
 
-    def _from_meta(self, html: str) -> Optional[ScrapedProduct]:
+    def _from_meta(self, html: str) -> ScrapedProduct | None:
         try:
             page = Selector(html)
 
@@ -525,7 +524,7 @@ class ProductScraper:
             logger.error("Meta extraction failed: %s", e)
         return None
 
-    def _from_css(self, html: str) -> Optional[ScrapedProduct]:
+    def _from_css(self, html: str) -> ScrapedProduct | None:
         try:
             page = Selector(html)
 

@@ -1,7 +1,6 @@
 import json
 import logging
 import re
-from typing import List, Optional, Tuple
 
 from app.domain.models.audit_log import AuditLog
 from app.infrastructure.repositories.audit_repository import AuditFilter
@@ -23,14 +22,14 @@ _API_PREFIX_RE = re.compile(r"^/api/v\d+")
 _RESOURCE_RE = re.compile(r"^/(?P<resource>[a-z_-]+)(?:/(?P<resource_id>\d+))?(?:/(?P<sub>.*))?")
 
 
-def shouldLog(method: str, path: str) -> bool:
+def should_log(method: str, path: str) -> bool:
     if method.upper() not in _LOGGED_METHODS:
         return False
     cleaned = _API_PREFIX_RE.sub("", path) or path
     return not any(cleaned.startswith(prefix) for prefix in _SKIP_PATH_PREFIXES)
 
 
-def deriveAction(method: str, path: str) -> Tuple[str, Optional[str], Optional[int]]:
+def derive_action(method: str, path: str) -> tuple[str, str | None, int | None]:
     cleaned = _API_PREFIX_RE.sub("", path) or path
     match = _RESOURCE_RE.match(cleaned)
     if not match:
@@ -50,17 +49,17 @@ def deriveAction(method: str, path: str) -> Tuple[str, Optional[str], Optional[i
     return action, resource, int(resource_id) if resource_id else None
 
 
-def maskPayload(data):
+def mask_payload(data):
     if isinstance(data, dict):
         return {
-            k: ("***" if k.lower() in _SENSITIVE_KEYS else maskPayload(v)) for k, v in data.items()
+            k: ("***" if k.lower() in _SENSITIVE_KEYS else mask_payload(v)) for k, v in data.items()
         }
     if isinstance(data, list):
-        return [maskPayload(v) for v in data]
+        return [mask_payload(v) for v in data]
     return data
 
 
-def parsePayload(body: bytes) -> Optional[dict]:
+def parse_payload(body: bytes) -> dict | None:
     if not body:
         return None
     try:
@@ -70,7 +69,7 @@ def parsePayload(body: bytes) -> Optional[dict]:
             text += "...[truncated]"
         try:
             data = json.loads(text)
-            return {"json": maskPayload(data)}
+            return {"json": mask_payload(data)}
         except json.JSONDecodeError:
             return {"raw": text}
     except Exception as exc:
@@ -82,27 +81,27 @@ class AuditService:
     def __init__(self, uow: UnitOfWork):
         self._uow = uow
 
-    async def search(self, f: AuditFilter, skip: int, limit: int) -> Tuple[List[AuditLog], int]:
+    async def search(self, f: AuditFilter, skip: int, limit: int) -> tuple[list[AuditLog], int]:
         return await self._uow.audit_logs.search(f, skip, limit)
 
-    async def user_email(self, user_id: int) -> Optional[str]:
+    async def user_email(self, user_id: int) -> str | None:
         user = await self._uow.users.get_by_id(user_id)
         return user.email if user else None
 
     async def record(
         self,
         *,
-        user_id: Optional[int],
-        user_email: Optional[str],
+        user_id: int | None,
+        user_email: str | None,
         method: str,
         path: str,
         status_code: int,
-        payload: Optional[dict],
-        query: Optional[str],
-        ip_address: Optional[str],
-        user_agent: Optional[str],
+        payload: dict | None,
+        query: str | None,
+        ip_address: str | None,
+        user_agent: str | None,
     ) -> None:
-        action, resource_type, resource_id = deriveAction(method, path)
+        action, resource_type, resource_id = derive_action(method, path)
         self._uow.audit_logs.add(
             AuditLog(
                 user_id=user_id,

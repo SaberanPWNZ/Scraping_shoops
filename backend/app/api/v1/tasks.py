@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict
@@ -20,10 +19,10 @@ class TaskOut(BaseModel):
     url: str
     status: str
     items_found: int
-    error_message: Optional[str] = None
-    details_json: Optional[dict] = None
+    error_message: str | None = None
+    details_json: dict | None = None
     created_at: datetime
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -39,7 +38,7 @@ class ImportResult(BaseModel):
     created: int
     updated: int
     skipped: int
-    errors: List[str]
+    errors: list[str]
 
 
 class ScheduleItemOut(BaseModel):
@@ -52,16 +51,16 @@ class OldestLinkInfo(BaseModel):
     item_name: str
     partner_name: str
     url: str
-    last_checked: Optional[datetime] = None
+    last_checked: datetime | None = None
 
 
 class ScheduleOut(BaseModel):
     beat_active: bool
-    schedules: List[ScheduleItemOut]
+    schedules: list[ScheduleItemOut]
     total_links: int
-    last_price_check: Optional[datetime] = None
-    oldest_price_check: Optional[datetime] = None
-    oldest_link: Optional[OldestLinkInfo] = None
+    last_price_check: datetime | None = None
+    oldest_price_check: datetime | None = None
+    oldest_link: OldestLinkInfo | None = None
 
 
 class ScrapeProgress(BaseModel):
@@ -70,7 +69,7 @@ class ScrapeProgress(BaseModel):
     active: bool
 
 
-@router.get("/", response_model=List[TaskOut])
+@router.get("/", response_model=list[TaskOut])
 async def list_tasks(
     skip: int = 0,
     limit: int = 50,

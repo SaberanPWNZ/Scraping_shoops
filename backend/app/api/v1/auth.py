@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+
+from app.api.deps import get_user_service
 from app.core.security import create_access_token, create_refresh_token
 from app.domain.schemas.user import Token, UserCreate, UserResponse
 from app.services import login_throttle
-from app.services.user_service import UserService
-from app.api.deps import get_user_service
 from app.services.notifications.bus import get_event_bus
 from app.services.notifications.events import UserRegistered
+from app.services.user_service import UserService
 
 router = APIRouter()
 
@@ -92,7 +93,7 @@ async def refresh_token(refresh_token: str, user_service: UserService = Depends(
             "token_type": "bearer",
         }
 
-    except Exception:
+    except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
-        )
+        ) from exc

@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -9,9 +8,9 @@ class LinkContext:
     item_name: str
     partner_id: int
     partner_name: str
-    article: Optional[str]
+    article: str | None
     url: str
-    rrp: Optional[Decimal] = None
+    rrp: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -40,7 +39,7 @@ class RrpCrossed:
 @dataclass(frozen=True)
 class PriceRejected:
     url: str
-    old_price: Optional[Decimal]
+    old_price: Decimal | None
     new_price: Decimal
     invalid: bool
 
@@ -72,5 +71,5 @@ class TrackedUrlFailed:
 @dataclass(frozen=True)
 class UserRegistered:
     email: str
-    name: Optional[str]
-    phone: Optional[str]
+    name: str | None
+    phone: str | None

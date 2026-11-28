@@ -1,17 +1,19 @@
-from typing import Generic, TypeVar, Type, Optional, List, Dict, Any
+from typing import Any, Generic, TypeVar
+
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.database import Base
 
 ModelType = TypeVar("ModelType", bound=Base)
 
 
 class BaseRepository(Generic[ModelType]):
-    def __init__(self, model: Type[ModelType], db: AsyncSession):
+    def __init__(self, model: type[ModelType], db: AsyncSession):
         self.model = model
         self.db = db
 
-    async def get_by_id(self, id: int) -> Optional[ModelType]:
+    async def get_by_id(self, id: int) -> ModelType | None:
         return await self.db.get(self.model, id)
 
     def add(self, obj: ModelType) -> ModelType:
@@ -22,8 +24,8 @@ class BaseRepository(Generic[ModelType]):
         await self.db.delete(obj)
 
     async def get_all(
-        self, skip: int = 0, limit: int = 100, filters: Optional[Dict[str, Any]] = None
-    ) -> List[ModelType]:
+        self, skip: int = 0, limit: int = 100, filters: dict[str, Any] | None = None
+    ) -> list[ModelType]:
         query = select(self.model)
 
         if filters:
@@ -35,14 +37,14 @@ class BaseRepository(Generic[ModelType]):
         result = await self.db.execute(query)
         return list(result.scalars().all())
 
-    async def create(self, obj_in: Dict[str, Any]) -> ModelType:
+    async def create(self, obj_in: dict[str, Any]) -> ModelType:
         db_obj = self.model(**obj_in)
         self.db.add(db_obj)
         await self.db.flush()
         await self.db.refresh(db_obj)
         return db_obj
 
-    async def update(self, id: int, obj_in: Dict[str, Any]) -> Optional[ModelType]:
+    async def update(self, id: int, obj_in: dict[str, Any]) -> ModelType | None:
         obj_in = {k: v for k, v in obj_in.items() if v is not None}
 
         if not obj_in:
@@ -57,7 +59,7 @@ class BaseRepository(Generic[ModelType]):
         await self.db.flush()
         return result.rowcount > 0
 
-    async def count(self, filters: Optional[Dict[str, Any]] = None) -> int:
+    async def count(self, filters: dict[str, Any] | None = None) -> int:
         query = select(func.count()).select_from(self.model)
 
         if filters:

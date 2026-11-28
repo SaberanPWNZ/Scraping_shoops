@@ -1,5 +1,3 @@
-from typing import List
-
 from app.services.scraping.rate_limiter import domain_of
 from app.services.scraping.shops.base import ShopStrategy
 from app.services.scraping.shops.comfy import ComfyStrategy
@@ -13,7 +11,7 @@ from app.services.scraping.shops.rozetka import RozetkaStrategy
 from app.services.scraping.shops.telemart import TelemartStrategy
 from app.services.scraping.shops.wo import WoStrategy
 
-_STRATEGIES: List[ShopStrategy] = [
+_STRATEGIES: list[ShopStrategy] = [
     ComfyStrategy(),
     FoxtrotStrategy(),
     MoyoStrategy(),

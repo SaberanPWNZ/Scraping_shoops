@@ -1,5 +1,4 @@
-from datetime import datetime, timedelta, timezone
-from typing import Dict, Optional
+from datetime import UTC, datetime, timedelta
 
 from app.core.config import settings
 
@@ -10,8 +9,8 @@ LINK_HEALTH_FAILING = "failing"
 LINK_HEALTH_PENDING = "pending"
 
 
-def link_health(link, now: Optional[datetime] = None) -> str:
-    now = now or datetime.now(timezone.utc)
+def link_health(link, now: datetime | None = None) -> str:
+    now = now or datetime.now(UTC)
     failures = link.consecutive_failures or 0
 
     if link.last_attempt_at is None and link.last_success_at is None:
@@ -27,7 +26,7 @@ def link_health(link, now: Optional[datetime] = None) -> str:
     return LINK_HEALTH_OK
 
 
-def summarize_shop_health(links_by_shop: Dict[str, list], now: Optional[datetime] = None) -> list:
+def summarize_shop_health(links_by_shop: dict[str, list], now: datetime | None = None) -> list:
     problems = []
     for shop, links in links_by_shop.items():
         if len(links) < settings.SHOP_ALERT_MIN_LINKS:

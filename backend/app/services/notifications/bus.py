@@ -1,6 +1,7 @@
 import logging
 from collections import defaultdict
-from typing import Any, Awaitable, Callable, Optional
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ class EventBus:
                 )
 
 
-_default_bus: Optional[EventBus] = None
+_default_bus: EventBus | None = None
 
 
 def get_event_bus() -> EventBus:

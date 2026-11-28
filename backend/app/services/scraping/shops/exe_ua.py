@@ -1,10 +1,8 @@
 import json
 import logging
 import re
-from typing import Optional
 
 from scrapling import Selector
-
 
 from app.services.scraping.product_scraper import ScrapedProduct, _normalize_availability
 from app.services.scraping.shops.base import HtmlShopStrategy
@@ -12,9 +10,10 @@ from app.services.scraping.shops.base import HtmlShopStrategy
 logger = logging.getLogger(__name__)
 
 
-def extract_exe_canvas(html: str) -> Optional[ScrapedProduct]:
+def extract_exe_canvas(html: str) -> ScrapedProduct | None:
     try:
         import io as _io
+
         import ddddocr
         import PIL.Image
 

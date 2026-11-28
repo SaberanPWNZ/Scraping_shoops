@@ -1,8 +1,9 @@
 import asyncio
+import contextlib
 import logging
 import random
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html import escape
 
 from celery import Celery
@@ -11,14 +12,14 @@ from celery.schedules import crontab
 from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.google_sheets_service import GoogleSheetsService, configured_sheets
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import get_event_bus
 from app.services.notifications.telegram import send_admins
-from app.services.scraping.errors import ScrapeEmptyError  # noqa: F401  re-exported for callers
-from app.services.scraping.rate_limiter import DomainRateLimitedError, domain_of
-from app.services.google_sheets_service import GoogleSheetsService, configured_sheets
 from app.services.reports import ReportService
 from app.services.scrape_progress import REFRESH_LOCK_KEY, ScrapeProgress
+from app.services.scraping.errors import ScrapeEmptyError  # noqa: F401  re-exported for callers
+from app.services.scraping.rate_limiter import DomainRateLimitedError, domain_of
 from app.services.tracked_url_service import TrackedUrlService, url_key
 
 setup_logging()
@@ -112,7 +113,7 @@ def scrape_product_url(self, product_url_id: int, run_id=None):
             countdown,
             exc,
         )
-        raise self.retry(exc=exc, countdown=countdown)
+        raise self.retry(exc=exc, countdown=countdown) from exc
 
 
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")
@@ -129,10 +130,8 @@ def refresh_all_tracked_urls(task_id: int = 0):
     except Exception as exc:
         logger.error("refresh_all_tracked_urls failed: %s", exc)
     finally:
-        try:
+        with contextlib.suppress(Exception):
             lock.release()
-        except Exception:
-            pass
 
 
 def _spread_schedule(jobs: list, window: int) -> list:
@@ -166,7 +165,7 @@ async def _async_refresh_all(task_id: int = 0) -> None:
     except Exception as exc:
         logger.error("_async_refresh_all: DB query failed: %s", exc)
         await send_admins(
-            "❌ <b>Не вдалось запустити масове оновлення</b>\n" f"Помилка: {escape(str(exc))}"
+            f"❌ <b>Не вдалось запустити масове оновлення</b>\nПомилка: {escape(str(exc))}"
         )
         return
 
@@ -203,7 +202,7 @@ async def _async_refresh_all(task_id: int = 0) -> None:
                 if task:
                     task.status = "completed"
                     task.items_found = total
-                    task.completed_at = datetime.now(timezone.utc)
+                    task.completed_at = datetime.now(UTC)
                     await uow.commit()
         except Exception as exc:
             logger.warning("_async_refresh_all: failed to update ScrapingTask %s: %s", task_id, exc)
@@ -240,7 +239,7 @@ def scrape_item_link(self, link_id: int, run_id=None):
             countdown,
             exc,
         )
-        raise self.retry(exc=exc, countdown=countdown)
+        raise self.retry(exc=exc, countdown=countdown) from exc
 
 
 @celery_app.task(name="app.tasks.worker.sync_sheets_from_env")

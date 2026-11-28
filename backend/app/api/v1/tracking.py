@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict
@@ -16,12 +15,12 @@ router = APIRouter()
 class ProductDataOut(BaseModel):
     id: int
     title: str
-    price: Optional[float] = None
-    rrp_price: Optional[float] = None
-    article: Optional[str] = None
-    ean: Optional[str] = None
-    availability: Optional[str] = None
-    image_url: Optional[str] = None
+    price: float | None = None
+    rrp_price: float | None = None
+    article: str | None = None
+    ean: str | None = None
+    availability: str | None = None
+    image_url: str | None = None
     scraped_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -30,7 +29,7 @@ class ProductDataOut(BaseModel):
 class LinkedItemOut(BaseModel):
     id: int
     name: str
-    article: Optional[str] = None
+    article: str | None = None
 
 
 class TrackedURLOut(BaseModel):
@@ -38,8 +37,8 @@ class TrackedURLOut(BaseModel):
     url: str
     partner: str
     is_processed: bool
-    scraped_data: Optional[ProductDataOut] = None
-    linked_item: Optional[LinkedItemOut] = None
+    scraped_data: ProductDataOut | None = None
+    linked_item: LinkedItemOut | None = None
     created_at: datetime
 
 
@@ -66,7 +65,7 @@ def _out(tracked: TrackedUrl) -> TrackedURLOut:
     )
 
 
-@router.get("/urls", response_model=List[TrackedURLOut])
+@router.get("/urls", response_model=list[TrackedURLOut])
 async def list_tracked_urls(
     current_user: User = Depends(get_current_user),
     service: TrackingService = Depends(get_tracking_service),

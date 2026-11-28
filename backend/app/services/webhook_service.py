@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
-from typing import Callable, List, Optional
+from collections.abc import Callable
 
 from app.core.url_safety import safe_async_client
 from app.domain.models.webhook import Webhook
@@ -21,7 +21,7 @@ class WebhookService:
         self._uow = uow
         self._client_factory = client_factory
 
-    async def list(self, user_id: int) -> List[Webhook]:
+    async def list(self, user_id: int) -> list[Webhook]:
         return await self._uow.webhooks.for_user(user_id)
 
     async def _own(self, user_id: int, webhook_id: int) -> Webhook:
@@ -34,7 +34,7 @@ class WebhookService:
         self,
         user_id: int,
         url: str,
-        secret: Optional[str],
+        secret: str | None,
         on_price_change: bool,
         on_availability_change: bool,
     ) -> Webhook:

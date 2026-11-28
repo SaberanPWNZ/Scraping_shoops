@@ -1,12 +1,10 @@
-from typing import Optional
-
 from scrapling import Selector
 
 from app.services.scraping.product_scraper import ScrapedProduct
 from app.services.scraping.shops.base import HtmlShopStrategy
 
 
-def extract_ktc_sold(html: str) -> Optional[ScrapedProduct]:
+def extract_ktc_sold(html: str) -> ScrapedProduct | None:
     # Sold-out pages have no JSON-LD; the generic CSS fallback would take a related item's price.
     page = Selector(html)
     main = page.css("#product__priceinner-main").first

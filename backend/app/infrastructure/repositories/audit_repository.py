@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Optional, Tuple
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,19 +10,19 @@ from app.infrastructure.repositories.base import BaseRepository
 
 @dataclass(frozen=True)
 class AuditFilter:
-    user_id: Optional[int] = None
-    action: Optional[str] = None
-    resource_type: Optional[str] = None
-    date_from: Optional[datetime] = None
-    date_to: Optional[datetime] = None
-    q: Optional[str] = None
+    user_id: int | None = None
+    action: str | None = None
+    resource_type: str | None = None
+    date_from: datetime | None = None
+    date_to: datetime | None = None
+    q: str | None = None
 
 
 class AuditLogRepository(BaseRepository[AuditLog]):
     def __init__(self, db: AsyncSession):
         super().__init__(AuditLog, db)
 
-    async def search(self, f: AuditFilter, skip: int, limit: int) -> Tuple[List[AuditLog], int]:
+    async def search(self, f: AuditFilter, skip: int, limit: int) -> tuple[list[AuditLog], int]:
         base = select(AuditLog)
         if f.user_id is not None:
             base = base.where(AuditLog.user_id == f.user_id)

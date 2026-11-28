@@ -47,6 +47,7 @@ async def test_exe():
 
     # Test OCR on each canvas block
     import io as _io
+
     import ddddocr
     import PIL.Image
 

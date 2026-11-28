@@ -1,6 +1,6 @@
 import logging
 import uuid
-from typing import Callable, Optional, Tuple
+from collections.abc import Callable
 
 from app.core import redis as redis_client
 
@@ -22,7 +22,7 @@ def _done_key(run_id: str) -> str:
 class ScrapeProgress:
     """Counters of a bulk scrape run; only tasks queued with that run's id count towards it."""
 
-    def __init__(self, redis_factory: Optional[Callable] = None):
+    def __init__(self, redis_factory: Callable | None = None):
         self._redis_factory = redis_factory
 
     def _redis(self):
@@ -41,7 +41,7 @@ class ScrapeProgress:
             r.close()
         return run_id
 
-    def increment(self, run_id: Optional[str]) -> None:
+    def increment(self, run_id: str | None) -> None:
         if not run_id:
             return
         try:
@@ -56,7 +56,7 @@ class ScrapeProgress:
         except Exception as exc:
             logger.debug("scrape progress increment failed: %s", exc)
 
-    def read(self) -> Tuple[int, int]:
+    def read(self) -> tuple[int, int]:
         try:
             r = self._redis()
             try:
@@ -73,7 +73,7 @@ class ScrapeProgress:
             logger.debug("scrape progress read failed: %s", exc)
             return 0, 0
 
-    def refresh_running(self) -> Optional[bool]:
+    def refresh_running(self) -> bool | None:
         """Whether a scheduled refresh holds its lock; None when Redis is unavailable."""
         try:
             r = self._redis()

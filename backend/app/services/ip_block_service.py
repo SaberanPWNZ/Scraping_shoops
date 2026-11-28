@@ -1,7 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from datetime import UTC, datetime
 
 from app.core.redis import get_redis
 from app.domain.models.blocked_ip import BlockedIP
@@ -31,18 +30,18 @@ async def is_blocked(ip: str) -> bool:
 
 
 def _as_utc(dt: datetime) -> datetime:
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
-def _ttl_seconds(expires_at: Optional[datetime]) -> Optional[int]:
+def _ttl_seconds(expires_at: datetime | None) -> int | None:
     if expires_at is None:
         return None
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     remaining = (_as_utc(expires_at) - now).total_seconds()
     return max(1, int(remaining))
 
 
-async def _cache_block(ip: str, expires_at: Optional[datetime]) -> None:
+async def _cache_block(ip: str, expires_at: datetime | None) -> None:
     key = REDIS_KEY_PREFIX + ip
     ttl = _ttl_seconds(expires_at)
 
@@ -72,15 +71,15 @@ class IPBlockService:
     def __init__(self, uow: UnitOfWork):
         self._uow = uow
 
-    async def list(self, skip: int, limit: int) -> Tuple[List[BlockedIP], int]:
+    async def list(self, skip: int, limit: int) -> tuple[list[BlockedIP], int]:
         return await self._uow.blocked_ips.page(skip, limit)
 
     async def block(
         self,
         ip: str,
-        reason: Optional[str],
-        blocked_by_id: Optional[int],
-        expires_at: Optional[datetime],
+        reason: str | None,
+        blocked_by_id: int | None,
+        expires_at: datetime | None,
     ) -> BlockedIP:
         entry = await self._uow.blocked_ips.get_by_ip(ip)
         if entry:
@@ -110,7 +109,7 @@ class IPBlockService:
         await _uncache_block(ip)
 
     async def sync_cache(self) -> None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for row in await self._uow.blocked_ips.all():
             if row.expires_at is not None and _as_utc(row.expires_at) <= now:
                 continue

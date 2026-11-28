@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.services.notifications import telegram
-from tests.fakes import FakeScraper, FakeUow
 from app.services.notifications.bus import EventBus
 from app.services.notifications.events import (
     AvailabilityChanged,
@@ -14,6 +13,7 @@ from app.services.notifications.events import (
     RrpCrossed,
     UserRegistered,
 )
+from tests.fakes import FakeScraper, FakeUow
 
 CONTEXT = LinkContext(
     item_id=1,

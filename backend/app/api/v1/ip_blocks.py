@@ -1,6 +1,5 @@
 import ipaddress
 from datetime import datetime
-from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, field_validator
@@ -14,16 +13,16 @@ router = APIRouter()
 
 class BlockedIPCreate(BaseModel):
     ip_address: str
-    reason: Optional[str] = None
-    expires_at: Optional[datetime] = None
+    reason: str | None = None
+    expires_at: datetime | None = None
 
     @field_validator("ip_address")
     @classmethod
     def validate_ip(cls, v: str) -> str:
         try:
             ipaddress.ip_address(v)
-        except ValueError:
-            raise ValueError("Invalid IP address")
+        except ValueError as exc:
+            raise ValueError("Invalid IP address") from exc
         return v
 
 
@@ -39,7 +38,7 @@ def _serialize(entry) -> dict:
 
 
 @router.get("")
-async def listBlockedIPs(
+async def list_blocked_ips(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     service: IPBlockService = Depends(get_ip_block_service),
@@ -55,7 +54,7 @@ async def listBlockedIPs(
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def createBlockedIP(
+async def create_blocked_ip(
     payload: BlockedIPCreate,
     service: IPBlockService = Depends(get_ip_block_service),
     admin=Depends(get_current_active_superuser),
@@ -70,7 +69,7 @@ async def createBlockedIP(
 
 
 @router.delete("/{ip_address}", status_code=status.HTTP_204_NO_CONTENT)
-async def deleteBlockedIP(
+async def delete_blocked_ip(
     ip_address: str,
     service: IPBlockService = Depends(get_ip_block_service),
     _admin=Depends(get_current_active_superuser),

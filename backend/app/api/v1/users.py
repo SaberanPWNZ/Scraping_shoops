@@ -1,11 +1,11 @@
-from typing import List
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
-from app.core.dependencies import get_current_user, get_current_active_superuser
+
+from app.api.deps import get_user_service
+from app.core.dependencies import get_current_active_superuser, get_current_user
 from app.domain.models.user import User
 from app.domain.schemas.user import UserResponse, UserUpdate
 from app.services.user_service import UserService
-from app.api.deps import get_user_service
 
 router = APIRouter()
 
@@ -25,7 +25,7 @@ async def update_current_user(
     return updated_user
 
 
-@router.get("/pending", response_model=List[UserResponse])
+@router.get("/pending", response_model=list[UserResponse])
 async def list_pending_users(
     current_user: User = Depends(get_current_active_superuser),
     user_service: UserService = Depends(get_user_service),
@@ -65,7 +65,7 @@ async def reject_user(
     await user_service.reject_user(user_id)
 
 
-@router.get("/", response_model=List[UserResponse])
+@router.get("/", response_model=list[UserResponse])
 async def list_users(
     skip: int = 0,
     limit: int = 100,
