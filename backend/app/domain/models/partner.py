@@ -34,10 +34,6 @@ class Partner(Base):
         nullable=False,
     )
 
-    partner_items = relationship(
-        "PartnerItem", back_populates="partner", cascade="all, delete-orphan"
-    )
-
     def __repr__(self):
         return f"<Partner(id={self.id}, name='{self.name}')>"
 
@@ -66,7 +62,6 @@ class ProductURL(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
-    task_logs = relationship("TaskLog", back_populates="product_url", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<ProductURL(id={self.id}, partner='{self.partner}', url='{self.url[:50]}...')>"

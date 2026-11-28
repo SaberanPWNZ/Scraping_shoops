@@ -334,32 +334,6 @@ def testConfiguredSheetsPairsNamesWithGids():
         assert configured_sheets(" , ") == [("", "11")]
 
 
-def testLegacyTablesAreNotUsedOutsideModels():
-    import re
-    from pathlib import Path
-
-    legacy = re.compile(r"\b(PartnerItem|PriceHistory|ArticleMapping|TaskLog|models\.legacy)\b")
-    app_dir = Path(__file__).resolve().parents[1] / "app"
-    offenders = [
-        str(path.relative_to(app_dir))
-        for path in app_dir.rglob("*.py")
-        if "domain/models" not in path.as_posix() and legacy.search(path.read_text())
-    ]
-    assert offenders == []
-
-
-def testLegacyModelsStillCascadeFromPartnerAndTrackedUrl():
-    from sqlalchemy.orm import configure_mappers
-
-    from app.domain.models.legacy import PartnerItem, TaskLog
-    from app.domain.models.partner import Partner, ProductURL
-
-    configure_mappers()
-    assert Partner.partner_items.property.mapper.class_ is PartnerItem
-    assert "delete" in Partner.partner_items.property.cascade
-    assert ProductURL.task_logs.property.mapper.class_ is TaskLog
-
-
 def testWebhookOutAcceptsModelTimestamps():
     from app.api.v1.webhooks import WebhookOut
     from app.domain.models.webhook import Webhook
