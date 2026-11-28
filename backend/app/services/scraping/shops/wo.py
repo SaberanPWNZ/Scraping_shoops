@@ -18,6 +18,15 @@ logger = logging.getLogger(__name__)
 def extract_wo_css(html: str) -> Optional[ScrapedProduct]:
     try:
         page = Selector(html)
+        if page.css('[class*="PriceAndBuyTellMe"]').first:
+            # Sold out: the only prices left on the page belong to related items.
+            h1 = page.css("h1").first
+            return ScrapedProduct(
+                title=(h1.text or "").strip() if h1 else "wo.ua product",
+                price=None,
+                availability="out_of_stock",
+                raw_data={"source": "wo_sold"},
+            )
         price = None
         for sel in (
             "h3.special-price",

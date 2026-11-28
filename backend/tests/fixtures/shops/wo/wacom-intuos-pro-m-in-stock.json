@@ -1,0 +1,8 @@
+{
+  "url": "https://wo.ua/ua/graficheskiy-planshet-wacom-intuos-pro-m-ptk670k0b.html",
+  "expected": {
+    "price": 18999.0,
+    "availability": "in_stock",
+    "title_contains": "Wacom Intuos Pro M"
+  }
+}

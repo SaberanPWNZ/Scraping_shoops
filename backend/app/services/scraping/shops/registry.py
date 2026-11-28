@@ -6,6 +6,7 @@ from app.services.scraping.shops.comfy import ComfyStrategy
 from app.services.scraping.shops.exe_ua import ExeUaStrategy
 from app.services.scraping.shops.foxtrot import FoxtrotStrategy
 from app.services.scraping.shops.generic import GenericStrategy
+from app.services.scraping.shops.ktc import KtcStrategy
 from app.services.scraping.shops.moyo import MoyoStrategy
 from app.services.scraping.shops.parser_ua import ParserUaStrategy
 from app.services.scraping.shops.rozetka import RozetkaStrategy
@@ -21,6 +22,7 @@ _STRATEGIES: List[ShopStrategy] = [
     WoStrategy(),
     RozetkaStrategy(),
     TelemartStrategy(),
+    KtcStrategy(),
 ]
 _GENERIC = GenericStrategy()
 

@@ -1,0 +1,8 @@
+{
+  "url": "https://ktc.ua/goods/grafichnij_monitor_ugee_ue12_plus__ue12plus_bk_ac97.html",
+  "expected": {
+    "price": 9999.0,
+    "availability": "in_stock",
+    "title_contains": "Ugee UE12 PLUS"
+  }
+}

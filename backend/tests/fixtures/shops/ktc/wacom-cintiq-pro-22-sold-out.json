@@ -1,0 +1,8 @@
+{
+  "url": "https://ktc.ua/goods/grafichnij_monitor_wacom_cintiq_pro_22_2023_dth227k0b.html",
+  "expected": {
+    "price": null,
+    "availability": "out_of_stock",
+    "title_contains": "Wacom Cintiq Pro 22"
+  }
+}
