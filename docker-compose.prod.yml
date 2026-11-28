@@ -3,6 +3,7 @@ services:
     build:
       context: ./nginx
       dockerfile: Dockerfile
+    image: price_pulse-nginx:latest
     container_name: scraping_nginx
     environment:
       - NGINX_IP_RULES=${NGINX_IP_RULES:-allow all;}

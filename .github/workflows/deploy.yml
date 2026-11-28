@@ -41,6 +41,7 @@ jobs:
           script: |
             set -e
             cd ~/price_pulse
+            export COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
 
             echo "=== Checking out $SHA ==="
             git fetch origin
@@ -51,18 +52,18 @@ jobs:
             echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
             trap 'docker logout ghcr.io >/dev/null' EXIT
             repo=$(echo "$REPO" | tr '[:upper:]' '[:lower:]')
-            for name in backend frontend; do
+            for name in backend frontend nginx; do
               image="ghcr.io/$repo-$name:$SHA"
               docker pull -q "$image"
               docker tag "$image" "price_pulse-$name:latest"
               docker rmi "$image" >/dev/null
             done
 
+            echo "=== Running database migrations ==="
+            docker compose run --rm --no-deps -T backend alembic upgrade head
+
             echo "=== Restarting services ==="
             docker compose up -d --no-build
-
-            echo "=== Running database migrations ==="
-            docker compose exec -T backend alembic upgrade head
 
             echo "=== Cleaning up old images ==="
             docker image prune -f
