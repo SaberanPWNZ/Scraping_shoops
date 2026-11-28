@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.infrastructure.repositories.item_repository import ItemPartnerLinkRepository
+from app.infrastructure.repositories.partner_link_repository import ItemPartnerLinkRepository
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.errors import ConflictError, NotFoundError
 from app.services.partner_service import PartnerService, slugify

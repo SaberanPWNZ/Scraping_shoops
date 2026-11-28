@@ -9,10 +9,8 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 
 from app.api.error_handlers import register_error_handlers
-from app.infrastructure.repositories.item_repository import (
-    ItemPartnerLinkRepository,
-    ItemPriceRepository,
-)
+from app.infrastructure.repositories.item_price_repository import ItemPriceRepository
+from app.infrastructure.repositories.partner_link_repository import ItemPartnerLinkRepository
 from app.services.errors import ConflictError, NotFoundError
 from app.services.partner_service import PartnerService
 from tests.fakes import FakeUow

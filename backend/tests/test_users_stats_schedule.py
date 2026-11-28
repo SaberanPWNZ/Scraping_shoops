@@ -5,7 +5,8 @@ import pytest
 from celery.schedules import crontab
 from sqlalchemy.dialects import postgresql
 
-from app.infrastructure.repositories.item_repository import ItemPriceRepository, ItemRepository
+from app.infrastructure.repositories.item_price_repository import ItemPriceRepository
+from app.infrastructure.repositories.item_repository import ItemRepository
 from app.schemas.user import UserCreate, UserUpdate
 from app.services.errors import ConflictError, NotFoundError
 from app.services.stats_service import StatsService

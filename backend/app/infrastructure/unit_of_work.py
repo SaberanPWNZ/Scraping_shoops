@@ -6,19 +6,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import database
 from app.infrastructure.repositories.audit_repository import AuditLogRepository
 from app.infrastructure.repositories.blocked_ip_repository import BlockedIPRepository
-from app.infrastructure.repositories.item_repository import (
-    ItemPartnerLinkRepository,
-    ItemPriceHistoryRepository,
-    ItemPriceRepository,
-    ItemRepository,
-    ScrapingTaskRepository,
-)
-from app.infrastructure.repositories.partner_repository import (
-    PartnerRepository,
-    ProductDataRepository,
-    ProductURLRepository,
-    URLMatchRepository,
-)
+from app.infrastructure.repositories.item_price_repository import ItemPriceRepository
+from app.infrastructure.repositories.item_repository import ItemRepository
+from app.infrastructure.repositories.partner_link_repository import ItemPartnerLinkRepository
+from app.infrastructure.repositories.partner_repository import PartnerRepository
+from app.infrastructure.repositories.price_history_repository import ItemPriceHistoryRepository
+from app.infrastructure.repositories.product_data_repository import ProductDataRepository
+from app.infrastructure.repositories.product_url_repository import ProductURLRepository
+from app.infrastructure.repositories.scraping_task_repository import ScrapingTaskRepository
+from app.infrastructure.repositories.url_match_repository import URLMatchRepository
 from app.infrastructure.repositories.user_repository import UserRepository
 from app.infrastructure.repositories.webhook_repository import WebhookRepository
 

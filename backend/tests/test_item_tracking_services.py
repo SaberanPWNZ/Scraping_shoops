@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.infrastructure.repositories.partner_repository import ProductURLRepository
+from app.infrastructure.repositories.product_url_repository import ProductURLRepository
 from app.schemas.item import ItemCreate, ItemUpdate
 from app.services.errors import AlreadyExistsError, ConflictError, NotFoundError
 from app.services.item_service import ItemService, dedupe_by_article
