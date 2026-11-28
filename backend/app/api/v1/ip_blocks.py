@@ -1,43 +1,15 @@
-import ipaddress
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, Query, status
-from pydantic import BaseModel, field_validator
 
 from app.api.deps import get_ip_block_service
 from app.core.dependencies import get_current_active_superuser
+from app.schemas.common import Page
+from app.schemas.ip_block import BlockedIPCreate, BlockedIPOut
 from app.services.ip_block_service import IPBlockService
 
 router = APIRouter()
 
 
-class BlockedIPCreate(BaseModel):
-    ip_address: str
-    reason: str | None = None
-    expires_at: datetime | None = None
-
-    @field_validator("ip_address")
-    @classmethod
-    def validate_ip(cls, v: str) -> str:
-        try:
-            ipaddress.ip_address(v)
-        except ValueError as exc:
-            raise ValueError("Invalid IP address") from exc
-        return v
-
-
-def _serialize(entry) -> dict:
-    return {
-        "id": entry.id,
-        "ip_address": entry.ip_address,
-        "reason": entry.reason,
-        "blocked_by_id": entry.blocked_by_id,
-        "expires_at": entry.expires_at.isoformat() if entry.expires_at else None,
-        "created_at": entry.created_at.isoformat() if entry.created_at else None,
-    }
-
-
-@router.get("")
+@router.get("", response_model=Page[BlockedIPOut])
 async def list_blocked_ips(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
@@ -45,12 +17,12 @@ async def list_blocked_ips(
     _admin=Depends(get_current_active_superuser),
 ):
     rows, total = await service.list(skip, limit)
-    return {
-        "total": total,
-        "skip": skip,
-        "limit": limit,
-        "items": [_serialize(row) for row in rows],
-    }
+    return Page[BlockedIPOut](
+        total=total,
+        skip=skip,
+        limit=limit,
+        items=[BlockedIPOut.model_validate(row) for row in rows],
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -65,7 +37,7 @@ async def create_blocked_ip(
         blocked_by_id=admin.id,
         expires_at=payload.expires_at,
     )
-    return _serialize(entry)
+    return BlockedIPOut.model_validate(entry)
 
 
 @router.delete("/{ip_address}", status_code=status.HTTP_204_NO_CONTENT)

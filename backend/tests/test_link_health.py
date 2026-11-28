@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.link_health import link_health
+from app.domain.link_health import link_health
 
 NOW = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
 
@@ -32,7 +32,7 @@ def testLinkHealth(link, expected):
 
 
 def testSummarizeShopHealthFlagsShopsWithMostlyBadLinks():
-    from app.services.link_health import summarize_shop_health
+    from app.domain.link_health import summarize_shop_health
 
     ok = _link(attempt_h=0, success_h=0)
     failing = _link(attempt_h=0, success_h=1, failures=3)

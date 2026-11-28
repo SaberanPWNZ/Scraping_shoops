@@ -147,7 +147,7 @@ async def testEveryReadEndpointAnswersWithoutServerError(sessionFactory):
 
 
 async def testConcurrentCreatesKeepOneItemPerArticle(sessionFactory):
-    from app.domain.schemas.item import ItemCreate
+    from app.schemas.item import ItemCreate
     from app.services.errors import ConflictError
     from app.services.item_service import ItemService
 

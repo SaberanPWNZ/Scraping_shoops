@@ -1,41 +1,12 @@
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, ConfigDict
 
 from app.api.deps import get_webhook_service
 from app.core.dependencies import get_current_user
-from app.core.url_safety import PublicURL
 from app.domain.models.user import User
+from app.schemas.webhook import WebhookCreate, WebhookOut, WebhookUpdate
 from app.services.webhook_service import WebhookService
 
 router = APIRouter()
-
-
-class WebhookCreate(BaseModel):
-    url: PublicURL
-    secret: str | None = None
-    on_price_change: bool = True
-    on_availability_change: bool = True
-
-
-class WebhookUpdate(BaseModel):
-    url: PublicURL | None = None
-    secret: str | None = None
-    is_active: bool | None = None
-    on_price_change: bool | None = None
-    on_availability_change: bool | None = None
-
-
-class WebhookOut(BaseModel):
-    id: int
-    url: str
-    is_active: bool
-    on_price_change: bool
-    on_availability_change: bool
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 @router.get("/", response_model=list[WebhookOut])

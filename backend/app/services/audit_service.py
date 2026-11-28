@@ -2,8 +2,8 @@ import json
 import logging
 import re
 
+from app.domain.audit import AuditFilter
 from app.domain.models.audit_log import AuditLog
-from app.infrastructure.repositories.audit_repository import AuditFilter
 from app.infrastructure.unit_of_work import UnitOfWork
 
 logger = logging.getLogger(__name__)

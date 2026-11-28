@@ -1,0 +1,145 @@
+import re
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+from app.core.url_safety import PublicURL
+from app.domain.link_health import link_health_fields
+from app.domain.models.partner import Partner
+
+
+class PartnerOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    web_site: str | None = None
+    is_active: bool
+    logo_url: str | None = None
+
+    @classmethod
+    def from_orm_with_logo(cls, partner: "Partner") -> "PartnerOut":
+        if partner.logo and partner.logo.startswith("http"):
+            logo = partner.logo
+        elif partner.web_site:
+            m = re.search(r"https?://([^/]+)", partner.web_site)
+            domain = m.group(1) if m else ""
+            logo = f"https://www.google.com/s2/favicons?domain={domain}&sz=64" if domain else None
+        else:
+            logo = None
+        return cls(
+            id=partner.id,
+            name=partner.name,
+            slug=partner.slug,
+            web_site=partner.web_site,
+            is_active=partner.is_active,
+            logo_url=logo,
+        )
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PartnerCreate(BaseModel):
+    name: str
+    web_site: str | None = None
+
+
+class PartnerUpdate(BaseModel):
+    name: str | None = None
+    web_site: str | None = None
+    is_active: bool | None = None
+    logo_url: str | None = None
+
+
+class PartnerItemOut(BaseModel):
+    id: int
+    article: str | None = None
+    partner_url: str
+    price: float | None = None
+    availability: str | None = None
+    item_id: int
+    item_name: str
+    item_rrp_price: float | None = None
+    health: str | None = None
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    last_error: str | None = None
+    consecutive_failures: int = 0
+
+    @classmethod
+    def from_row(cls, row) -> "PartnerItemOut":
+        link, item, item_price = row
+        price = availability = None
+        if item_price:
+            price = float(item_price.price) if item_price.price is not None else None
+            availability = "in_stock" if item_price.is_available else "out_of_stock"
+        return cls(
+            id=link.id,
+            article=link.partner_article,
+            partner_url=link.partner_url,
+            price=price,
+            availability=availability,
+            item_id=item.id,
+            item_name=item.name,
+            item_rrp_price=float(item.rrp_price) if item.rrp_price else None,
+            **link_health_fields(link),
+        )
+
+
+class PartnerDetailOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    web_site: str | None = None
+    is_active: bool
+    items: list[PartnerItemOut]
+
+
+class LinkCreate(BaseModel):
+    item_id: int
+    partner_url: PublicURL
+    partner_article: str | None = None
+
+
+class LinkUpdate(BaseModel):
+    partner_url: PublicURL | None = None
+    partner_article: str | None = None
+
+
+class LinkOut(BaseModel):
+    id: int
+    item_id: int
+    partner_id: int
+    partner_url: str
+    partner_article: str | None = None
+    is_active: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LinkProblemOut(BaseModel):
+    link_id: int
+    item_id: int
+    item_name: str
+    partner_id: int
+    partner_name: str
+    partner_slug: str
+    partner_url: str
+    health: str
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    last_error: str | None = None
+    consecutive_failures: int = 0
+
+    @classmethod
+    def from_row(cls, row) -> "LinkProblemOut":
+        link, item, partner = row
+        return cls(
+            link_id=link.id,
+            item_id=item.id,
+            item_name=item.name,
+            partner_id=partner.id,
+            partner_name=partner.name,
+            partner_slug=partner.slug,
+            partner_url=link.partner_url,
+            **link_health_fields(link),
+        )

@@ -1,21 +1,9 @@
-from dataclasses import dataclass
-from datetime import datetime
-
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.audit import AuditFilter
 from app.domain.models.audit_log import AuditLog
 from app.infrastructure.repositories.base import BaseRepository
-
-
-@dataclass(frozen=True)
-class AuditFilter:
-    user_id: int | None = None
-    action: str | None = None
-    resource_type: str | None = None
-    date_from: datetime | None = None
-    date_to: datetime | None = None
-    q: str | None = None
 
 
 class AuditLogRepository(BaseRepository[AuditLog]):

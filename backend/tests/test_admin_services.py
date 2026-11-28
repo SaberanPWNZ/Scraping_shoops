@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.infrastructure.repositories.audit_repository import AuditFilter, AuditLogRepository
+from app.domain.audit import AuditFilter
+from app.infrastructure.repositories.audit_repository import AuditLogRepository
 from app.services.audit_service import AuditService
 from app.services.errors import ConflictError, NotFoundError
 from app.services.ip_block_service import IPBlockService

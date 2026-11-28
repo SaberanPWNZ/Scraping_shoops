@@ -1,68 +1,12 @@
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, ConfigDict
 
 from app.api.deps import get_tracking_service
 from app.core.dependencies import get_current_staff_user, get_current_user
-from app.core.url_safety import PublicURL
 from app.domain.models.user import User
-from app.services.tracking_service import TrackedUrl, TrackingService
+from app.schemas.tracking import AddURLIn, LinkItemIn, TrackedURLOut
+from app.services.tracking_service import TrackingService
 
 router = APIRouter()
-
-
-class ProductDataOut(BaseModel):
-    id: int
-    title: str
-    price: float | None = None
-    rrp_price: float | None = None
-    article: str | None = None
-    ean: str | None = None
-    availability: str | None = None
-    image_url: str | None = None
-    scraped_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class LinkedItemOut(BaseModel):
-    id: int
-    name: str
-    article: str | None = None
-
-
-class TrackedURLOut(BaseModel):
-    id: int
-    url: str
-    partner: str
-    is_processed: bool
-    scraped_data: ProductDataOut | None = None
-    linked_item: LinkedItemOut | None = None
-    created_at: datetime
-
-
-class AddURLIn(BaseModel):
-    url: PublicURL
-
-
-class LinkItemIn(BaseModel):
-    item_id: int
-
-
-def _out(tracked: TrackedUrl) -> TrackedURLOut:
-    url, data, item = tracked.url, tracked.data, tracked.item
-    return TrackedURLOut(
-        id=url.id,
-        url=url.url,
-        partner=url.partner,
-        is_processed=url.is_processed,
-        scraped_data=ProductDataOut.model_validate(data) if data else None,
-        linked_item=LinkedItemOut(id=item.id, name=item.name, article=item.article)
-        if item
-        else None,
-        created_at=url.created_at,
-    )
 
 
 @router.get("/urls", response_model=list[TrackedURLOut])
@@ -70,7 +14,7 @@ async def list_tracked_urls(
     current_user: User = Depends(get_current_user),
     service: TrackingService = Depends(get_tracking_service),
 ):
-    return [_out(t) for t in await service.list(current_user.id)]
+    return [TrackedURLOut.from_tracked(t) for t in await service.list(current_user.id)]
 
 
 @router.post("/urls", response_model=TrackedURLOut, status_code=status.HTTP_201_CREATED)
@@ -79,7 +23,7 @@ async def add_tracked_url(
     current_user: User = Depends(get_current_user),
     service: TrackingService = Depends(get_tracking_service),
 ):
-    return _out(await service.add(current_user.id, body.url))
+    return TrackedURLOut.from_tracked(await service.add(current_user.id, body.url))
 
 
 @router.delete("/urls/{url_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -98,7 +42,7 @@ async def link_url_to_item(
     current_user: User = Depends(get_current_staff_user),
     service: TrackingService = Depends(get_tracking_service),
 ):
-    return _out(await service.link(current_user.id, url_id, body.item_id))
+    return TrackedURLOut.from_tracked(await service.link(current_user.id, url_id, body.item_id))
 
 
 @router.delete("/urls/{url_id}/link", response_model=TrackedURLOut)
@@ -107,7 +51,7 @@ async def unlink_url_from_item(
     current_user: User = Depends(get_current_staff_user),
     service: TrackingService = Depends(get_tracking_service),
 ):
-    return _out(await service.unlink(current_user.id, url_id))
+    return TrackedURLOut.from_tracked(await service.unlink(current_user.id, url_id))
 
 
 @router.post("/urls/{url_id}/refresh", response_model=TrackedURLOut)
@@ -116,4 +60,4 @@ async def refresh_tracked_url(
     current_user: User = Depends(get_current_user),
     service: TrackingService = Depends(get_tracking_service),
 ):
-    return _out(await service.refresh(current_user.id, url_id))
+    return TrackedURLOut.from_tracked(await service.refresh(current_user.id, url_id))

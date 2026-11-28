@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel
 
 from app.api.deps import get_user_service
 from app.core.dependencies import get_current_active_superuser, get_current_user
 from app.domain.models.user import User
-from app.domain.schemas.user import UserResponse, UserUpdate
+from app.schemas.user import StaffUpdate, UserResponse, UserUpdate
 from app.services.user_service import UserService
 
 router = APIRouter()
@@ -40,10 +39,6 @@ async def approve_user(
     user_service: UserService = Depends(get_user_service),
 ):
     return await user_service.approve_user(user_id)
-
-
-class StaffUpdate(BaseModel):
-    is_staff: bool
 
 
 @router.put("/{user_id}/staff", response_model=UserResponse)

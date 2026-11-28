@@ -1,0 +1,31 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+from app.core.url_safety import PublicURL
+
+
+class WebhookCreate(BaseModel):
+    url: PublicURL
+    secret: str | None = None
+    on_price_change: bool = True
+    on_availability_change: bool = True
+
+
+class WebhookUpdate(BaseModel):
+    url: PublicURL | None = None
+    secret: str | None = None
+    is_active: bool | None = None
+    on_price_change: bool | None = None
+    on_availability_change: bool | None = None
+
+
+class WebhookOut(BaseModel):
+    id: int
+    url: str
+    is_active: bool
+    on_price_change: bool
+    on_availability_change: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

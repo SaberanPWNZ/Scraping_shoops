@@ -12,8 +12,8 @@ from app.domain.models.item import (
     article_key,
 )
 from app.domain.models.partner import Partner
-from app.domain.schemas.item import ItemCreate, ItemUpdate
 from app.infrastructure.unit_of_work import UnitOfWork
+from app.schemas.item import ItemCreate, ItemUpdate
 from app.services.errors import ConflictError, NotFoundError
 from app.services.scrape_queue import ScrapeQueue
 

@@ -4,8 +4,8 @@ from collections.abc import Awaitable, Callable
 from html import escape as _esc
 
 from app.core.config import settings
+from app.domain.link_health import summarize_shop_health
 from app.infrastructure.unit_of_work import UnitOfWork
-from app.services.link_health import summarize_shop_health
 from app.services.notifications import telegram
 from app.services.scrape_quality import summarize_extraction_quality
 from app.services.scraping.factory import default_scraper

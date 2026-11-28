@@ -4,32 +4,15 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_audit_service
 from app.core.dependencies import get_current_active_superuser
-from app.infrastructure.repositories.audit_repository import AuditFilter
+from app.domain.audit import AuditFilter
+from app.schemas.audit import AuditLogOut
+from app.schemas.common import Page
 from app.services.audit_service import AuditService
 
 router = APIRouter()
 
 
-def _serialize(row) -> dict:
-    return {
-        "id": row.id,
-        "user_id": row.user_id,
-        "user_email": row.user_email,
-        "method": row.method,
-        "path": row.path,
-        "status_code": row.status_code,
-        "action": row.action,
-        "resource_type": row.resource_type,
-        "resource_id": row.resource_id,
-        "payload": row.payload,
-        "query": row.query,
-        "ip_address": row.ip_address,
-        "user_agent": row.user_agent,
-        "created_at": row.created_at.isoformat() if row.created_at else None,
-    }
-
-
-@router.get("")
+@router.get("", response_model=Page[AuditLogOut])
 async def list_audit_logs(
     user_id: int | None = None,
     action: str | None = None,
@@ -44,9 +27,6 @@ async def list_audit_logs(
 ):
     filters = AuditFilter(user_id, action, resource_type, date_from, date_to, q)
     rows, total = await service.search(filters, skip, limit)
-    return {
-        "total": total,
-        "skip": skip,
-        "limit": limit,
-        "items": [_serialize(row) for row in rows],
-    }
+    return Page[AuditLogOut](
+        total=total, skip=skip, limit=limit, items=[AuditLogOut.model_validate(row) for row in rows]
+    )

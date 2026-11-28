@@ -1,7 +1,7 @@
 from app.core.security import get_password_hash, verify_password
 from app.domain.models.user import User
-from app.domain.schemas.user import UserCreate, UserUpdate
 from app.infrastructure.unit_of_work import UnitOfWork
+from app.schemas.user import UserCreate, UserUpdate
 from app.services.errors import ConflictError, NotFoundError
 
 

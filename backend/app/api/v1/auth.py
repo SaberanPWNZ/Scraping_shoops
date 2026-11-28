@@ -3,7 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import get_user_service
 from app.core.security import create_access_token, create_refresh_token
-from app.domain.schemas.user import Token, UserCreate, UserResponse
+from app.schemas.user import Token, UserCreate, UserResponse
 from app.services import login_throttle
 from app.services.notifications.bus import get_event_bus
 from app.services.notifications.events import UserRegistered
