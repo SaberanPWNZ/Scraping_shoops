@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
-import { itemsApi, type Item, type ItemDetail } from '$lib/api/items';
+import { apiErrorMessage } from '$lib/api/client';
+import { itemsApi, type Item } from '$lib/api/items';
 
 interface ItemsState {
     items: Item[];
@@ -25,11 +26,11 @@ function createItemsStore() {
                     items: response.data,
                     loading: false
                 }));
-            } catch (error: any) {
+            } catch (error) {
                 update(s => ({
                     ...s,
                     loading: false,
-                    error: error.response?.data?.detail || 'Failed to load items'
+                    error: apiErrorMessage(error, 'Failed to load items')
                 }));
             }
         },
@@ -42,11 +43,11 @@ function createItemsStore() {
                     items: response.data,
                     loading: false
                 }));
-            } catch (error: any) {
+            } catch (error) {
                 update(s => ({
                     ...s,
                     loading: false,
-                    error: error.response?.data?.detail || 'Search failed'
+                    error: apiErrorMessage(error, 'Search failed')
                 }));
             }
         },

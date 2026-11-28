@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '$lib/api/client';
 import { writable } from 'svelte/store';
 import { partnersApi, type Partner, type PartnerDetail } from '$lib/api/partners';
 
@@ -9,7 +10,7 @@ interface PartnersState {
 }
 
 function createPartnersStore() {
-    const { subscribe, set, update } = writable<PartnersState>({
+    const { subscribe, update } = writable<PartnersState>({
         partners: [],
         current: null,
         loading: false,
@@ -23,11 +24,11 @@ function createPartnersStore() {
             try {
                 const res = await partnersApi.list();
                 update(s => ({ ...s, partners: res.data, loading: false }));
-            } catch (e: any) {
+            } catch (e) {
                 update(s => ({
                     ...s,
                     loading: false,
-                    error: e.response?.data?.detail || 'Не вдалося завантажити партнерів',
+                    error: apiErrorMessage(e, 'Не вдалося завантажити партнерів'),
                 }));
             }
         },
@@ -36,11 +37,11 @@ function createPartnersStore() {
             try {
                 const res = await partnersApi.get(slug);
                 update(s => ({ ...s, current: res.data, loading: false }));
-            } catch (e: any) {
+            } catch (e) {
                 update(s => ({
                     ...s,
                     loading: false,
-                    error: e.response?.data?.detail || 'Не вдалося завантажити партнера',
+                    error: apiErrorMessage(e, 'Не вдалося завантажити партнера'),
                 }));
             }
         },

@@ -7,3 +7,12 @@ repos:
         files: ^backend/
       - id: ruff-format
         files: ^backend/
+
+  - repo: local
+    hooks:
+      - id: eslint
+        name: eslint
+        entry: npm --prefix frontend run lint
+        language: system
+        files: ^frontend/src/
+        pass_filenames: false

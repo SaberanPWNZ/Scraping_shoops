@@ -182,7 +182,7 @@
 
     <div class="min-h-[44px] flex items-center justify-center gap-4 mb-14 flex-wrap">
       {#if health}
-        {#each ['api', 'database', 'redis', 'celery'] as key}
+        {#each ['api', 'database', 'redis', 'celery'] as key (key)}
           {@const ok = key === 'api' ? health.api : key === 'database' ? health.database : key === 'redis' ? health.redis : health.celery}
           {@const label = serviceLabels[key]}
           <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">
@@ -215,7 +215,7 @@
         <Card title="Останні товари">
           {#if $itemsStore.loading}
             <div class="space-y-3">
-              {#each Array(5) as _}
+              {#each Array(5) as _, i (i)}
                 <Skeleton height="h-10" />
               {/each}
             </div>
@@ -223,7 +223,7 @@
             <p class="text-slate-500 text-sm py-4 text-center">Товарів не знайдено</p>
           {:else}
             <div class="space-y-1">
-              {#each $itemsStore.items.slice(0, 5) as item}
+              {#each $itemsStore.items.slice(0, 5) as item (item.id)}
                 <a href="/items/{item.id}" class="flex justify-between items-center py-2.5 px-2 -mx-2 rounded-lg hover:bg-white/5 transition-colors group">
                   <div>
                     <h3 class="font-medium text-sm text-slate-200 group-hover:text-white transition-colors">{item.name}</h3>
@@ -246,7 +246,7 @@
         <Card title="Останні завдання">
           {#if $tasksStore.loading}
             <div class="space-y-3">
-              {#each Array(5) as _}
+              {#each Array(5) as _, i (i)}
                 <Skeleton height="h-10" />
               {/each}
             </div>
@@ -254,7 +254,7 @@
             <p class="text-slate-500 text-sm py-4 text-center">Завдань немає</p>
           {:else}
             <div class="space-y-1">
-              {#each $tasksStore.tasks.slice(0, 5) as task}
+              {#each $tasksStore.tasks.slice(0, 5) as task (task.id)}
                 <div class="flex justify-between items-center py-2.5 px-2 -mx-2 rounded-lg hover:bg-white/5 transition-colors">
                   <div>
                     <p class="text-sm text-slate-200 font-medium">{task.name ?? 'Завдання'}</p>

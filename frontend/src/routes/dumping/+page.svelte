@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { itemsApi, type DumpingRow } from '$lib/api/items';
 
@@ -62,8 +63,8 @@
     try {
       const res = await itemsApi.dumpingReport();
       rows = res.data;
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось завантажити звіт';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось завантажити звіт');
     } finally {
       loading = false;
     }
@@ -79,7 +80,7 @@
       a.download = `dumping_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch (e: any) {
+    } catch {
       alert('Не вдалось завантажити CSV');
     }
   }
@@ -129,7 +130,7 @@
       class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-violet-500"
     >
       <option value="">Всі партнери</option>
-      {#each partners as p}
+      {#each partners as p (p)}
         <option value={p}>{p}</option>
       {/each}
     </select>
@@ -139,7 +140,7 @@
       class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-violet-500"
     >
       <option value="">Всі бренди</option>
-      {#each brands as b}
+      {#each brands as b (b)}
         <option value={b}>{b}</option>
       {/each}
     </select>

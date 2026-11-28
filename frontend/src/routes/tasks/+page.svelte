@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { tasksStore } from '$lib/stores/tasks';
   import { onMount, onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
@@ -42,8 +43,8 @@
   async function handleImport() {
     try {
       await tasksStore.importSheets();
-    } catch (e: any) {
-      alert(e.response?.data?.detail || 'Не вдалось імпортувати дані');
+    } catch (e) {
+      alert(apiErrorMessage(e, 'Не вдалось імпортувати дані'));
     }
   }
 
@@ -144,7 +145,7 @@
             </tr>
           </thead>
           <tbody class="text-slate-300">
-            {#each $tasksStore.schedule.schedules as s}
+            {#each $tasksStore.schedule.schedules as s (s.name)}
               <tr class="border-t border-slate-800">
                 <td class="py-2 pr-4 font-medium">{s.name}</td>
                 <td class="py-2 pr-4 font-mono text-xs text-slate-500">{s.task}</td>
@@ -255,7 +256,7 @@
                 <div>
                   <p class="font-semibold text-emerald-400 mb-1">Створено ({task.details_json.items_created.length})</p>
                   <div class="space-y-0.5 max-h-48 overflow-y-auto">
-                    {#each task.details_json.items_created as it}
+                    {#each task.details_json.items_created as it, i (i)}
                       <p class="font-mono text-slate-400">{it.article} <span class="text-slate-500">{it.name}</span></p>
                     {:else}
                       <p class="text-slate-500 italic">Немає</p>
@@ -265,7 +266,7 @@
                 <div>
                   <p class="font-semibold text-blue-400 mb-1">Оновлено ({task.details_json.items_updated.length})</p>
                   <div class="space-y-0.5 max-h-48 overflow-y-auto">
-                    {#each task.details_json.items_updated as it}
+                    {#each task.details_json.items_updated as it, i (i)}
                       <p class="font-mono text-slate-400">{it.article} <span class="text-slate-500">{it.name}</span></p>
                     {:else}
                       <p class="text-slate-500 italic">Немає</p>
@@ -275,7 +276,7 @@
                 <div>
                   <p class="font-semibold text-red-400 mb-1">Помилки ({task.details_json.errors.length})</p>
                   <div class="space-y-0.5 max-h-48 overflow-y-auto">
-                    {#each task.details_json.errors as err}
+                    {#each task.details_json.errors as err, i (i)}
                       <p class="text-red-400">{err}</p>
                     {:else}
                       <p class="text-slate-500 italic">Немає</p>

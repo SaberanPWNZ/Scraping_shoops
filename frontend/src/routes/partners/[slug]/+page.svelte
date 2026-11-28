@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { partnersStore } from '$lib/stores/partners';
   import { isStaff } from '$lib/stores/currentUser';
   import { partnersApi } from '$lib/api/partners';
@@ -60,8 +61,8 @@
       });
       await partnersStore.loadPartner(editName.trim().toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-'));
       editing = false;
-    } catch (e: any) {
-      editError = e.response?.data?.detail || 'Failed to save';
+    } catch (e) {
+      editError = apiErrorMessage(e, 'Failed to save');
     }
     saving = false;
   }
@@ -86,7 +87,7 @@
         await partnersStore.loadPartnerSilent(slug);
         if (pollCount >= POLL_MAX_ATTEMPTS) stopPolling();
       }, POLL_INTERVAL_MS);
-    } catch (e: any) {
+    } catch {
       partnersStore.loadPartner(slug);
     }
   }

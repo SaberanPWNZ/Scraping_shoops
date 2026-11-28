@@ -64,7 +64,7 @@
         pointHoverRadius: 0,
         tension: 0,
         fill: false,
-        // @ts-ignore
+        // @ts-expect-error chart.js typings omit borderDash on line datasets
         borderDash: [6, 4],
       });
     }

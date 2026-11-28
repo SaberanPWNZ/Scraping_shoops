@@ -62,7 +62,7 @@
   </div>
 
   <div class="flex flex-wrap gap-2 mb-4">
-    {#each FILTERS as f}
+    {#each FILTERS as f (f.value)}
       <button
         on:click={() => (filter = f.value)}
         class="px-3 py-1.5 text-xs font-medium rounded-lg border transition

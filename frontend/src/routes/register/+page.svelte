@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
   import { authStore } from '$lib/stores/auth';
   import { fly } from 'svelte/transition';
   import Input from '$lib/components/ui/Input.svelte';

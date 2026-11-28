@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '$lib/api/client';
 import { writable } from 'svelte/store';
 import { trackingApi, type TrackedURL } from '$lib/api/tracking';
 
@@ -21,11 +22,11 @@ function createTrackingStore() {
             try {
                 const res = await trackingApi.list();
                 update(s => ({ ...s, urls: res.data, loading: false }));
-            } catch (e: any) {
+            } catch (e) {
                 update(s => ({
                     ...s,
                     loading: false,
-                    error: e.response?.data?.detail || 'Failed to load tracked URLs',
+                    error: apiErrorMessage(e, 'Failed to load tracked URLs'),
                 }));
             }
         },

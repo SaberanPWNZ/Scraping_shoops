@@ -75,7 +75,7 @@
 
             <nav class="hidden md:flex items-center">
                 <div class="flex items-center gap-0.5 bg-white/[0.04] border border-white/[0.07] rounded-xl px-1 py-1 mr-3">
-                    {#each navLinks as link}
+                    {#each navLinks as link (link.href)}
                         <a
                             href={link.href}
                             class="relative px-4 py-1.5 text-sm rounded-lg transition-all duration-200 font-medium {isActive(link.href) ? 'text-white' : 'text-slate-500 hover:text-slate-200'}"
@@ -132,7 +132,7 @@
 
     {#if mobileOpen}
         <div class="md:hidden border-t border-white/[0.07] px-4 pb-4 pt-2 space-y-1" style="background: rgba(10,10,15,0.95);">
-            {#each navLinks as link}
+            {#each navLinks as link (link.href)}
                 <a
                     href={link.href}
                     class="block px-3 py-2.5 rounded-lg text-sm font-medium transition-colors

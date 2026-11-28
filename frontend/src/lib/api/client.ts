@@ -32,3 +32,11 @@ api.interceptors.response.use(
         return Promise.reject(error);
     }
 );
+
+export function apiErrorMessage(error: unknown, fallback: string): string {
+    if (axios.isAxiosError(error)) {
+        const detail = error.response?.data?.detail;
+        if (typeof detail === 'string' && detail) return detail;
+    }
+    return fallback;
+}

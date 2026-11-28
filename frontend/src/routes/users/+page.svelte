@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { isAdmin, currentUser } from '$lib/stores/currentUser';
@@ -30,8 +31,8 @@
       ]);
       pending = pendingRes.data;
       allUsers = allRes.data;
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось завантажити користувачів';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось завантажити користувачів');
     } finally {
       loading = false;
     }
@@ -42,8 +43,8 @@
     try {
       await usersApi.approve(id);
       await loadAll();
-    } catch (e: any) {
-      alert(e.response?.data?.detail || 'Помилка підтвердження');
+    } catch (e) {
+      alert(apiErrorMessage(e, 'Помилка підтвердження'));
     } finally {
       actionInProgress.delete(id);
       actionInProgress = new Set(actionInProgress);
@@ -56,8 +57,8 @@
     try {
       await usersApi.reject(id);
       await loadAll();
-    } catch (e: any) {
-      alert(e.response?.data?.detail || 'Помилка відхилення');
+    } catch (e) {
+      alert(apiErrorMessage(e, 'Помилка відхилення'));
     } finally {
       actionInProgress.delete(id);
       actionInProgress = new Set(actionInProgress);
@@ -74,8 +75,8 @@
     try {
       const res = await usersApi.setStaff(u.id, next);
       allUsers = allUsers.map(x => (x.id === u.id ? res.data : x));
-    } catch (e: any) {
-      alert(e.response?.data?.detail || 'Не вдалося змінити роль');
+    } catch (e) {
+      alert(apiErrorMessage(e, 'Не вдалося змінити роль'));
     } finally {
       actionInProgress.delete(u.id);
       actionInProgress = new Set(actionInProgress);
@@ -88,8 +89,8 @@
     try {
       await usersApi.deleteUser(id);
       await loadAll();
-    } catch (e: any) {
-      alert(e.response?.data?.detail || 'Помилка видалення');
+    } catch (e) {
+      alert(apiErrorMessage(e, 'Помилка видалення'));
     } finally {
       actionInProgress.delete(id);
       actionInProgress = new Set(actionInProgress);

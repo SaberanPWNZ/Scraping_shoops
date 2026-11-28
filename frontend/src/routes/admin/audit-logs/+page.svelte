@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { isAdmin, currentUser } from '$lib/stores/currentUser';
@@ -44,8 +45,8 @@
       const res = await auditApi.list(params);
       entries = res.data.items;
       total = res.data.total;
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось завантажити журнал';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось завантажити журнал');
     } finally {
       loading = false;
     }

@@ -17,7 +17,7 @@
             </div>
 
             <nav class="flex items-center gap-1">
-                {#each [{ href: '/items', label: 'Товари' }, { href: '/partners', label: 'Партнери' }, { href: '/tasks', label: 'Завдання' }] as link}
+                {#each [{ href: '/items', label: 'Товари' }, { href: '/partners', label: 'Партнери' }, { href: '/tasks', label: 'Завдання' }] as link (link.href)}
                     <a href={link.href} class="px-3 py-1.5 text-xs text-slate-500 hover:text-violet-400 rounded-lg hover:bg-white/5 transition-all duration-200">
                         {link.label}
                     </a>

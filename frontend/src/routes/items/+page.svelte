@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { goto } from '$app/navigation';
   import { itemsStore } from '$lib/stores/items';
   import { itemsApi } from '$lib/api/items';
@@ -53,8 +54,8 @@
         if (scrapeCount >= SCRAPE_POLL_MAX_ATTEMPTS) stopScrape();
       }, SCRAPE_POLL_INTERVAL_MS);
       selectedIds = new Set();
-    } catch (e: any) {
-      scrapeError = e.response?.data?.detail || 'Не вдалось запустити оновлення';
+    } catch (e) {
+      scrapeError = apiErrorMessage(e, 'Не вдалось запустити оновлення');
     }
   }
 
@@ -254,8 +255,8 @@
         await itemsStore.loadItems(0, 500);
         if (scrapeCount >= SCRAPE_POLL_MAX_ATTEMPTS) stopScrape();
       }, SCRAPE_POLL_INTERVAL_MS);
-    } catch (e: any) {
-      scrapeError = e.response?.data?.detail || 'Не вдалось запустити оновлення цін';
+    } catch (e) {
+      scrapeError = apiErrorMessage(e, 'Не вдалось запустити оновлення цін');
     }
   }
 
@@ -359,7 +360,7 @@
       class="min-w-[140px] px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
       <option value="">Всі бренди</option>
-      {#each brands as brand}
+      {#each brands as brand (brand)}
         <option value={brand}>{brand}</option>
       {/each}
     </select>
@@ -368,7 +369,7 @@
       class="min-w-[120px] px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     >
       <option value="">Всі типи</option>
-      {#each deviceTypes as dt}
+      {#each deviceTypes as dt (dt)}
         <option value={dt}>{dt}</option>
       {/each}
     </select>
@@ -538,7 +539,7 @@
             disabled={currentPage === 1}
             class="px-2 py-1 rounded text-xs text-slate-400 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-default transition-colors"
           >‹</button>
-          {#each Array.from({length: totalPages}, (_, i) => i + 1).filter(p => Math.abs(p - currentPage) <= 2) as p}
+          {#each Array.from({length: totalPages}, (_, i) => i + 1).filter(p => Math.abs(p - currentPage) <= 2) as p (p)}
             <button
               on:click={() => currentPage = p}
               class="px-2.5 py-1 rounded text-xs font-medium transition-colors

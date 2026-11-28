@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { usersApi, type UserProfile, type UserUpdate } from '$lib/api/users';
   import { webhooksApi, type WebhookOut } from '$lib/api/webhooks';
@@ -38,8 +39,8 @@
       lastName = user.last_name ?? '';
       phone = user.user_phone ?? '';
       telegramId = user.telegram_id ?? '';
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось завантажити профіль';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось завантажити профіль');
     }
     loading = false;
   });
@@ -60,8 +61,8 @@
       webhookSecret = '';
       webhookPriceChange = true;
       webhookAvailChange = true;
-    } catch (e: any) {
-      webhookError = e.response?.data?.detail || 'Не вдалось додати webhook';
+    } catch (e) {
+      webhookError = apiErrorMessage(e, 'Не вдалось додати webhook');
     }
     webhookSaving = false;
   }
@@ -97,8 +98,8 @@
       user = res.data;
       saved = true;
       setTimeout(() => saved = false, 3000);
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось зберегти зміни';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось зберегти зміни');
     }
     saving = false;
   }

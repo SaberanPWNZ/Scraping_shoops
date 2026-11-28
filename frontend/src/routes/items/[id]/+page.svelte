@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { onMount, onDestroy } from 'svelte';
@@ -83,8 +84,8 @@
       newDeviceType = '';
       deviceTypeSaved = true;
       setTimeout(() => deviceTypeSaved = false, 2000);
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось зберегти тип пристрою';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось зберегти тип пристрою');
     }
     deviceTypeSaving = false;
   }
@@ -122,8 +123,8 @@
       const res = await itemsApi.get(itemId);
       item = res.data;
       deviceType = res.data.device_type ?? '';
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось завантажити товар';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось завантажити товар');
     }
     loading = false;
   }
@@ -176,8 +177,8 @@
         await silentReload();
         if (allUpdated() || pollCount >= POLL_MAX_ATTEMPTS) stopPolling();
       }, POLL_INTERVAL_MS);
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось запустити оновлення цін';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось запустити оновлення цін');
     }
   }
 
@@ -198,8 +199,8 @@
       linkArticle = '';
       await loadItem();
       await handleScrape();
-    } catch (e: any) {
-      linkError = e.response?.data?.detail || 'Не вдалось додати посилання';
+    } catch (e) {
+      linkError = apiErrorMessage(e, 'Не вдалось додати посилання');
     }
     linkSaving = false;
   }
@@ -210,8 +211,8 @@
     try {
       await itemsApi.deleteLink(linkId);
       await loadItem();
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось видалити посилання';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось видалити посилання');
     }
   }
 
@@ -221,8 +222,8 @@
     try {
       await itemsApi.deletePrice(itemId, partnerId);
       await loadItem();
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось видалити ціну';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось видалити ціну');
     }
   }
 
@@ -249,8 +250,8 @@
       });
       editingLinkId = null;
       await loadItem();
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось оновити посилання';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось оновити посилання');
     }
     editLinkSaving = false;
   }
@@ -261,8 +262,8 @@
     try {
       await itemsApi.delete(itemId);
       goto('/items');
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось видалити товар';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось видалити товар');
       deleting = false;
     }
   }
@@ -281,8 +282,8 @@
       newPartnerName = '';
       newPartnerSite = '';
       showNewPartner = false;
-    } catch (e: any) {
-      newPartnerError = e.response?.data?.detail || 'Не вдалось створити партнера';
+    } catch (e) {
+      newPartnerError = apiErrorMessage(e, 'Не вдалось створити партнера');
     }
     newPartnerSaving = false;
   }
@@ -394,7 +395,7 @@
                   class="flex-1 px-2 py-1 rounded border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
                 >
                   <option value="">— не вказано —</option>
-                  {#each deviceTypes as t}
+                  {#each deviceTypes as t (t)}
                     <option value={t}>{t}</option>
                   {/each}
                 </select>
@@ -427,7 +428,7 @@
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-base font-semibold text-slate-100">Динаміка цін</h2>
         <div class="flex items-center gap-2">
-          {#each [30, 90, 180, 365] as d}
+          {#each [30, 90, 180, 365] as d (d)}
             <button
               on:click={() => { historyDays = d; loadPriceHistory(); }}
               class="px-2.5 py-1 rounded text-xs font-medium transition-colors
@@ -444,7 +445,7 @@
 
       {#if insights.length > 0}
         <div class="mt-4 grid gap-3 {insights.length === 1 ? 'grid-cols-1' : insights.length === 2 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3'}">
-          {#each insights as ins}
+          {#each insights as ins (ins.partner_id)}
             <div class="bg-slate-800 rounded-lg border border-slate-700 p-3 space-y-2">
               <p class="text-xs font-semibold text-slate-300 truncate">{ins.partner_name}</p>
               <div class="flex items-baseline gap-2">
@@ -508,7 +509,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-800">
-              {#each item.partner_prices as pp}
+              {#each item.partner_prices as pp (pp.link_id ?? pp.partner_id)}
                 {@const partner = partners.find(p => p.id === pp.partner_id)}
                 {@const diff = pp.price && item.rrp_price ? pp.price - item.rrp_price : null}
                 {@const stale = polling && staleIds.has(pp.link_id)}

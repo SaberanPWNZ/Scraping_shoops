@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '$lib/api/client';
 import { writable } from 'svelte/store';
 import { tasksApi, type Task, type ImportResult, type Schedule, type ScrapeProgress } from '$lib/api/tasks';
 
@@ -32,11 +33,11 @@ function createTasksStore() {
                     tasksApi.getSchedule(),
                 ]);
                 update(s => ({ ...s, tasks: tasksRes.data, schedule: scheduleRes.data, loading: false }));
-            } catch (e: any) {
+            } catch (e) {
                 update(s => ({
                     ...s,
                     loading: false,
-                    error: e.response?.data?.detail || 'Не вдалось завантажити завдання',
+                    error: apiErrorMessage(e, 'Не вдалось завантажити завдання'),
                 }));
             }
         },
@@ -47,11 +48,11 @@ function createTasksStore() {
                 update(s => ({ ...s, importing: false, importResult: res.data }));
                 await this.load();
                 return res.data;
-            } catch (e: any) {
+            } catch (e) {
                 update(s => ({
                     ...s,
                     importing: false,
-                    error: e.response?.data?.detail || 'Імпорт не вдався',
+                    error: apiErrorMessage(e, 'Імпорт не вдався'),
                 }));
                 throw e;
             }
@@ -65,11 +66,11 @@ function createTasksStore() {
                     tasks: [res.data, ...s.tasks],
                     loading: false,
                 }));
-            } catch (e: any) {
+            } catch (e) {
                 update(s => ({
                     ...s,
                     loading: false,
-                    error: e.response?.data?.detail || 'Не вдалось запустити парсинг',
+                    error: apiErrorMessage(e, 'Не вдалось запустити парсинг'),
                 }));
             }
         },

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { isAdmin, currentUser } from '$lib/stores/currentUser';
@@ -32,8 +33,8 @@
       const res = await ipBlocksApi.list({ skip, limit });
       entries = res.data.items;
       total = res.data.total;
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось завантажити список';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось завантажити список');
     } finally {
       loading = false;
     }
@@ -60,8 +61,8 @@
       durationInput = 'permanent';
       skip = 0;
       await load();
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось заблокувати IP';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось заблокувати IP');
     } finally {
       submitting = false;
     }
@@ -72,8 +73,8 @@
     try {
       await ipBlocksApi.remove(ip);
       await load();
-    } catch (e: any) {
-      error = e.response?.data?.detail || 'Не вдалось розблокувати IP';
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось розблокувати IP');
     }
   }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiErrorMessage } from '$lib/api/client';
   import { partnersStore } from '$lib/stores/partners';
   import { isStaff } from '$lib/stores/currentUser';
   import { onMount } from 'svelte';
@@ -28,8 +29,8 @@
       newName = '';
       newWebSite = '';
       showForm = false;
-    } catch (e: any) {
-      formError = e.response?.data?.detail || 'Не вдалося створити партнера';
+    } catch (e) {
+      formError = apiErrorMessage(e, 'Не вдалося створити партнера');
     }
     saving = false;
   }
@@ -38,8 +39,8 @@
     if (!confirm(`Видалити партнера "${name}"?`)) return;
     try {
       await partnersStore.delete(id);
-    } catch (e: any) {
-      alert(e.response?.data?.detail || 'Не вдалось видалити партнера');
+    } catch (e) {
+      alert(apiErrorMessage(e, 'Не вдалось видалити партнера'));
     }
   }
 </script>
@@ -86,7 +87,7 @@
 
   {#if $partnersStore.loading}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-      {#each Array(6) as _}
+      {#each Array(6) as _, i (i)}
         <div class="glass-card rounded-xl p-6">
           <div class="flex items-center gap-3 mb-4">
             <Skeleton height="h-9" width="w-9" rounded="rounded-lg" />

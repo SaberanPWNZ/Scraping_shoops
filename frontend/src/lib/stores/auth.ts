@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '$lib/api/client';
 import { writable, derived } from 'svelte/store';
 import { browser } from '$app/environment';
 import { authApi, type RegisterPayload } from '$lib/api/auth';
@@ -29,11 +30,8 @@ function createAuthStore() {
                     await currentUser.load();
                 } catch {}
                 return true;
-            } catch (e: any) {
-                const detail = e.response?.data?.detail;
-                const error = detail === 'pending_approval'
-                    ? 'pending_approval'
-                    : detail || 'Невірний email або пароль';
+            } catch (e) {
+                const error = apiErrorMessage(e, 'Невірний email або пароль');
                 update(s => ({ ...s, loading: false, error }));
                 return false;
             }
@@ -48,8 +46,8 @@ function createAuthStore() {
                 await authApi.register(data);
                 update(s => ({ ...s, loading: false }));
                 return { ok: true };
-            } catch (e: any) {
-                const msg = e.response?.data?.detail || 'Помилка реєстрації';
+            } catch (e) {
+                const msg = apiErrorMessage(e, 'Помилка реєстрації');
                 update(s => ({ ...s, loading: false, error: msg }));
                 return { ok: false, error: msg };
             }
