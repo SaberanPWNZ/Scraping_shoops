@@ -183,6 +183,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    image: price_pulse-frontend:latest
     container_name: scraping_frontend
     networks:
       - scraping_network

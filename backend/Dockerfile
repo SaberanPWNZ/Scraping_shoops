@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y \
 
 # Browsers are the heaviest layer: pin them before requirements so other dependency changes reuse it.
 RUN pip install --no-cache-dir playwright==1.62.0 "camoufox[geoip]==0.5.9" \
-    && playwright install --with-deps chromium \
+    && playwright install --with-deps --only-shell chromium \
     && playwright install-deps firefox \
     && python -m camoufox fetch \
     && rm -rf /root/.cache/pip /tmp/*

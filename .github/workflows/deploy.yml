@@ -7,7 +7,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  packages: read
 
 concurrency:
   group: deploy-production
@@ -25,30 +26,46 @@ jobs:
     steps:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: 22
           command_timeout: 30m
+          envs: REGISTRY_USER,REGISTRY_TOKEN,REPO,SHA
           script: |
             set -e
             cd ~/price_pulse
 
-            echo "=== Pulling latest changes ==="
+            echo "=== Checking out $SHA ==="
             git fetch origin
-            git reset --hard origin/main
+            git reset --hard "$SHA"
 
-            echo "=== Building and restarting services ==="
-            docker compose build backend
-            docker compose up -d
+            echo "=== Pulling images built by CI ==="
+            docker builder prune -af
+            echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
+            trap 'docker logout ghcr.io >/dev/null' EXIT
+            repo=$(echo "$REPO" | tr '[:upper:]' '[:lower:]')
+            for name in backend frontend; do
+              image="ghcr.io/$repo-$name:$SHA"
+              docker pull -q "$image"
+              docker tag "$image" "price_pulse-$name:latest"
+              docker rmi "$image" >/dev/null
+            done
+
+            echo "=== Restarting services ==="
+            docker compose up -d --no-build
 
             echo "=== Running database migrations ==="
             docker compose exec -T backend alembic upgrade head
 
             echo "=== Cleaning up old images ==="
             docker image prune -f
-            docker builder prune -f --filter until=72h
 
             echo "=== Checking service health ==="
             sleep 10
