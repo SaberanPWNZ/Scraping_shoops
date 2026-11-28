@@ -135,6 +135,8 @@ class ItemPartnerLink(Base):
     consecutive_failures = Column(Integer, default=0, server_default="0", nullable=False)
     last_extractor = Column(String(40), nullable=True)
     last_availability = Column(String(20), nullable=True)
+    pending_available = Column(Boolean, nullable=True)
+    pending_available_count = Column(Integer, default=0, server_default="0", nullable=False)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(

@@ -32,6 +32,8 @@ def _makeLink(url="https://shop.com/product", item_id=1, partner_id=2):
         last_error=None,
         last_success_at=None,
         last_attempt_at=None,
+        pending_available=None,
+        pending_available_count=0,
     )
 
 

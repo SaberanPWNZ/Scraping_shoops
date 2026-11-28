@@ -33,6 +33,19 @@ _FAILURE_MESSAGES = {
 }
 
 
+def _confirmed_availability(link, current: Optional[bool], seen: bool) -> bool:
+    # Shops briefly show the opposite status; a change counts only once it repeats.
+    if current is None or seen == current:
+        link.pending_available, link.pending_available_count = None, 0
+        return seen
+    count = (link.pending_available_count or 0) + 1 if link.pending_available == seen else 1
+    if count >= settings.AVAILABILITY_CONFIRM_SCRAPES:
+        link.pending_available, link.pending_available_count = None, 0
+        return seen
+    link.pending_available, link.pending_available_count = seen, count
+    return current
+
+
 class LinkScrapeService:
     def __init__(
         self,
@@ -116,6 +129,7 @@ class LinkScrapeService:
         recovered_after = link.consecutive_failures or 0
         link.last_extractor = extractor_name(scraped)
         link.last_availability = (scraped.availability or "unknown")[:20]
+        is_available = _confirmed_availability(link, old_available, is_available)
         await self._save(uow, link, existing, price, is_available)
 
         if recovered_after >= settings.LINK_FAILURE_ALERT_THRESHOLD:
