@@ -1,6 +1,7 @@
 from dataclasses import asdict
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -14,7 +15,8 @@ class CatalogFieldOut(BaseModel):
 
 
 class CatalogSourceIn(BaseModel):
-    sheet_id: str = Field(..., max_length=500)
+    kind: Literal["google_sheet", "file"] = "google_sheet"
+    sheet_id: str = Field("", max_length=500)
     gid: str = Field("", max_length=50)
     sheet_name: str = Field("", max_length=100)
     brand: str | None = Field(None, max_length=100)
@@ -30,9 +32,11 @@ class CatalogSourceSave(CatalogSourceIn):
 class CatalogSourceOut(BaseModel):
     id: int
     name: str
+    kind: str
     sheet_id: str
     gid: str
     sheet_name: str
+    file_name: str | None
     brand: str | None
     column_map: dict[str, str]
     sections_as_category: bool
@@ -56,6 +60,8 @@ class InspectOut(BaseModel):
     header_line: int | None
     column_map: dict[str, str]
     fields: list[CatalogFieldOut]
+    sheet_name: str = ""
+    sheets: list[str] = Field(default_factory=list)
 
     @classmethod
     def from_inspection(cls, inspection) -> "InspectOut":
@@ -66,6 +72,8 @@ class InspectOut(BaseModel):
             header_line=inspection.header_line,
             column_map=inspection.column_map,
             fields=catalog_fields(),
+            sheet_name=inspection.sheet_name,
+            sheets=inspection.sheets,
         )
 
 

@@ -4,6 +4,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.link_health import PARSE_FAILURE
 from app.domain.models.item import (
     Item,
     ItemPartnerLink,
@@ -183,3 +184,17 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
             )
         )
         return [tuple(row) for row in result.all()]
+
+    async def parser_health(self, partner_id: int) -> tuple[int, int]:
+        broken = and_(
+            ItemPartnerLink.consecutive_failures > 0,
+            ItemPartnerLink.last_failure_kind == PARSE_FAILURE,
+        )
+        result = await self.db.execute(
+            select(func.count(), func.count().filter(broken)).where(
+                ItemPartnerLink.partner_id == partner_id,
+                ItemPartnerLink.is_active.is_(True),
+            )
+        )
+        total, failing = result.one()
+        return total, failing

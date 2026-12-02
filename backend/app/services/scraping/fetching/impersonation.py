@@ -26,7 +26,7 @@ class ImpersonatingFetcher:
                 if is_challenge_page(response.text):
                     self._failures.note(FailureKind.BLOCKED, "сторінка антибот-захисту")
                     return None
-                return response.text
+                return self._failures.fetched(response.text)
         except UnsafeURLError as exc:
             logger.warning("Impersonated fetch redirected to unsafe URL %s: %s", url, exc)
             self._failures.note(FailureKind.UNSAFE, str(exc))

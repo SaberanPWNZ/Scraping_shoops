@@ -12,6 +12,7 @@ class CatalogSource(Base):
     sheet_id = Column(String(200), nullable=False)
     gid = Column(String(50), nullable=False, default="", server_default="")
     sheet_name = Column(String(100), nullable=False, default="", server_default="")
+    file_name = Column(String(255), nullable=True)
     brand = Column(String(100), nullable=True)
     column_map = Column(JSON, nullable=False, default=dict)
     sections_as_category = Column(Boolean, nullable=False, default=True, server_default="true")

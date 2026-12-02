@@ -64,6 +64,22 @@ class LinkDisabled:
 
 
 @dataclass(frozen=True)
+class ShopParserBroken:
+    shop: str
+    slug: str
+    failing: int
+    total: int
+    url: str
+    reason: str
+    page: bytes | None = None
+
+
+@dataclass(frozen=True)
+class ShopParserRecovered:
+    shop: str
+
+
+@dataclass(frozen=True)
 class UserRegistered:
     email: str
     name: str | None

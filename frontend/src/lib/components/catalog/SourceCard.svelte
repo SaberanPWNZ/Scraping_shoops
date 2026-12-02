@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiErrorMessage } from '$lib/api/client';
   import { catalogApi, sheetUrl, type CatalogSource } from '$lib/api/catalog';
+  import { TABLE_FILE_ACCEPT } from '$lib/catalog';
   import { timeAgo } from '$lib/format';
   import OutcomeSummary from './OutcomeSummary.svelte';
 
@@ -20,6 +21,22 @@
       await onChanged();
     } catch (e) {
       error = apiErrorMessage(e, 'Не вдалось імпортувати');
+    }
+    importing = false;
+  }
+
+  async function upload(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    importing = true;
+    error = '';
+    try {
+      await catalogApi.uploadFile(source.id, file);
+      await onChanged();
+    } catch (e) {
+      error = apiErrorMessage(e, 'Не вдалось імпортувати файл');
     }
     importing = false;
   }
@@ -46,15 +63,26 @@
       </div>
       <p class="text-xs text-slate-500 mt-1">
         Бренд: {source.brand ?? '—'} ·
-        <a href={sheetUrl(source)} target="_blank" rel="noopener noreferrer" class="text-violet-400 hover:underline">Google-таблиця</a>
+        {#if source.kind === 'file'}
+          <span>Файл: {source.file_name ?? 'ще не завантажено'}</span>
+        {:else}
+          <a href={sheetUrl(source)} target="_blank" rel="noopener noreferrer" class="text-violet-400 hover:underline">Google-таблиця</a>
+        {/if}
         · {source.last_import_at ? `імпорт ${timeAgo(source.last_import_at)}` : 'ще не імпортувалось'}
       </p>
     </div>
     {#if canEdit}
       <div class="flex gap-2 shrink-0">
-        <button on:click={importNow} disabled={importing} class="px-3 py-1.5 rounded-md text-xs font-medium bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50">
-          {importing ? 'Імпорт...' : 'Імпортувати'}
-        </button>
+        {#if source.kind === 'file'}
+          <label class="px-3 py-1.5 rounded-md text-xs font-medium bg-violet-600 hover:bg-violet-700 text-white {importing ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}">
+            {importing ? 'Імпорт...' : 'Завантажити прайс'}
+            <input type="file" accept={TABLE_FILE_ACCEPT} on:change={upload} disabled={importing} class="sr-only" data-testid="upload-price" />
+          </label>
+        {:else}
+          <button on:click={importNow} disabled={importing} class="px-3 py-1.5 rounded-md text-xs font-medium bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50">
+            {importing ? 'Імпорт...' : 'Імпортувати'}
+          </button>
+        {/if}
         <button on:click={() => onEdit(source)} class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300">Налаштувати</button>
         <button on:click={remove} class="px-3 py-1.5 rounded-md text-xs font-medium text-slate-500 hover:text-red-400" aria-label="Видалити джерело {source.name}">Видалити</button>
       </div>

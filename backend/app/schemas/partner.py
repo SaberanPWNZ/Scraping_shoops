@@ -160,3 +160,28 @@ class LinkProblemOut(BaseModel):
             partner_url=link.partner_url,
             **link_health_fields(link),
         )
+
+
+class ScrapeSampleOut(BaseModel):
+    id: int
+    partner_id: int
+    partner_name: str
+    partner_slug: str
+    url: str
+    reason: str
+    page_size: int
+    created_at: datetime
+
+    @classmethod
+    def from_row(cls, row) -> "ScrapeSampleOut":
+        sample, partner = row
+        return cls(
+            id=sample.id,
+            partner_id=partner.id,
+            partner_name=partner.name,
+            partner_slug=partner.slug,
+            url=sample.url,
+            reason=sample.reason,
+            page_size=sample.page_size,
+            created_at=sample.created_at,
+        )

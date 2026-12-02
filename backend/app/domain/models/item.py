@@ -139,6 +139,7 @@ class ItemPartnerLink(Base):
     last_success_at = Column(DateTime(timezone=True), nullable=True)
     last_error = Column(String(300), nullable=True)
     consecutive_failures = Column(Integer, default=0, server_default="0", nullable=False)
+    last_failure_kind = Column(String(20), nullable=True)
     last_extractor = Column(String(40), nullable=True)
     last_availability = Column(String(20), nullable=True)
     pending_available = Column(Boolean, nullable=True)

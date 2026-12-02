@@ -1,13 +1,18 @@
+import asyncio
 import logging
 import re
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from pathlib import PureWindowsPath
 
 from app.core.config import settings
 from app.domain.catalog_import import (
     PREVIEW_ROWS,
+    SOURCE_FILE,
+    SOURCE_GOOGLE_SHEET,
+    SOURCE_KINDS,
     CatalogRow,
     MappingError,
     ParsedSheet,
@@ -21,6 +26,7 @@ from app.domain.catalog_import import (
 from app.domain.models.catalog import CatalogSource
 from app.domain.models.item import Item, article_key
 from app.infrastructure.external.google_sheets import fetch_sheet_table
+from app.infrastructure.external.table_files import TableFileError, read_table_file
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.errors import NotFoundError, UnprocessableError
 
@@ -54,6 +60,7 @@ class SourceDraft:
     brand: str | None = None
     column_map: dict = field(default_factory=dict)
     sections_as_category: bool = True
+    kind: str = SOURCE_GOOGLE_SHEET
 
 
 @dataclass(frozen=True)
@@ -63,6 +70,8 @@ class Inspection:
     rows: list[list[str]]
     header_line: int | None
     column_map: dict
+    sheet_name: str = ""
+    sheets: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -123,12 +132,16 @@ def _summary(row: CatalogRow) -> dict:
 
 
 def clean_draft(draft: SourceDraft) -> SourceDraft:
-    sheet_id, gid = parse_sheet_url(draft.sheet_id)
-    gid = (draft.gid or gid or "").strip()
-    if not _SHEET_ID_RE.match(sheet_id):
-        raise UnprocessableError("Некоректне посилання або ID Google-таблиці")
-    if not _GID_RE.match(gid):
-        raise UnprocessableError("Некоректний gid вкладки")
+    if draft.kind not in SOURCE_KINDS:
+        raise UnprocessableError("Невідомий тип джерела")
+    sheet_id, gid = "", ""
+    if draft.kind == SOURCE_GOOGLE_SHEET:
+        sheet_id, gid = parse_sheet_url(draft.sheet_id)
+        gid = (draft.gid or gid or "").strip()
+        if not _SHEET_ID_RE.match(sheet_id):
+            raise UnprocessableError("Некоректне посилання або ID Google-таблиці")
+        if not _GID_RE.match(gid):
+            raise UnprocessableError("Некоректний gid вкладки")
     try:
         column_map = validate_mapping(draft.column_map)
     except MappingError as exc:
@@ -140,6 +153,7 @@ def clean_draft(draft: SourceDraft) -> SourceDraft:
         brand=(draft.brand or "").strip() or None,
         column_map=column_map,
         sections_as_category=draft.sections_as_category,
+        kind=draft.kind,
     )
 
 
@@ -163,19 +177,23 @@ class CatalogService:
         if not _SHEET_ID_RE.match(sheet_id) or not _GID_RE.match(gid):
             raise UnprocessableError("Некоректне посилання або ID Google-таблиці")
         rows = await self._fetch(sheet_id, gid, sheet_name)
-        header_index = detect_header_line(rows)
-        column_map = detect_mapping(rows[header_index]) if header_index is not None else {}
-        return Inspection(
-            sheet_id=sheet_id,
-            gid=gid,
-            rows=rows[:INSPECT_ROWS],
-            header_line=None if header_index is None else header_index + 1,
-            column_map=column_map,
-        )
+        return _inspection(rows, sheet_id=sheet_id, gid=gid)
 
-    async def preview(self, draft: SourceDraft, source_id: int | None = None) -> Preview:
+    async def read_table(self, content: bytes, filename: str, sheet: str = "") -> list[list[str]]:
+        return (await self._read_file(content, filename, sheet)).rows
+
+    async def inspect_file(self, content: bytes, filename: str, sheet: str = "") -> Inspection:
+        table = await self._read_file(content, filename, sheet)
+        return _inspection(table.rows, sheet_name=table.sheet, sheets=table.sheets)
+
+    async def preview(
+        self,
+        draft: SourceDraft,
+        source_id: int | None = None,
+        table: list[list[str]] | None = None,
+    ) -> Preview:
         draft = clean_draft(draft)
-        sheet = await self._parse(draft)
+        sheet = await self._parse(draft, table)
         outcome = ImportOutcome(source_id=source_id, source_name="")
         await self._plan(outcome, sheet, draft.brand, source_id, apply=False)
         return Preview(outcome, sheet.header_line, sheet.headers, sheet.rows[:PREVIEW_ROWS])
@@ -206,7 +224,22 @@ class CatalogService:
         await self._uow.catalog_sources.remove(await self.get(source_id))
         await self._uow.commit()
 
-    async def import_source(self, source: CatalogSource) -> ImportOutcome:
+    async def import_file(self, source_id: int, content: bytes, filename: str) -> ImportOutcome:
+        source = await self.get(source_id)
+        if source.kind != SOURCE_FILE:
+            raise UnprocessableError("Це джерело імпортується з Google-таблиці")
+        table = await self._read_file(content, filename, source.sheet_name, any_single_sheet=True)
+        outcome = await self.import_source(source, table.rows)
+        source = await self.get(source_id)
+        source.file_name = PureWindowsPath(filename).name[:255] or None
+        await self._uow.commit()
+        return outcome
+
+    async def import_source(
+        self, source: CatalogSource, table: list[list[str]] | None = None
+    ) -> ImportOutcome:
+        if source.kind == SOURCE_FILE and table is None:
+            raise UnprocessableError("Завантажте файл прайсу для цього джерела")
         source_id, name = source.id, source.name
         outcome = ImportOutcome(source_id=source_id, source_name=name)
         draft = SourceDraft(
@@ -216,9 +249,10 @@ class CatalogService:
             brand=source.brand,
             column_map=source.column_map,
             sections_as_category=source.sections_as_category,
+            kind=source.kind,
         )
         try:
-            sheet = await self._parse(draft)
+            sheet = await self._parse(draft, table)
             await self._uow.advisory_lock(CATALOG_IMPORT_LOCK)
             await self._plan(outcome, sheet, source.brand, source_id, apply=True)
             await self._mark_missing(outcome, sheet, source_id)
@@ -238,6 +272,8 @@ class CatalogService:
             await self.bootstrap_from_env()
         outcomes = []
         for source in await self._uow.catalog_sources.list_ordered(active_only=True):
+            if source.kind != SOURCE_GOOGLE_SHEET:
+                continue
             outcome = await self.import_source(source)
             logger.info(
                 "catalog import [%s]: created=%s updated=%s unchanged=%s skipped=%s missing=%s",
@@ -286,8 +322,21 @@ class CatalogService:
         except Exception as exc:
             raise UnprocessableError(f"Не вдалося завантажити таблицю: {exc}") from exc
 
-    async def _parse(self, draft: SourceDraft) -> ParsedSheet:
-        rows = await self._fetch(draft.sheet_id, draft.gid, draft.sheet_name)
+    async def _read_file(
+        self, content: bytes, filename: str, sheet: str, any_single_sheet: bool = False
+    ):
+        try:
+            return await asyncio.to_thread(
+                read_table_file, content, filename, sheet, any_single_sheet
+            )
+        except TableFileError as exc:
+            raise UnprocessableError(str(exc)) from exc
+
+    async def _parse(self, draft: SourceDraft, table: list[list[str]] | None = None) -> ParsedSheet:
+        if table is not None:
+            rows = table
+        else:
+            rows = await self._fetch(draft.sheet_id, draft.gid, draft.sheet_name)
         try:
             return parse_sheet(rows, draft.column_map, draft.sections_as_category)
         except MappingError as exc:
@@ -376,6 +425,26 @@ class CatalogService:
         if not cleaned:
             raise UnprocessableError("Вкажіть назву джерела")
         return cleaned[:100]
+
+
+def _inspection(
+    rows: list[list[str]],
+    sheet_id: str = "",
+    gid: str = "",
+    sheet_name: str = "",
+    sheets: list[str] | None = None,
+) -> Inspection:
+    header_index = detect_header_line(rows)
+    column_map = detect_mapping(rows[header_index]) if header_index is not None else {}
+    return Inspection(
+        sheet_id=sheet_id,
+        gid=gid,
+        rows=rows[:INSPECT_ROWS],
+        header_line=None if header_index is None else header_index + 1,
+        column_map=column_map,
+        sheet_name=sheet_name,
+        sheets=sheets or [],
+    )
 
 
 def _legacy_sheets() -> list[tuple[str, str]]:

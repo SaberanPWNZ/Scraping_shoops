@@ -54,6 +54,11 @@ MAX_LENGTHS = {
 }
 
 
+SOURCE_GOOGLE_SHEET = "google_sheet"
+SOURCE_FILE = "file"
+SOURCE_KINDS = (SOURCE_GOOGLE_SHEET, SOURCE_FILE)
+
+
 class MappingError(ValueError):
     pass
 

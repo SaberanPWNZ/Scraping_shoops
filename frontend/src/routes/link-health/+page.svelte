@@ -5,6 +5,8 @@
   import type { LinkHealth } from '$lib/api/partners';
   import { linkProblems } from '$lib/stores/linkProblems';
   import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
+  import ScrapeSamples from '$lib/components/linkHealth/ScrapeSamples.svelte';
+  import { isStaff } from '$lib/stores/currentUser';
 
   let loading = true;
   let filter: LinkHealth | 'all' = 'all';
@@ -57,6 +59,10 @@
       Оновити список
     </button>
   </div>
+
+  {#if $isStaff}
+    <ScrapeSamples />
+  {/if}
 
   <div class="flex flex-wrap gap-2 mb-4">
     {#each FILTERS as f (f.value)}

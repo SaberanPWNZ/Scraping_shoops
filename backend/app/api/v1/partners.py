@@ -1,8 +1,12 @@
 from fastapi import APIRouter, Depends, Query, status
 
 from app.api.current_user import get_current_staff_user, get_current_user
-from app.api.deps import get_partner_domain_service, get_partner_service
-from app.api.responses import csv_download
+from app.api.deps import (
+    get_partner_domain_service,
+    get_partner_service,
+    get_scrape_sample_service,
+)
+from app.api.responses import csv_download, file_download
 from app.domain.models.user import User
 from app.schemas.partner import (
     LinkCreate,
@@ -17,10 +21,12 @@ from app.schemas.partner import (
     PartnerOut,
     PartnerResolveOut,
     PartnerUpdate,
+    ScrapeSampleOut,
 )
 from app.services import exports
 from app.services.partner_domain_service import PartnerDomainService
 from app.services.partner_service import PartnerService
+from app.services.scrape_sample_service import ScrapeSampleService
 
 router = APIRouter()
 
@@ -54,6 +60,24 @@ async def list_problem_links(
     service: PartnerService = Depends(get_partner_service),
 ):
     return [LinkProblemOut.from_row(row) for row in await service.problem_links()]
+
+
+@router.get("/scrape-samples", response_model=list[ScrapeSampleOut])
+async def list_scrape_samples(
+    current_user: User = Depends(get_current_staff_user),
+    service: ScrapeSampleService = Depends(get_scrape_sample_service),
+):
+    return [ScrapeSampleOut.from_row(row) for row in await service.list_recent()]
+
+
+@router.get("/scrape-samples/{sample_id}/download")
+async def download_scrape_sample(
+    sample_id: int,
+    current_user: User = Depends(get_current_staff_user),
+    service: ScrapeSampleService = Depends(get_scrape_sample_service),
+):
+    sample = await service.download(sample_id)
+    return file_download(sample.content, sample.filename)
 
 
 @router.put("/links/{link_id}", response_model=LinkOut)

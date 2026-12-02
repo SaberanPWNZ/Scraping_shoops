@@ -5,6 +5,8 @@ messages are sent with parse_mode=HTML.
 """
 
 import logging
+import re
+from datetime import UTC, datetime
 from decimal import Decimal
 from html import escape
 
@@ -21,6 +23,8 @@ from app.services.notifications.events import (
     PriceChanged,
     PriceRejected,
     RrpCrossed,
+    ShopParserBroken,
+    ShopParserRecovered,
     UserRegistered,
 )
 
@@ -38,6 +42,24 @@ async def send_to_chat(chat_id: str, text: str) -> None:
             )
     except Exception as e:
         logger.warning("Telegram DM to %s failed: %s", chat_id, e)
+
+
+async def send_document(chat_id: str, caption: str, filename: str, content: bytes) -> bool:
+    if not settings.TELEGRAM_BOT_TOKEN or not chat_id:
+        return False
+    api_url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendDocument"
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(
+                api_url,
+                data={"chat_id": chat_id, "caption": caption, "parse_mode": "HTML"},
+                files={"document": (filename, content, "text/html")},
+            )
+            response.raise_for_status()
+        return True
+    except Exception as e:
+        logger.warning("Telegram document to %s failed: %s", chat_id, e)
+        return False
 
 
 async def send_channel(text: str) -> None:
@@ -60,6 +82,14 @@ async def send_admins(text: str) -> None:
         return
     for cid in await _recipients(include_staff=True):
         await send_to_chat(cid, text)
+
+
+async def send_admins_document(caption: str, filename: str, content: bytes) -> None:
+    if not settings.TELEGRAM_BOT_TOKEN:
+        return
+    for cid in await _recipients(include_staff=True):
+        if not await send_document(cid, caption, filename, content):
+            await send_to_chat(cid, caption)
 
 
 async def send_superusers(text: str) -> None:
@@ -146,6 +176,32 @@ def format_link_disabled(e: LinkDisabled) -> str:
     return f"🗑 <b>Прив'язку вимкнено</b>: сторінка не існує{escape(e.detail)}\n{escape(e.url)}"
 
 
+def format_shop_parser_broken(e: ShopParserBroken) -> str:
+    sample = "\nУ вкладенні: сторінка, яку не вдалося розібрати" if e.page else ""
+    return (
+        f"🛠 <b>Схоже, зламався парсер магазину {escape(e.shop)}</b>\n"
+        f"Не розпізнано {e.failing} з {e.total} активних посилань\n"
+        f"{escape(e.reason[:300])}\n{escape(e.url[:300])}{sample}"
+    )
+
+
+def format_shop_parser_recovered(e: ShopParserRecovered) -> str:
+    return f"✅ <b>Парсер магазину {escape(e.shop)} знову працює</b>"
+
+
+def sample_filename(e: ShopParserBroken) -> str:
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", e.slug).strip("-") or "shop"
+    return f"{slug}-{datetime.now(UTC):%Y%m%d-%H%M}.html"
+
+
+async def send_shop_parser_broken(e: ShopParserBroken) -> None:
+    text = format_shop_parser_broken(e)
+    if e.page:
+        await send_admins_document(text, sample_filename(e), e.page)
+    else:
+        await send_admins(text)
+
+
 def format_user_registered(e: UserRegistered) -> str:
     return (
         f"👤 <b>Новий користувач зареєструвався</b>\n\n"
@@ -165,6 +221,7 @@ _ROUTES = [
     (LinkFailing, format_link_failing, "admins"),
     (LinkRecovered, format_link_recovered, "admins"),
     (LinkDisabled, format_link_disabled, "admins"),
+    (ShopParserRecovered, format_shop_parser_recovered, "admins"),
     (UserRegistered, format_user_registered, "superusers"),
 ]
 
@@ -186,3 +243,4 @@ def _handler(formatter, audience: str):
 def register(bus) -> None:
     for event_type, formatter, audience in _ROUTES:
         bus.subscribe(event_type, _handler(formatter, audience))
+    bus.subscribe(ShopParserBroken, lambda e: send_shop_parser_broken(e))

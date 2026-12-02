@@ -48,7 +48,7 @@ class HttpFetcher:
                     if is_challenge_page(response.text):
                         self._failures.note(FailureKind.BLOCKED, "сторінка антибот-захисту")
                         return None
-                    return response.text
+                    return self._failures.fetched(response.text)
                 if self._failures.last.kind != FailureKind.TRANSIENT:
                     return None
             if attempt < self._max_retries - 1:
@@ -66,4 +66,4 @@ class HttpFetcher:
             logger.warning("Fetch failed for %s: %s", url, exc)
             self._failures.note_http_error(exc)
             return None
-        return FetchedPage(url=str(response.url), html=response.text)
+        return FetchedPage(url=str(response.url), html=self._failures.fetched(response.text))

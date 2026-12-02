@@ -23,9 +23,18 @@ def classify_status(status: int) -> FailureKind | None:
 class FailureLog:
     def __init__(self) -> None:
         self.last: FetchFailure | None = None
+        self.page: str | None = None
 
     def clear(self) -> None:
         self.last = None
+
+    def reset(self) -> None:
+        self.last = None
+        self.page = None
+
+    def fetched(self, html: str) -> str:
+        self.page = html
+        return html
 
     def note(self, kind: FailureKind, detail: str, status: int | None = None) -> None:
         self.last = FetchFailure(kind, detail, status)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanMapping, columnLetter, columnOptions, columnRef, matchOption, normalizeHeader } from './catalog';
+import { cleanMapping, columnLetter, columnOptions, columnRef, isTableFile, matchOption, normalizeHeader } from './catalog';
 
 describe('columnLetter', () => {
     it.each([
@@ -65,5 +65,18 @@ describe('matchOption', () => {
 describe('cleanMapping', () => {
     it('drops fields without a column', () => {
         expect(cleanMapping({ article: 'Артикул', name: '#B', ean: '' })).toEqual({ article: 'Артикул', name: '#B' });
+    });
+});
+
+describe('isTableFile', () => {
+    it.each([
+        ['прайс.xlsx', true],
+        ['PRICE.CSV', true],
+        ['price.xlsm', true],
+        ['price.xls', false],
+        ['price.pdf', false],
+        ['xlsx', false],
+    ])('%s -> %s', (name, ok) => {
+        expect(isTableFile(name)).toBe(ok);
     });
 });

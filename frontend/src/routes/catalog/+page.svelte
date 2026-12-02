@@ -38,7 +38,7 @@
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h1 class="text-3xl font-bold text-slate-100">Каталог</h1>
-      <p class="text-sm text-slate-400 mt-1">Таблиці, з яких імпортуються товари, РРЦ і оптові ціни. Активні джерела оновлюються кожні 10 хвилин.</p>
+      <p class="text-sm text-slate-400 mt-1">Звідки імпортуються товари, РРЦ і оптові ціни. Google-таблиці оновлюються кожні 10 хвилин, файли — коли ви завантажуєте новий прайс.</p>
     </div>
     {#if $isStaff && editing === null}
       <button on:click={() => (editing = 'new')} class="px-4 py-2 rounded-md text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white">+ Додати джерело</button>
@@ -56,7 +56,7 @@
   {:else if error}
     <Card><p class="text-center text-red-400 py-8">{error}</p></Card>
   {:else if sources.length === 0}
-    <Card><p class="text-center text-slate-400 py-8">Джерел ще немає. Додайте посилання на Google-таблицю з прайсом.</p></Card>
+    <Card><p class="text-center text-slate-400 py-8">Джерел ще немає. Додайте Google-таблицю або файл прайсу.</p></Card>
   {:else}
     <div class="space-y-3">
       {#each sources as source (source.id)}

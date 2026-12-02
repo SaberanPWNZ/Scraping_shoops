@@ -1,3 +1,4 @@
+import copy
 from unittest.mock import AsyncMock, MagicMock
 
 REPOS = (
@@ -13,17 +14,24 @@ REPOS = (
     "audit_logs",
     "blocked_ips",
     "catalog_sources",
+    "scrape_samples",
 )
 
 _DEFAULTS = {
     "items": {"get_by_article": None, "by_articles": {}},
     "partners": {"get_by_slug": None},
-    "links": {"find": None, "find_by_article": None, "get_by_item_and_partner": []},
+    "links": {
+        "find": None,
+        "find_by_article": None,
+        "get_by_item_and_partner": [],
+        "parser_health": (0, 0),
+    },
     "prices": {"get_by_item_and_partner": None, "with_rrp_by_shop": []},
     "blocked_ips": {"get_by_ip": None},
     "item_history": {"last_recorded_at": None},
     "partner_domains": {"owner_of": None, "list_for_partner": []},
     "catalog_sources": {"list_ordered": [], "items_of": [], "ever_created": False},
+    "scrape_samples": {"latest_at": None, "list_recent": []},
 }
 
 
@@ -40,7 +48,7 @@ class FakeUow:
             repo.add = MagicMock(side_effect=lambda obj: obj)
             repo.get_by_id = AsyncMock(return_value=None)
             for method, value in _DEFAULTS.get(name, {}).items():
-                setattr(repo, method, AsyncMock(return_value=value))
+                setattr(repo, method, AsyncMock(return_value=copy.copy(value)))
             setattr(self, name, repo)
 
     async def __aenter__(self):
@@ -58,6 +66,7 @@ class FakeScraper:
         self._result = result
         self._error = error
         self.last_failure = failure
+        self.last_page = None
         self.urls = []
 
     async def scrape(self, url):

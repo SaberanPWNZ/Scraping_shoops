@@ -26,3 +26,9 @@ export function timeAgo(value: string | null): string {
     if (hours < 24) return `${hours} год тому`;
     return `${Math.floor(hours / 24)} дн тому`;
 }
+
+export function formatSize(bytes: number): string {
+    if (bytes < 1024) return `${bytes} Б`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} КБ`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
+}

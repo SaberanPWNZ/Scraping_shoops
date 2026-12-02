@@ -91,19 +91,21 @@ def _draft(rows_map=WACOM_MAP, **extra):
 
 
 def _source(source_id=1, column_map=WACOM_MAP, **extra):
-    return SimpleNamespace(
-        id=source_id,
-        name="WACOM",
-        sheet_id=SHEET_ID,
-        gid="0",
-        sheet_name="WACOM",
-        brand="Wacom",
-        column_map=dict(column_map),
-        sections_as_category=True,
-        last_import_at=None,
-        last_result=None,
-        **extra,
-    )
+    fields = {
+        "id": source_id,
+        "name": "WACOM",
+        "kind": "google_sheet",
+        "sheet_id": SHEET_ID,
+        "gid": "0",
+        "sheet_name": "WACOM",
+        "file_name": None,
+        "brand": "Wacom",
+        "column_map": dict(column_map),
+        "sections_as_category": True,
+        "last_import_at": None,
+        "last_result": None,
+    }
+    return SimpleNamespace(**{**fields, **extra})
 
 
 def _service(uow, rows=WACOM_TAB):

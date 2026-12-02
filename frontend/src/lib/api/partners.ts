@@ -66,6 +66,17 @@ export interface PartnerResolve {
     partner: Partner | null;
 }
 
+export interface ScrapeSample {
+    id: number;
+    partner_id: number;
+    partner_name: string;
+    partner_slug: string;
+    url: string;
+    reason: string;
+    page_size: number;
+    created_at: string;
+}
+
 export const partnersApi = {
     list: () => api.get<Partner[]>('/partners/'),
     get: (slug: string) => api.get<PartnerDetail>(`/partners/${slug}`),
@@ -78,6 +89,9 @@ export const partnersApi = {
         api.post<LinkOut>(`/partners/${partnerId}/links`, data),
     deleteLink: (linkId: number) => api.delete(`/partners/links/${linkId}`),
     problemLinks: () => api.get<LinkProblem[]>('/partners/links/problems'),
+    scrapeSamples: () => api.get<ScrapeSample[]>('/partners/scrape-samples'),
+    downloadScrapeSample: (id: number) =>
+        api.get<Blob>(`/partners/scrape-samples/${id}/download`, { responseType: 'blob' }),
     scrapePartner: (partnerId: number) => api.post<{ queued: number }>(`/partners/${partnerId}/scrape`),
     resolve: (url: string) => api.get<PartnerResolve>('/partners/resolve', { params: { url } }),
     domains: (partnerId: number) => api.get<PartnerDomain[]>(`/partners/${partnerId}/domains`),

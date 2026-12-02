@@ -21,6 +21,6 @@ class Fetchers:
             failures=failures,
             http=HttpFetcher(failures, timeout, max_retries),
             impersonating=ImpersonatingFetcher(failures, timeout),
-            browser=BrowserFetcher(timeout),
+            browser=BrowserFetcher(timeout, failures),
             timeout=timeout,
         )

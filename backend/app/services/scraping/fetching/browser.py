@@ -3,6 +3,7 @@ import logging
 from typing import Protocol
 
 from app.services.scraping.fetching.blocking import is_challenge_page
+from app.services.scraping.fetching.failures import FailureLog
 from app.services.scraping.fetching.headers import random_user_agent
 
 logger = logging.getLogger(__name__)
@@ -20,8 +21,9 @@ class CookieStore(Protocol):
 
 
 class BrowserFetcher:
-    def __init__(self, timeout: int):
+    def __init__(self, timeout: int, failures: FailureLog | None = None):
         self._timeout_ms = timeout * 1000
+        self._failures = failures or FailureLog()
 
     async def fetch_with_camoufox(
         self, url: str, wait_selector: str | None = None, cookies: CookieStore | None = None
@@ -42,7 +44,7 @@ class BrowserFetcher:
                         if fresh:
                             cookies.save(fresh)
                     if html and not is_challenge_page(html):
-                        return html
+                        return self._failures.fetched(html)
                     logger.warning("Camoufox still blocked for %s", url)
             except Exception as exc:
                 logger.warning("Camoufox fetch failed for %s: %s", url, exc)
@@ -70,7 +72,7 @@ class BrowserFetcher:
                     html = await self._load(page, url, wait_selector)
                     await browser.close()
                     if html and not is_challenge_page(html):
-                        return html
+                        return self._failures.fetched(html)
                     logger.warning("Browser fetch still blocked for %s", url)
             except Exception as exc:
                 logger.warning("Browser fetch failed for %s: %s", url, exc)

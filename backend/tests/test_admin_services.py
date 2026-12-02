@@ -302,7 +302,7 @@ async def testCatalogImportWithoutSourcesFails():
     stored = SimpleNamespace(id=4, error_message=None)
     uow.tasks.get_by_id = AsyncMock(return_value=stored)
 
-    with pytest.raises(ConflictError, match="Немає активних джерел"):
+    with pytest.raises(ConflictError, match="Немає активних Google-таблиць"):
         await TaskService(uow, RecordingQueue(), catalog_factory=_catalog([])).import_catalog(1)
 
 

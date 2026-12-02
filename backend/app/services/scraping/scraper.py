@@ -19,9 +19,13 @@ class ProductScraper:
     def last_failure(self) -> FetchFailure | None:
         return self.fetchers.failures.last
 
+    @property
+    def last_page(self) -> str | None:
+        return self.fetchers.failures.page
+
     async def scrape(self, url: str) -> ScrapedProduct | None:
         failures = self.fetchers.failures
-        failures.clear()
+        failures.reset()
         try:
             await avalidate_public_url(url)
         except UnsafeURLError as exc:

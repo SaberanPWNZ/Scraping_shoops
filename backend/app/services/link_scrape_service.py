@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from app.core.config import settings
+from app.domain.link_health import PARSE_FAILURE
 from app.domain.models.item import ItemPriceHistory
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.link_context import build_link_context
@@ -20,6 +21,7 @@ from app.services.scraping.factory import default_scraper
 from app.services.scraping.models import extractor_name, is_unrecognized
 from app.services.scraping.price_guard import check_price
 from app.services.scraping.rate_limiter import DomainRateLimitedError
+from app.services.shop_parser_watch import ShopParserWatch
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +53,12 @@ class LinkScrapeService:
         bus,
         scraper_factory: Callable = default_scraper,
         uow_factory: Callable[[], UnitOfWork] = UnitOfWork,
+        parser_watch: ShopParserWatch | None = None,
     ):
         self._bus = bus
         self._scraper_factory = scraper_factory
         self._uow_factory = uow_factory
+        self._parser_watch = parser_watch or ShopParserWatch(bus)
 
     async def run(self, link_id: int, final_attempt: bool = True) -> None:
         # No session stays open while scraping: fetching can take minutes behind the rate limiter.
@@ -89,12 +93,12 @@ class LinkScrapeService:
                 link.partner_url,
                 error,
             )
-            await self._record_failure(uow, link, f"Помилка парсингу: {error}")
+            await self._record_failure(uow, link, f"Помилка парсингу: {error}", "error")
             return
 
         if not scraped or is_unrecognized(scraped):
             failure = scraper.last_failure if not scraped else None
-            await self._handle_empty(uow, link, failure, final_attempt)
+            await self._handle_empty(uow, link, failure, final_attempt, scraper.last_page)
             return
 
         silent = str(scraped.raw_data.get("source") or "").endswith("_redirect")
@@ -107,7 +111,9 @@ class LinkScrapeService:
                 link.id,
                 link.partner_url,
             )
-            await self._record_failure(uow, link, "Ціну не знайдено на сторінці")
+            await self._record_failure(
+                uow, link, "Ціну не знайдено на сторінці", PARSE_FAILURE, page=scraper.last_page
+            )
             return
 
         existing = await self._current_price(uow, link)
@@ -118,16 +124,21 @@ class LinkScrapeService:
             "link", link.id, old_price, price, link.partner_url, None if silent else self._bus
         )
         if rejection:
-            await self._record_failure(uow, link, rejection)
+            await self._record_failure(uow, link, rejection, "price")
             return
 
         recovered_after = link.consecutive_failures or 0
+        failed_parsing = recovered_after > 0 and link.last_failure_kind == PARSE_FAILURE
         link.last_extractor = extractor_name(scraped)
         link.last_availability = (scraped.availability or "unknown")[:20]
         is_available = _confirmed_availability(link, old_available, is_available)
         await self._save(uow, link, existing, price, is_available)
 
-        if recovered_after >= settings.LINK_FAILURE_ALERT_THRESHOLD:
+        if failed_parsing:
+            await self._parser_watch.succeeded(uow, link)
+        if recovered_after >= settings.LINK_FAILURE_ALERT_THRESHOLD and not (
+            failed_parsing and self._parser_watch.mutes_recovery(link.partner_id)
+        ):
             await self._bus.publish(LinkRecovered(link.partner_url, recovered_after))
         if not silent:
             await self._publish_changes(uow, link, old_price, price, old_available, is_available)
@@ -140,6 +151,7 @@ class LinkScrapeService:
         link.last_attempt_at = now
         link.last_success_at = now
         link.last_error = None
+        link.last_failure_kind = None
         link.consecutive_failures = 0
 
         changed = existing is None or (
@@ -192,19 +204,37 @@ class LinkScrapeService:
         elif was_below and price >= rrp:
             await self._bus.publish(RrpCrossed(context, price, below=False))
 
-    async def _record_failure(self, uow, link, reason: str, count: bool = True) -> None:
+    async def _record_failure(
+        self,
+        uow,
+        link,
+        reason: str,
+        kind: str,
+        count: bool = True,
+        page: str | None = None,
+    ) -> None:
         link.last_attempt_at = datetime.now(UTC)
         link.last_error = reason[:300]
+        link.last_failure_kind = kind
         if count:
             link.consecutive_failures = (link.consecutive_failures or 0) + 1
         await uow.commit()
 
-        if count and link.consecutive_failures == settings.LINK_FAILURE_ALERT_THRESHOLD:
+        parsing = kind == PARSE_FAILURE
+        if count and parsing:
+            await self._parser_watch.parse_failed(uow, link, reason, page)
+        if (
+            count
+            and link.consecutive_failures == settings.LINK_FAILURE_ALERT_THRESHOLD
+            and not (parsing and self._parser_watch.mutes_failure(link.partner_id))
+        ):
             await self._bus.publish(
                 LinkFailing(link.partner_url, reason, link.consecutive_failures)
             )
 
-    async def _handle_empty(self, uow, link, failure, final_attempt: bool) -> None:
+    async def _handle_empty(
+        self, uow, link, failure, final_attempt: bool, page: str | None = None
+    ) -> None:
         kind = failure.kind.value if failure else "parse"
         detail = f" ({failure.detail})" if failure and failure.detail else ""
         reason = _FAILURE_MESSAGES[kind] + detail
@@ -213,10 +243,10 @@ class LinkScrapeService:
         )
 
         if kind == "transient" and not final_attempt:
-            await self._record_failure(uow, link, reason, count=False)
+            await self._record_failure(uow, link, reason, kind, count=False)
             raise ScrapeEmptyError(f"{reason}: {link.partner_url}")
 
-        await self._record_failure(uow, link, reason)
+        await self._record_failure(uow, link, reason, kind, page=page)
 
         if (
             kind == "not_found"

@@ -1,3 +1,5 @@
+export const TABLE_FILE_ACCEPT = '.xlsx,.xlsm,.csv';
+
 export interface ColumnOption {
     ref: string;
     label: string;
@@ -41,4 +43,9 @@ export function matchOption(options: ColumnOption[], ref: string | undefined): s
 
 export function cleanMapping(mapping: Record<string, string>): Record<string, string> {
     return Object.fromEntries(Object.entries(mapping).filter(([, ref]) => ref));
+}
+
+export function isTableFile(name: string): boolean {
+    const extension = name.slice(name.lastIndexOf('.')).toLowerCase();
+    return name.includes('.') && TABLE_FILE_ACCEPT.split(',').includes(extension);
 }

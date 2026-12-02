@@ -8,6 +8,8 @@ LINK_HEALTH_STALE = "stale"
 LINK_HEALTH_FAILING = "failing"
 LINK_HEALTH_PENDING = "pending"
 
+PARSE_FAILURE = "parse"
+
 
 def link_health(link, now: datetime | None = None) -> str:
     now = now or datetime.now(UTC)
@@ -37,6 +39,12 @@ def summarize_shop_health(links_by_shop: dict[str, list], now: datetime | None =
         if ratio >= settings.SHOP_ALERT_RATIO:
             problems.append({"shop": shop, "bad": bad, "total": len(links), "ratio": ratio})
     return sorted(problems, key=lambda p: p["ratio"], reverse=True)
+
+
+def shop_parser_broken(total: int, failing: int) -> bool:
+    if total < settings.SHOP_ALERT_MIN_LINKS:
+        return False
+    return failing / total >= settings.SHOP_PARSER_ALERT_RATIO
 
 
 def link_health_fields(link) -> dict:

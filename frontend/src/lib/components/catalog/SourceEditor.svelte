@@ -9,15 +9,19 @@
     type CatalogSource,
     type CatalogSourceDraft,
     type Inspection,
+    type SourceKind,
   } from '$lib/api/catalog';
-  import { cleanMapping, columnOptions, matchOption, type ColumnOption } from '$lib/catalog';
+  import { TABLE_FILE_ACCEPT, cleanMapping, columnOptions, isTableFile, matchOption, type ColumnOption } from '$lib/catalog';
   import PreviewPanel from './PreviewPanel.svelte';
 
   export let source: CatalogSource | null;
   export let onSaved: () => Promise<void>;
   export let onCancel: () => void;
 
-  let url = source ? sheetUrl(source) : '';
+  let kind: SourceKind = source?.kind ?? 'google_sheet';
+  let url = source && kind === 'google_sheet' ? sheetUrl(source) : '';
+  let file: File | null = null;
+  let sheetName = source?.sheet_name ?? '';
   let name = source?.name ?? '';
   let brand = source?.brand ?? '';
   let sectionsAsCategory = source?.sections_as_category ?? true;
@@ -32,13 +36,23 @@
   let busy = '';
   let error = '';
 
+  $: isFile = kind === 'file';
   $: headers = inspection?.rows[headerLine - 1] ?? [];
   $: options = columnOptions(headers);
   $: missingRequired = fields.filter((f) => f.required && !mapping[f.key]).map((f) => f.label);
+  $: ready = inspection !== null && missingRequired.length === 0 && busy === '';
 
   onMount(() => {
-    if (source) loadSheet();
+    if (source && !isFile) loadSheet();
   });
+
+  function switchKind(next: SourceKind) {
+    if (next === kind) return;
+    kind = next;
+    inspection = null;
+    preview = null;
+    error = '';
+  }
 
   async function run(label: string, action: () => Promise<void>, failure: string) {
     busy = label;
@@ -51,24 +65,50 @@
     busy = '';
   }
 
+  function applyInspection(result: Inspection) {
+    inspection = result;
+    fields = result.fields;
+    headerLine = result.header_line ?? 1;
+    const wanted = source?.column_map ?? result.column_map;
+    const available = columnOptions(result.rows[headerLine - 1] ?? []);
+    mapping = Object.fromEntries(fields.map((f) => [f.key, matchOption(available, wanted[f.key])]));
+    preview = null;
+  }
+
   function loadSheet() {
     return run('load', async () => {
-      const res = await catalogApi.inspect(url.trim(), source?.gid ?? '');
-      inspection = res.data;
-      fields = res.data.fields;
-      headerLine = res.data.header_line ?? 1;
-      const wanted = source?.column_map ?? res.data.column_map;
-      const available = columnOptions(res.data.rows[headerLine - 1] ?? []);
-      mapping = Object.fromEntries(fields.map((f) => [f.key, matchOption(available, wanted[f.key])]));
-      preview = null;
+      applyInspection((await catalogApi.inspect(url.trim(), source?.gid ?? '')).data);
     }, 'Не вдалось завантажити таблицю');
+  }
+
+  function loadFile() {
+    if (!file) return;
+    const chosen = file;
+    return run('load', async () => {
+      const result = (await catalogApi.inspectFile(chosen, sheetName)).data;
+      sheetName = result.sheet_name;
+      applyInspection(result);
+    }, 'Не вдалось прочитати файл');
+  }
+
+  function pickFile(event: Event) {
+    const picked = (event.currentTarget as HTMLInputElement).files?.[0] ?? null;
+    if (!picked) return;
+    if (!isTableFile(picked.name)) {
+      error = 'Оберіть файл .xlsx або .csv';
+      return;
+    }
+    file = picked;
+    if (!source) sheetName = '';
+    loadFile();
   }
 
   function draft(): CatalogSourceDraft {
     return {
-      sheet_id: inspection?.sheet_id ?? url.trim(),
-      gid: inspection?.gid ?? '',
-      sheet_name: source?.sheet_name ?? '',
+      kind,
+      sheet_id: isFile ? '' : inspection?.sheet_id ?? url.trim(),
+      gid: isFile ? '' : inspection?.gid ?? '',
+      sheet_name: isFile ? sheetName : source?.sheet_name ?? '',
       brand: brand.trim() || null,
       column_map: cleanMapping(mapping),
       sections_as_category: sectionsAsCategory,
@@ -77,34 +117,79 @@
 
   function showPreview() {
     return run('preview', async () => {
-      preview = (await catalogApi.preview(draft(), source?.id)).data;
+      preview = (isFile && file
+        ? await catalogApi.previewFile(file, draft(), source?.id)
+        : await catalogApi.preview(draft(), source?.id)
+      ).data;
     }, 'Не вдалось побудувати попередній перегляд');
   }
 
-  function save() {
-    return run('save', async () => {
-      const data = { ...draft(), name: name.trim(), is_active: isActive };
-      if (source) await catalogApi.update(source.id, data);
-      else await catalogApi.create(data);
+  function save(andImport = false) {
+    return run(andImport ? 'import' : 'save', async () => {
+      const data = { ...draft(), name: name.trim(), is_active: isFile ? true : isActive };
+      const saved = source ? (await catalogApi.update(source.id, data)).data : (await catalogApi.create(data)).data;
+      if (andImport && file) await catalogApi.uploadFile(saved.id, file);
       await onSaved();
-    }, 'Не вдалось зберегти');
+    }, andImport ? 'Не вдалось зберегти й імпортувати' : 'Не вдалось зберегти');
   }
 </script>
 
 <div class="bg-slate-900 border border-violet-800/50 rounded-lg p-5 space-y-4" data-testid="source-editor">
   <h2 class="text-base font-semibold text-slate-100">{source ? `Налаштування: ${source.name}` : 'Нове джерело'}</h2>
 
-  <form class="flex gap-2" on:submit|preventDefault={loadSheet}>
-    <input
-      bind:value={url}
-      placeholder="Посилання на Google-таблицю (вкладку)"
-      class="flex-1 min-w-0 border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500"
-    />
-    <button type="submit" disabled={!url.trim() || busy !== ''} class="shrink-0 px-3 py-2 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 disabled:opacity-50">
-      {busy === 'load' ? 'Завантаження...' : 'Завантажити'}
-    </button>
-  </form>
-  <p class="text-xs text-slate-500">Таблиця має бути доступна за посиланням. Відкрийте потрібну вкладку і скопіюйте адресу з браузера: у ній є номер вкладки (gid).</p>
+  {#if !source}
+    <div class="inline-flex rounded-md border border-slate-700 p-0.5 text-sm" role="group" aria-label="Тип джерела">
+      <button
+        type="button"
+        on:click={() => switchKind('google_sheet')}
+        aria-pressed={!isFile}
+        class="px-3 py-1.5 rounded {isFile ? 'text-slate-400 hover:text-slate-200' : 'bg-slate-700 text-slate-100'}"
+      >Google-таблиця</button>
+      <button
+        type="button"
+        on:click={() => switchKind('file')}
+        aria-pressed={isFile}
+        class="px-3 py-1.5 rounded {isFile ? 'bg-slate-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}"
+      >Файл XLSX / CSV</button>
+    </div>
+  {/if}
+
+  {#if isFile}
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="shrink-0 px-3 py-2 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 cursor-pointer">
+        {busy === 'load' ? 'Читання...' : file ? 'Інший файл' : 'Обрати файл'}
+        <input type="file" accept={TABLE_FILE_ACCEPT} on:change={pickFile} class="sr-only" data-testid="source-file" />
+      </label>
+      <span class="text-sm text-slate-400 truncate">{file?.name ?? source?.file_name ?? 'Файл не обрано'}</span>
+      {#if inspection && inspection.sheets.length > 1}
+        <label class="text-sm text-slate-400 flex items-center gap-2">
+          Аркуш
+          <select bind:value={sheetName} on:change={loadFile} class="border border-slate-700 rounded-md px-2 py-1.5 bg-slate-800 text-slate-200">
+            {#each inspection.sheets as sheet (sheet)}
+              <option value={sheet}>{sheet}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+    </div>
+    <p class="text-xs text-slate-500">
+      {source && !file
+        ? 'Оберіть свіжий файл прайсу, щоб побачити колонки й змінити зіставлення.'
+        : 'Файл не зберігається на сервері: імпортуються лише товари. Новий прайс завантажуйте кнопкою «Завантажити прайс» на картці джерела.'}
+    </p>
+  {:else}
+    <form class="flex gap-2" on:submit|preventDefault={loadSheet}>
+      <input
+        bind:value={url}
+        placeholder="Посилання на Google-таблицю (вкладку)"
+        class="flex-1 min-w-0 border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500"
+      />
+      <button type="submit" disabled={!url.trim() || busy !== ''} class="shrink-0 px-3 py-2 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 disabled:opacity-50">
+        {busy === 'load' ? 'Завантаження...' : 'Завантажити'}
+      </button>
+    </form>
+    <p class="text-xs text-slate-500">Таблиця має бути доступна за посиланням. Відкрийте потрібну вкладку і скопіюйте адресу з браузера: у ній є номер вкладки (gid).</p>
+  {/if}
 
   {#if inspection}
     <div class="overflow-x-auto border border-slate-800 rounded-md max-h-64">
@@ -141,7 +226,9 @@
       </label>
       <div class="flex flex-col justify-end gap-1 text-sm text-slate-300">
         <label class="flex items-center gap-2"><input type="checkbox" bind:checked={sectionsAsCategory} /> Рядки-розділи як категорія</label>
-        <label class="flex items-center gap-2"><input type="checkbox" bind:checked={isActive} /> Імпортувати автоматично</label>
+        {#if !isFile}
+          <label class="flex items-center gap-2"><input type="checkbox" bind:checked={isActive} /> Імпортувати автоматично</label>
+        {/if}
       </div>
     </div>
 
@@ -177,13 +264,20 @@
   <div class="flex flex-wrap gap-2">
     <button
       on:click={showPreview}
-      disabled={!inspection || missingRequired.length > 0 || busy !== ''}
+      disabled={!ready}
       class="px-4 py-2 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 disabled:opacity-50"
     >{busy === 'preview' ? 'Перевірка...' : 'Переглянути'}</button>
+    {#if isFile && file}
+      <button
+        on:click={() => save(true)}
+        disabled={!ready || !name.trim()}
+        class="px-4 py-2 rounded-md text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50"
+      >{busy === 'import' ? 'Імпорт...' : 'Зберегти й імпортувати'}</button>
+    {/if}
     <button
-      on:click={save}
-      disabled={!inspection || missingRequired.length > 0 || !name.trim() || busy !== ''}
-      class="px-4 py-2 rounded-md text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50"
+      on:click={() => save()}
+      disabled={!ready || !name.trim()}
+      class="px-4 py-2 rounded-md text-sm font-medium {isFile && file ? 'bg-slate-700 hover:bg-slate-600 text-slate-200' : 'bg-violet-600 hover:bg-violet-700 text-white'} disabled:opacity-50"
     >{busy === 'save' ? 'Збереження...' : 'Зберегти'}</button>
     <button on:click={onCancel} class="px-4 py-2 rounded-md text-sm text-slate-400 hover:text-slate-200">Скасувати</button>
   </div>

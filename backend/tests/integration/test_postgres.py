@@ -61,6 +61,7 @@ async def _count(factory, model):
 
 class SlowScraper:
     last_failure = None
+    last_page = None
 
     async def scrape(self, url):
         await asyncio.sleep(0.2)
@@ -370,3 +371,101 @@ async def testLinkDomainRulesThroughApi(sessionFactory):
 
         removed = await client.delete(f"/partners/{stylus.id}/domains/{added.json()['id']}")
         assert removed.status_code == 204
+
+
+@pytest.mark.asyncio
+async def testScrapeSamplesAndParserHealthOnPostgres(sessionFactory, monkeypatch):
+    import gzip
+
+    from app.domain.models.scrape_sample import ScrapeSample
+
+    data = await _seed(sessionFactory)
+    monkeypatch.setattr(settings, "SCRAPE_SAMPLES_PER_SHOP", 2)
+    async with sessionFactory() as s:
+        link = await s.get(ItemPartnerLink, data.links[0].id)
+        link.consecutive_failures, link.last_failure_kind = 2, "parse"
+        await s.commit()
+
+    async with UnitOfWork() as uow:
+        assert await uow.links.parser_health(data.partner.id) == (2, 1)
+        for n in range(3):
+            uow.scrape_samples.add(
+                ScrapeSample(
+                    partner_id=data.partner.id,
+                    link_id=data.links[0].id,
+                    url="https://rozetka.com.ua/A/",
+                    reason="не розпізнано",
+                    page_gz=gzip.compress(f"<html>{n}</html>".encode()),
+                    page_size=14,
+                )
+            )
+            await uow.commit()
+        await uow.scrape_samples.prune(data.partner.id, settings.SCRAPE_SAMPLES_PER_SHOP)
+        await uow.commit()
+        assert await uow.scrape_samples.latest_at(data.partner.id) is not None
+
+    assert await _count(sessionFactory, ScrapeSample) == 2
+
+    async with await _api(data) as client:
+        listed = (await client.get("/partners/scrape-samples")).json()
+        assert [row["partner_slug"] for row in listed] == ["rozetka", "rozetka"]
+        newest = await client.get(f"/partners/scrape-samples/{listed[0]['id']}/download")
+        assert newest.status_code == 200
+        assert newest.content == b"<html>2</html>"
+        assert newest.headers["content-type"] == "application/octet-stream"
+        assert newest.headers["x-content-type-options"] == "nosniff"
+        assert newest.headers["content-disposition"].startswith('attachment; filename="rozetka-')
+        assert (await client.get("/partners/scrape-samples/999999/download")).status_code == 404
+
+    async with sessionFactory() as s:
+        admin = await s.get(User, data.admin.id)
+        admin.is_staff = admin.is_superuser = False
+        await s.commit()
+    async with await _api(data) as client:
+        assert (await client.get("/partners/scrape-samples")).status_code == 403
+
+
+@pytest.mark.asyncio
+async def testFileSourceRoundTripThroughApi(sessionFactory, monkeypatch):
+    csv_price = "Артикул;Назва;РРЦ;Партнер\nFILE-1;Wacom One 13;13 999;11 000\n".encode("cp1251")
+    data = await _seed(sessionFactory)
+
+    async with await _api(data) as client:
+        inspected = await client.post(
+            "/catalog/inspect-file", files={"file": ("price.csv", csv_price, "text/csv")}
+        )
+        assert inspected.status_code == 200
+        mapping = inspected.json()["column_map"]
+        assert mapping["rrp_price"] == "РРЦ" and mapping["wholesale_price"] == "Партнер"
+
+        created = await client.post(
+            "/catalog/sources",
+            json={"name": "Прайс файлом", "kind": "file", "brand": "Wacom", "column_map": mapping},
+        )
+        assert created.status_code == 201
+        source = created.json()
+        assert (source["kind"], source["sheet_id"], source["file_name"]) == ("file", "", None)
+
+        scheduled = await client.post(f"/catalog/sources/{source['id']}/import")
+        assert scheduled.status_code == 422
+
+        uploaded = await client.post(
+            f"/catalog/sources/{source['id']}/upload",
+            files={"file": ("грудень.csv", csv_price, "text/csv")},
+        )
+        assert uploaded.status_code == 200 and uploaded.json()["created"] == 1
+
+        monkeypatch.setattr(settings, "CATALOG_UPLOAD_MAX_MB", 0)
+        too_big = await client.post(
+            f"/catalog/sources/{source['id']}/upload",
+            files={"file": ("big.csv", csv_price, "text/csv")},
+        )
+        assert too_big.status_code == 413
+
+        listed = {s["id"]: s for s in (await client.get("/catalog/sources")).json()}
+        assert listed[source["id"]]["file_name"] == "грудень.csv"
+
+    async with sessionFactory() as s:
+        item = (await s.execute(select(Item).where(Item.article == "FILE-1"))).scalar_one()
+        assert (item.rrp_price, item.wholesale_price) == (Decimal("13999"), Decimal("11000"))
+        assert item.catalog_source_id == source["id"]

@@ -118,7 +118,9 @@ class TaskService:
         task.items_found = summary.created + summary.updated
         task.completed_at = datetime.now(UTC)
         if not outcomes:
-            task.error_message = "Немає активних джерел каталогу"
+            task.error_message = (
+                "Немає активних Google-таблиць у каталозі. Файли імпортуються на сторінці «Каталог»"
+            )
         elif failed:
             task.error_message = "; ".join(summary.errors)[:500]
         task.details_json = {

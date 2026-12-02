@@ -13,6 +13,7 @@ from app.infrastructure.repositories.partner_domain_repository import PartnerDom
 from app.infrastructure.repositories.partner_link_repository import ItemPartnerLinkRepository
 from app.infrastructure.repositories.partner_repository import PartnerRepository
 from app.infrastructure.repositories.price_history_repository import ItemPriceHistoryRepository
+from app.infrastructure.repositories.scrape_sample_repository import ScrapeSampleRepository
 from app.infrastructure.repositories.scraping_task_repository import ScrapingTaskRepository
 from app.infrastructure.repositories.user_repository import UserRepository
 from app.infrastructure.repositories.webhook_repository import WebhookRepository
@@ -37,6 +38,7 @@ class UnitOfWork:
         self.audit_logs = AuditLogRepository(self.session)
         self.blocked_ips = BlockedIPRepository(self.session)
         self.catalog_sources = CatalogSourceRepository(self.session)
+        self.scrape_samples = ScrapeSampleRepository(self.session)
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> None:

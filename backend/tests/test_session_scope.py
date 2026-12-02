@@ -26,6 +26,7 @@ class TrackingFactory:
 
 class ScraperCheckingNoSession:
     last_failure = None
+    last_page = None
 
     def __init__(self, factory, result, on_scrape=None):
         self.factory, self.result, self.on_scrape = factory, result, on_scrape

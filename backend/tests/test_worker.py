@@ -32,6 +32,7 @@ def _makeLink(url="https://shop.com/product", item_id=1, partner_id=2):
         partner_article="ART-001",
         consecutive_failures=0,
         last_error=None,
+        last_failure_kind=None,
         last_success_at=None,
         last_attempt_at=None,
         pending_available=None,

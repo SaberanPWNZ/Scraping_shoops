@@ -9,6 +9,7 @@ from app.services.partner_domain_service import PartnerDomainService
 from app.services.partner_service import PartnerService
 from app.services.scrape_progress import ScrapeProgress
 from app.services.scrape_queue import ScrapeQueue
+from app.services.scrape_sample_service import ScrapeSampleService
 from app.services.stats_service import StatsService
 from app.services.task_service import TaskService
 from app.services.user_service import UserService
@@ -32,6 +33,10 @@ async def get_partner_service(
 
 async def get_partner_domain_service(uow: UnitOfWork = Depends(get_uow)) -> PartnerDomainService:
     return PartnerDomainService(uow)
+
+
+async def get_scrape_sample_service(uow: UnitOfWork = Depends(get_uow)) -> ScrapeSampleService:
+    return ScrapeSampleService(uow)
 
 
 async def get_catalog_service(uow: UnitOfWork = Depends(get_uow)) -> CatalogService:
