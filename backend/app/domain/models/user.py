@@ -30,12 +30,6 @@ class User(Base):
     )
     last_login = Column(DateTime(timezone=True), nullable=True)
 
-    product_urls = relationship("ProductURL", back_populates="user", cascade="all, delete-orphan")
-    confirmed_matches = relationship(
-        "URLMatch",
-        foreign_keys="URLMatch.confirmed_by_id",
-        back_populates="confirmed_by_user",
-    )
     scraping_tasks = relationship(
         "ScrapingTask", back_populates="created_by_user", cascade="all, delete-orphan"
     )

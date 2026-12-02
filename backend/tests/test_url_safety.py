@@ -102,9 +102,8 @@ async def testScrapeRefusesUnsafeUrlWithoutFetching():
         lambda: __import__("app.api.v1.webhooks", fromlist=["x"]).WebhookCreate(
             url="http://169.254.169.254/"
         ),
-        lambda: __import__("app.api.v1.tracking", fromlist=["x"]).AddURLIn(url="http://db:5432"),
     ],
-    ids=["link", "webhook", "tracked-url"],
+    ids=["link", "webhook"],
 )
 def testApiSchemasRejectInternalUrls(factory):
     with pytest.raises(ValidationError):

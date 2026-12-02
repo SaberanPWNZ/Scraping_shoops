@@ -16,7 +16,6 @@ from app.services.reports import ReportService
 from app.services.scrape_progress import REFRESH_LOCK_KEY, ScrapeProgress
 from app.services.scraping.errors import ScrapeEmptyError  # noqa: F401  re-exported for callers
 from app.services.scraping.rate_limiter import DomainRateLimitedError
-from app.services.tracked_url_service import TrackedUrlService
 from app.tasks.celery_app import celery_app
 from app.tasks.queue import CeleryScrapeQueue
 
@@ -32,7 +31,6 @@ def _run_scrape(
     obj_id: int,
     run_id: str | None,
     scrape: Callable[[bool], Awaitable[None]],
-    on_exhausted: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     final_attempt = task.request.retries >= task.max_retries
     try:
@@ -45,8 +43,6 @@ def _run_scrape(
     except Exception as exc:
         if final_attempt:
             logger.error("%s exhausted retries for id=%s: %s", task.name, obj_id, exc)
-            if on_exhausted:
-                asyncio.run(on_exhausted())
             ScrapeProgress().increment(run_id)
             return
         countdown = 2**task.request.retries * 60
@@ -68,24 +64,6 @@ def _run_scrape(
 def scrape_item_link(self, link_id: int, run_id=None):
     service = LinkScrapeService(get_event_bus())
     _run_scrape(self, link_id, run_id, lambda final: service.run(link_id, final))
-
-
-@celery_app.task(
-    name="app.tasks.worker.scrape_product_url",
-    bind=True,
-    max_retries=3,
-    default_retry_delay=60,
-    rate_limit="60/m",
-)
-def scrape_product_url(self, product_url_id: int, run_id=None):
-    service = TrackedUrlService(get_event_bus())
-    _run_scrape(
-        self,
-        product_url_id,
-        run_id,
-        lambda _final: service.scrape(product_url_id),
-        on_exhausted=lambda: service.notify_failed(product_url_id),
-    )
 
 
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")

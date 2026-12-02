@@ -1,15 +1,12 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy.dialects import postgresql
 
-from app.infrastructure.repositories.product_url_repository import ProductURLRepository
 from app.schemas.item import ItemCreate, ItemUpdate
-from app.services.errors import AlreadyExistsError, ConflictError, NotFoundError
+from app.services.errors import ConflictError, NotFoundError
 from app.services.item_service import ItemService, dedupe_by_article
 from app.services.scrape_progress import ScrapeProgress
-from app.services.tracking_service import TrackingService, article_from_url
 from tests.fakes import FakeUow
 
 
@@ -17,14 +14,10 @@ class RecordingQueue:
     def __init__(self):
         self.links = []
         self.run_ids = []
-        self.product_urls = []
 
     def link(self, link_id, run_id=None):
         self.links.append(link_id)
         self.run_ids.append(run_id)
-
-    def product_url(self, product_url_id):
-        self.product_urls.append(product_url_id)
 
 
 class RecordingProgress:
@@ -166,125 +159,6 @@ def testItemsStaticRoutesAreNotShadowedByItemId():
     response = TestClient(app).get("/items/scrape-progress?token=bad")
 
     assert response.status_code == 401
-
-
-@pytest.mark.asyncio
-async def testTrackedUrlsListIsOneQuery():
-    result = MagicMock()
-    result.all.return_value = []
-    db = AsyncMock()
-    db.execute = AsyncMock(return_value=result)
-
-    await ProductURLRepository(db).list_for_user_with_details(5)
-
-    db.execute.assert_awaited_once()
-    sql = str(db.execute.await_args.args[0].compile(dialect=postgresql.dialect()))
-    assert "LEFT OUTER JOIN checker_productdata" in sql
-    assert "LEFT OUTER JOIN items_item" in sql
-    assert "checker_urlmatch.is_confirmed IS true" in sql
-
-
-@pytest.mark.asyncio
-async def testAddTrackedUrlTwiceIs409():
-    uow = FakeUow()
-    uow.product_urls.find_for_user = AsyncMock(return_value=MagicMock())
-    queue = RecordingQueue()
-
-    with pytest.raises(AlreadyExistsError) as err:
-        await TrackingService(uow, queue).add(1, "https://rozetka.com.ua/p1/")
-    assert err.value.status_code == 409
-    assert queue.product_urls == []
-
-
-@pytest.mark.asyncio
-async def testAddTrackedUrlQueuesScrapeAfterCommit():
-    uow = FakeUow()
-    uow.product_urls.find_for_user = AsyncMock(return_value=None)
-
-    async def assignId(obj):
-        obj.id = 42
-
-    uow.refresh = AsyncMock(side_effect=assignId)
-    queue = RecordingQueue()
-
-    tracked = await TrackingService(uow, queue).add(1, "https://rozetka.com.ua/p1/")
-
-    assert tracked.url.user_id == 1 and tracked.data is None
-    uow.commit.assert_awaited_once()
-    assert queue.product_urls == [42]
-
-
-@pytest.mark.asyncio
-async def testOtherUsersUrlIsNotFound():
-    uow = FakeUow()
-    uow.product_urls.get_by_id = AsyncMock(return_value=SimpleNamespace(id=1, user_id=2))
-    service = TrackingService(uow, RecordingQueue())
-
-    for call in (service.remove(1, 1), service.refresh(1, 1), service.link(1, 1, 5)):
-        with pytest.raises(NotFoundError):
-            await call
-    uow.commit.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def testLinkRequiresScrapedUrl():
-    uow = FakeUow()
-    uow.product_urls.get_by_id = AsyncMock(
-        return_value=SimpleNamespace(id=1, user_id=1, is_processed=False)
-    )
-    with pytest.raises(ConflictError):
-        await TrackingService(uow, RecordingQueue()).link(1, 1, 5)
-
-
-@pytest.mark.asyncio
-async def testLinkConfirmsMatchStoresPriceAndQueuesLink():
-    uow = FakeUow()
-    url_obj = SimpleNamespace(
-        id=1, user_id=1, is_processed=True, partner="rozetka", url="https://r.ua/a/p599/"
-    )
-    data = SimpleNamespace(id=8, article=None, price=2699, availability="in_stock")
-    uow.product_urls.get_by_id = AsyncMock(return_value=url_obj)
-    uow.product_data.get_by_url = AsyncMock(return_value=data)
-    uow.items.get_by_id = AsyncMock(return_value=SimpleNamespace(id=5, name="Wacom"))
-    rozetka = SimpleNamespace(id=3, name="Rozetka", slug="rozetka")
-    uow.partner_domains.owner_of = AsyncMock(
-        return_value=SimpleNamespace(partner_id=3, partner=rozetka)
-    )
-    uow.links.upsert_active = AsyncMock(return_value=77)
-    uow.prices.upsert = AsyncMock()
-    uow.url_matches.find = AsyncMock(return_value=None)
-    uow.url_matches.confirmed = AsyncMock(return_value=[])
-    queue = RecordingQueue()
-
-    await TrackingService(uow, queue).link(1, 1, 5)
-
-    uow.links.upsert_active.assert_awaited_once_with(5, 3, "p599", "https://r.ua/a/p599/")
-    uow.prices.upsert.assert_awaited_once_with(5, 3, 2699, True)
-    match = uow.url_matches.add.call_args.args[0]
-    assert (match.item_id, match.is_confirmed, match.confirmed_by_id) == (5, True, 1)
-    uow.commit.assert_awaited_once()
-    assert queue.links == [77]
-
-
-@pytest.mark.asyncio
-async def testUnlinkDeactivatesMatchesAndLinks():
-    uow = FakeUow()
-    url_obj = SimpleNamespace(id=1, user_id=1, url="https://r.ua/p/")
-    match, link = SimpleNamespace(is_confirmed=True), SimpleNamespace(is_active=True)
-    uow.product_urls.get_by_id = AsyncMock(return_value=url_obj)
-    uow.product_data.get_by_url = AsyncMock(return_value=SimpleNamespace(id=8))
-    uow.url_matches.confirmed = AsyncMock(side_effect=[[match], []])
-    uow.links.with_url = AsyncMock(return_value=[link])
-
-    tracked = await TrackingService(uow, RecordingQueue()).unlink(1, 1)
-
-    assert match.is_confirmed is False and link.is_active is False
-    assert tracked.item is None
-
-
-def testArticleFromUrlUsesLastSegment():
-    assert article_from_url("https://telemart.ua/ua/products/wacom-ctl/") == "wacom-ctl"
-    assert article_from_url("https://x.ua/" + "a" * 80) == "a" * 50
 
 
 class _FakeRedis:

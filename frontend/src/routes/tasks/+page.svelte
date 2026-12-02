@@ -88,7 +88,7 @@
 
     <Card title="Парсинг">
       <p class="text-sm text-slate-400 mb-4">
-        Запустити парсинг усіх відстежуваних URL для оновлення цін.
+        Запустити парсинг усіх активних посилань магазинів для оновлення цін.
       </p>
       {#if $tasksStore.scrapeProgress?.active && $tasksStore.scrapeProgress.total > 0}
         {@const pr = $tasksStore.scrapeProgress}

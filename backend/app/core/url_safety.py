@@ -1,6 +1,6 @@
 """Guards against SSRF: the server only talks to public internet hosts on behalf of users.
 
-User-supplied URLs (tracked products, partner links, webhooks) are fetched or posted to by the
+User-supplied URLs (partner links, webhooks) are fetched or posted to by the
 backend, which sits next to Redis, Postgres and other services on the Docker network.
 """
 

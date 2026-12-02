@@ -13,7 +13,6 @@ from app.api.v1 import (
     items,
     partners,
     tasks,
-    tracking,
     users,
     webhooks,
 )
@@ -27,7 +26,6 @@ api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
 api_router.include_router(users.router, prefix="/users", tags=["Users"])
 api_router.include_router(items.router, prefix="/items", tags=["Items"])
-api_router.include_router(tracking.router, prefix="/tracking", tags=["Tracking"])
 api_router.include_router(partners.router, prefix="/partners", tags=["Partners"])
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(catalog.router, prefix="/catalog", tags=["Catalog"])

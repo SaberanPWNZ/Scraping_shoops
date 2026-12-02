@@ -21,7 +21,6 @@ from app.services.notifications.events import (
     PriceChanged,
     PriceRejected,
     RrpCrossed,
-    TrackedUrlFailed,
     UserRegistered,
 )
 
@@ -147,10 +146,6 @@ def format_link_disabled(e: LinkDisabled) -> str:
     return f"🗑 <b>Прив'язку вимкнено</b>: сторінка не існує{escape(e.detail)}\n{escape(e.url)}"
 
 
-def format_tracked_url_failed(e: TrackedUrlFailed) -> str:
-    return f"⚠️ <b>Не оновлено</b>\nURL: {escape(e.url)}\nСпроби вичерпані"
-
-
 def format_user_registered(e: UserRegistered) -> str:
     return (
         f"👤 <b>Новий користувач зареєструвався</b>\n\n"
@@ -170,7 +165,6 @@ _ROUTES = [
     (LinkFailing, format_link_failing, "admins"),
     (LinkRecovered, format_link_recovered, "admins"),
     (LinkDisabled, format_link_disabled, "admins"),
-    (TrackedUrlFailed, format_tracked_url_failed, "admins"),
     (UserRegistered, format_user_registered, "superusers"),
 ]
 

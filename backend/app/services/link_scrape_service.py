@@ -20,7 +20,6 @@ from app.services.scraping.factory import default_scraper
 from app.services.scraping.models import extractor_name, is_unrecognized
 from app.services.scraping.price_guard import check_price
 from app.services.scraping.rate_limiter import DomainRateLimitedError
-from app.services.tracked_url_service import TrackedUrlService
 
 logger = logging.getLogger(__name__)
 
@@ -50,14 +49,12 @@ class LinkScrapeService:
     def __init__(
         self,
         bus,
-        tracked_urls: TrackedUrlService | None = None,
         scraper_factory: Callable = default_scraper,
         uow_factory: Callable[[], UnitOfWork] = UnitOfWork,
     ):
         self._bus = bus
         self._scraper_factory = scraper_factory
         self._uow_factory = uow_factory
-        self._tracked_urls = tracked_urls or TrackedUrlService(bus, scraper_factory, uow_factory)
 
     async def run(self, link_id: int, final_attempt: bool = True) -> None:
         # No session stays open while scraping: fetching can take minutes behind the rate limiter.
@@ -99,8 +96,6 @@ class LinkScrapeService:
             failure = scraper.last_failure if not scraped else None
             await self._handle_empty(uow, link, failure, final_attempt)
             return
-
-        await self._tracked_urls.update_from_link(uow, link.partner_url, scraped)
 
         silent = str(scraped.raw_data.get("source") or "").endswith("_redirect")
         price = Decimal(str(scraped.price)) if scraped.price is not None else None

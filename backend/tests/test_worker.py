@@ -50,12 +50,10 @@ def _uowWith(link, price=None, item_name="Test Item", partner_name="Shop", rrp=N
     return uow
 
 
-async def _run(uow, scraper, final_attempt=True, tracked_urls=None):
+async def _run(uow, scraper, final_attempt=True):
     bus = EventBus()
     telegram.register(bus)
-    service = LinkScrapeService(
-        bus, tracked_urls=tracked_urls, scraper_factory=lambda: scraper, uow_factory=uow.factory()
-    )
+    service = LinkScrapeService(bus, scraper_factory=lambda: scraper, uow_factory=uow.factory())
     with (
         patch.object(telegram, "send_admins", new_callable=AsyncMock) as admins,
         patch.object(telegram, "send_channel", new_callable=AsyncMock) as channel,
@@ -285,21 +283,6 @@ async def testScrapeLinkInvalidPriceRejected():
 
 
 @pytest.mark.asyncio
-async def testScrapeLinkAlsoUpdatesTrackedUrlWithSameAddress():
-    link = _makeLink(url="https://shop.com/product/")
-    existing = SimpleNamespace(price=Decimal("1000"), is_available=True, last_checked=None)
-    uow = _uowWith(link, existing)
-    scraped = _scraped(1000.0)
-    tracked_urls = MagicMock(update_from_link=AsyncMock())
-
-    await _run(uow, FakeScraper(scraped), tracked_urls=tracked_urls)
-
-    tracked_urls.update_from_link.assert_awaited_once_with(
-        uow, "https://shop.com/product/", scraped
-    )
-
-
-@pytest.mark.asyncio
 async def testTelegramMessageEscapesShopProvidedText():
     link = _makeLink(url='https://shop.com/p?a=1&b="x"')
     link.partner_article = "<i>ART</i>"
@@ -347,80 +330,21 @@ def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
 
 
 @pytest.mark.asyncio
-async def testTrackedUrlServiceMatchesUrlWithAndWithoutTrailingSlash():
-    from app.services.tracked_url_service import TrackedUrlService
-
-    uow = FakeUow()
-    tracked = SimpleNamespace(id=5, url="https://shop.com/product")
-    uow.product_urls.with_urls = AsyncMock(return_value=[tracked])
-    service = TrackedUrlService(AsyncMock(), uow_factory=uow.factory())
-    scraped = _scraped(1000.0)
-
-    with patch.object(service, "apply_scrape", new_callable=AsyncMock) as mock_apply:
-        await service.update_from_link(uow, "https://shop.com/product/", scraped)
-
-    uow.product_urls.with_urls.assert_awaited_once_with(
-        ["https://shop.com/product", "https://shop.com/product/"]
-    )
-    mock_apply.assert_awaited_once_with(uow, tracked, scraped)
-
-
-@pytest.mark.asyncio
-async def testTrackedUrlScrapeUpdatesProductDataWithoutNotifications():
-    from app.services.tracked_url_service import TrackedUrlService
-
-    uow = FakeUow()
-    url_obj = SimpleNamespace(id=5, url="https://shop.com/p", is_processed=False)
-    data = SimpleNamespace(id=8, price=Decimal("1000"), rrp_price=None)
-    uow.product_urls.get_by_id = AsyncMock(return_value=url_obj)
-    uow.product_data.get_by_url = AsyncMock(return_value=data)
-    bus = MagicMock(publish=AsyncMock())
-
-    service = TrackedUrlService(
-        bus, scraper_factory=lambda: FakeScraper(_scraped(950.0)), uow_factory=uow.factory()
-    )
-    await service.scrape(5)
-
-    assert url_obj.is_processed is True and data.price == 950.0
-    bus.publish.assert_not_awaited()
-    uow.commit.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def testTrackedUrlFirstScrapeCreatesProductData():
-    from app.services.tracked_url_service import TrackedUrlService
-
-    uow = FakeUow()
-    url_obj = SimpleNamespace(id=5, url="https://shop.com/p", is_processed=False)
-    uow.product_urls.get_by_id = AsyncMock(return_value=url_obj)
-
-    service = TrackedUrlService(
-        AsyncMock(), scraper_factory=lambda: FakeScraper(_scraped(950.0)), uow_factory=uow.factory()
-    )
-    await service.scrape(5)
-
-    created = uow.product_data.add.call_args.args[0]
-    assert (created.product_url_id, created.price) == (5, 950.0)
-
-
-@pytest.mark.asyncio
-async def testRefreshAllSkipsTrackedUrlsCoveredByLinks():
+async def testRefreshAllQueuesEveryActiveLinkInOneRun():
     from app.services.refresh_service import RefreshAllService
 
     uow = FakeUow()
-    uow.product_urls.confirmed_ids_and_urls = AsyncMock(
-        return_value=[(1, "https://shop.com/a/"), (2, "https://shop.com/b")]
+    uow.links.active_ids_and_urls = AsyncMock(
+        return_value=[(10, "https://shop.com/a"), (11, "https://other.ua/b")]
     )
-    uow.links.active_ids_and_urls = AsyncMock(return_value=[(10, "https://shop.com/a")])
     queue = MagicMock()
     progress = MagicMock(start=MagicMock(return_value="run-9"))
 
     await RefreshAllService(queue, progress, uow_factory=uow.factory()).run()
 
-    assert [c.args for c in queue.product_url.call_args_list] == [(2,)]
-    assert [c.args for c in queue.link.call_args_list] == [(10,)]
+    assert sorted(c.args for c in queue.link.call_args_list) == [(10,), (11,)]
     progress.start.assert_called_once_with(2)
-    for call in queue.product_url.call_args_list + queue.link.call_args_list:
+    for call in queue.link.call_args_list:
         assert call.kwargs["run_id"] == "run-9"
 
 
@@ -510,19 +434,3 @@ def testCeleryQueueSendsTasksByName():
     send.assert_called_once_with(
         "app.tasks.worker.scrape_item_link", args=[7], kwargs={"run_id": "r"}, countdown=30
     )
-
-
-def testScrapeProductUrlReportsFailureAfterLastRetry():
-    from app.tasks.worker import scrape_product_url
-
-    notify = AsyncMock()
-    with (
-        patch("app.tasks.worker.TrackedUrlService") as service_cls,
-        patch.object(scrape_product_url, "max_retries", 0),
-        patch("app.tasks.worker.ScrapeProgress"),
-    ):
-        service_cls.return_value.scrape = AsyncMock(side_effect=RuntimeError("down"))
-        service_cls.return_value.notify_failed = notify
-        scrape_product_url.run(5)
-
-    notify.assert_awaited_once_with(5)

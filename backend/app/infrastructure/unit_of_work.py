@@ -13,10 +13,7 @@ from app.infrastructure.repositories.partner_domain_repository import PartnerDom
 from app.infrastructure.repositories.partner_link_repository import ItemPartnerLinkRepository
 from app.infrastructure.repositories.partner_repository import PartnerRepository
 from app.infrastructure.repositories.price_history_repository import ItemPriceHistoryRepository
-from app.infrastructure.repositories.product_data_repository import ProductDataRepository
-from app.infrastructure.repositories.product_url_repository import ProductURLRepository
 from app.infrastructure.repositories.scraping_task_repository import ScrapingTaskRepository
-from app.infrastructure.repositories.url_match_repository import URLMatchRepository
 from app.infrastructure.repositories.user_repository import UserRepository
 from app.infrastructure.repositories.webhook_repository import WebhookRepository
 
@@ -35,9 +32,6 @@ class UnitOfWork:
         self.partner_domains = PartnerDomainRepository(self.session)
         self.tasks = ScrapingTaskRepository(self.session)
         self.item_history = ItemPriceHistoryRepository(self.session)
-        self.product_urls = ProductURLRepository(self.session)
-        self.product_data = ProductDataRepository(self.session)
-        self.url_matches = URLMatchRepository(self.session)
         self.users = UserRepository(self.session)
         self.webhooks = WebhookRepository(self.session)
         self.audit_logs = AuditLogRepository(self.session)

@@ -11,7 +11,6 @@ from app.services.notifications.telegram import send_admins
 from app.services.scrape_progress import ScrapeProgress
 from app.services.scrape_queue import ScrapeQueue
 from app.services.scraping.rate_limiter import domain_of
-from app.services.tracked_url_service import url_key
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +55,6 @@ class RefreshAllService:
     async def run(self, task_id: int = 0) -> None:
         try:
             async with self._uow_factory() as uow:
-                url_rows = await uow.product_urls.confirmed_ids_and_urls()
                 link_rows = await uow.links.active_ids_and_urls()
         except Exception as exc:
             logger.error("refresh all: DB query failed: %s", exc)
@@ -65,22 +63,16 @@ class RefreshAllService:
             )
             return
 
-        linked = {url_key(url) for _, url in link_rows}
-        own_urls = [(url_id, url) for url_id, url in url_rows if url_key(url) not in linked]
-        jobs = [(self._queue.product_url, url_id, url) for url_id, url in own_urls]
-        jobs += [(self._queue.link, link_id, url) for link_id, url in link_rows]
+        jobs = [(self._queue.link, link_id, url) for link_id, url in link_rows]
 
         run_id = self._progress.start(len(jobs))
         for enqueue, obj_id, countdown in spread_schedule(jobs, settings.SCRAPE_SPREAD_SECONDS):
             enqueue(obj_id, run_id=run_id, countdown=countdown)
 
         logger.info(
-            "refresh all: queued %s product URLs + %s partner links over %ss "
-            "(%s product URLs covered by links)",
-            len(own_urls),
+            "refresh all: queued %s partner links over %ss",
             len(link_rows),
             settings.SCRAPE_SPREAD_SECONDS,
-            len(url_rows) - len(own_urls),
         )
         if task_id:
             await self._complete_task(task_id, len(jobs))

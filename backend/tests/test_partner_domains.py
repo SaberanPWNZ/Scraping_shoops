@@ -14,7 +14,6 @@ from app.infrastructure.repositories.partner_domain_repository import PartnerDom
 from app.services.errors import AlreadyExistsError, NotFoundError, UnprocessableError
 from app.services.partner_domain_service import PartnerDomainService
 from app.services.partner_service import PartnerService
-from app.services.tracking_service import TrackingService
 from tests.fakes import FakeUow
 from tests.test_partner_service import RecordingQueue
 
@@ -238,43 +237,3 @@ async def testUpdateLinkUrlIsCheckedAgainstLinkPartner():
 
     assert link.partner_url == "https://moyo.ua/a/"
     uow.commit.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def testTrackedUrlStoresResolvedPartnerSlug():
-    uow = FakeUow()
-    uow.product_urls.find_for_user = AsyncMock(return_value=None)
-    uow.partners.list_by_name = AsyncMock(return_value=[ROZETKA, MOYO])
-
-    tracked = await TrackingService(uow, _TrackingQueue()).add(1, "https://rozetka.com.ua/p1/")
-    unknown = await TrackingService(uow, _TrackingQueue()).add(1, "https://nowhere.ua/p1/")
-
-    assert tracked.url.partner == "rozetka"
-    assert unknown.url.partner == "unknown"
-
-
-@pytest.mark.asyncio
-async def testLinkingTrackedUrlOfUnknownShopIsRejected():
-    uow = FakeUow()
-    uow.product_urls.get_by_id = AsyncMock(
-        return_value=SimpleNamespace(
-            id=1, user_id=1, is_processed=True, url="https://nowhere.ua/p/"
-        )
-    )
-    uow.product_data.get_by_url = AsyncMock(return_value=SimpleNamespace(id=8, article=None))
-    uow.items.get_by_id = AsyncMock(return_value=SimpleNamespace(id=5, name="Wacom"))
-    uow.partners.list_by_name = AsyncMock(return_value=[ROZETKA])
-
-    with pytest.raises(UnprocessableError):
-        await TrackingService(uow, _TrackingQueue()).link(1, 1, 5)
-
-    uow.partners.add.assert_not_called()
-    uow.commit.assert_not_awaited()
-
-
-class _TrackingQueue:
-    def product_url(self, url_id: int) -> None:
-        pass
-
-    def link(self, link_id: int, run_id=None) -> None:
-        pass

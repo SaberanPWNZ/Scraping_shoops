@@ -64,11 +64,6 @@ class LinkDisabled:
 
 
 @dataclass(frozen=True)
-class TrackedUrlFailed:
-    url: str
-
-
-@dataclass(frozen=True)
 class UserRegistered:
     email: str
     name: str | None

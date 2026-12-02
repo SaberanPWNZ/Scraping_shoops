@@ -1,12 +1,7 @@
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
-
 import pytest
 
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import EventBus
-from app.services.tracked_url_service import TrackedUrlService
-from tests.fakes import FakeUow
 from tests.test_worker import _makeLink, _scraped, _uowWith, fakeRedis  # noqa: F401
 
 
@@ -72,21 +67,3 @@ async def testLinkResultIsDroppedWhenUrlChangedDuringScrape():
     uow.prices.upsert.assert_not_awaited()
     uow.commit.assert_not_awaited()
     assert link.last_success_at is None
-
-
-@pytest.mark.asyncio
-async def testTrackedUrlScrapeHoldsNoSessionAndSkipsChangedUrl():
-    url_obj = SimpleNamespace(id=5, url="https://shop.com/a", partner="shop")
-    uow = FakeUow()
-    uow.product_urls.get_by_id = AsyncMock(return_value=url_obj)
-    factory = TrackingFactory(uow)
-
-    def editUrl():
-        url_obj.url = "https://shop.com/b"
-
-    scraper = ScraperCheckingNoSession(factory, _scraped(10.0), on_scrape=editUrl)
-
-    await TrackedUrlService(EventBus(), lambda: scraper, factory).scrape(5)
-
-    assert scraper.open_during_scrape == 0
-    uow.commit.assert_not_awaited()

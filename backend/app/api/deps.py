@@ -11,7 +11,6 @@ from app.services.scrape_progress import ScrapeProgress
 from app.services.scrape_queue import ScrapeQueue
 from app.services.stats_service import StatsService
 from app.services.task_service import TaskService
-from app.services.tracking_service import TrackingService
 from app.services.user_service import UserService
 from app.services.webhook_service import WebhookService
 from app.tasks.queue import CeleryScrapeQueue
@@ -43,12 +42,6 @@ async def get_item_service(
     uow: UnitOfWork = Depends(get_uow), queue: ScrapeQueue = Depends(get_scrape_queue)
 ) -> ItemService:
     return ItemService(uow, queue, ScrapeProgress())
-
-
-async def get_tracking_service(
-    uow: UnitOfWork = Depends(get_uow), queue: ScrapeQueue = Depends(get_scrape_queue)
-) -> TrackingService:
-    return TrackingService(uow, queue)
 
 
 async def get_task_service(
