@@ -95,10 +95,17 @@ class ReportService:
         if dumping_rows:
             lines.append("🔴 <b>Демпінг</b>")
             for row in dumping_rows:
+                below = row.wholesale_price is not None and row.price < row.wholesale_price
                 lines.append(
-                    f"  {_esc(str(row.article))} — <b>{_esc(row.partner_name)}</b>: "
-                    f"{row.price} ₴ (РРЦ {row.rrp_price} ₴)"
+                    f"  {'⛔ ' if below else ''}{_esc(str(row.article))} — "
+                    f"<b>{_esc(row.partner_name)}</b>: {row.price} ₴ (РРЦ {row.rrp_price} ₴"
+                    + (f", опт {row.wholesale_price} ₴" if below else "")
+                    + ")"
                 )
+            if any(
+                r.wholesale_price is not None and r.price < r.wholesale_price for r in dumping_rows
+            ):
+                lines.append("  ⛔ — ціна нижча за оптову")
 
         if avail_rows:
             if lines:

@@ -43,6 +43,7 @@ class ItemPriceRepository(BaseRepository[ItemPrice]):
                 Item.name,
                 Item.brand,
                 Item.rrp_price,
+                Item.wholesale_price,
                 ItemPrice.price,
                 ItemPrice.is_available,
                 Partner.id.label("partner_id"),

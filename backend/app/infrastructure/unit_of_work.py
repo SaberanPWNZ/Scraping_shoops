@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import database
 from app.infrastructure.repositories.audit_repository import AuditLogRepository
 from app.infrastructure.repositories.blocked_ip_repository import BlockedIPRepository
+from app.infrastructure.repositories.catalog_source_repository import CatalogSourceRepository
 from app.infrastructure.repositories.item_price_repository import ItemPriceRepository
 from app.infrastructure.repositories.item_repository import ItemRepository
 from app.infrastructure.repositories.partner_domain_repository import PartnerDomainRepository
@@ -41,6 +42,7 @@ class UnitOfWork:
         self.webhooks = WebhookRepository(self.session)
         self.audit_logs = AuditLogRepository(self.session)
         self.blocked_ips = BlockedIPRepository(self.session)
+        self.catalog_sources = CatalogSourceRepository(self.session)
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> None:

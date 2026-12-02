@@ -256,51 +256,54 @@ async def testQueueRefreshAllCommitsTaskBeforeQueueing():
     assert task.status == "running" and queue.refreshes == [31]
 
 
+def _catalog(outcomes):
+    return lambda uow: SimpleNamespace(import_all=AsyncMock(return_value=outcomes))
+
+
 @pytest.mark.asyncio
-async def testFailedSheetImportIsRecordedOnTheTask():
+async def testCatalogImportFailsTaskWhenEverySourceFails():
+    from app.services.catalog_service import ImportOutcome
+
     uow = FakeUow()
-    stored = SimpleNamespace(id=4, status="running")
-
-    def keepId(obj):
-        obj.id = 4
-        return obj
-
-    uow.tasks.add = MagicMock(side_effect=keepId)
+    stored = SimpleNamespace(id=4, status="running", error_message=None)
     uow.tasks.get_by_id = AsyncMock(return_value=stored)
-    sheets = MagicMock(import_items=AsyncMock(side_effect=ValueError("bad sheet")))
+    outcomes = [ImportOutcome(source_id=1, source_name="WACOM", error="bad sheet")]
 
-    service = TaskService(uow, RecordingQueue(), sheets_factory=lambda session: sheets)
+    service = TaskService(uow, RecordingQueue(), catalog_factory=_catalog(outcomes))
     with pytest.raises(ConflictError):
-        await service.import_sheets("sheet-1", "Лист1", user_id=1)
+        await service.import_catalog(user_id=1)
 
-    uow.rollback.assert_awaited_once()
-    assert stored.status == "failed" and stored.error_message == "bad sheet"
-    assert uow.commit.await_count == 2
+    assert stored.status == "failed" and stored.error_message == "WACOM: bad sheet"
 
 
 @pytest.mark.asyncio
-async def testSheetImportAggregatesAllSheets():
+async def testCatalogImportAggregatesSourcesAndKeepsPartialFailures():
+    from app.services.catalog_service import ImportOutcome
+
     uow = FakeUow()
-    stored = SimpleNamespace(id=4)
+    stored = SimpleNamespace(id=4, error_message=None)
     uow.tasks.get_by_id = AsyncMock(return_value=stored)
-    result = {
-        "total_rows": 2,
-        "created": 1,
-        "updated": 1,
-        "skipped": 0,
-        "errors": [],
-        "items_created": ["a"],
-        "items_updated": ["b"],
-        "items_skipped": [],
-    }
-    sheets = MagicMock(import_items=AsyncMock(return_value=result))
+    outcomes = [
+        ImportOutcome(1, "WACOM", total_rows=2, created=1, updated=1),
+        ImportOutcome(2, "UGEE", error="timeout"),
+    ]
 
-    service = TaskService(uow, RecordingQueue(), sheets_factory=lambda session: sheets)
-    _, summary = await service.import_sheets("sheet-1", "A, B", user_id=1)
+    service = TaskService(uow, RecordingQueue(), catalog_factory=_catalog(outcomes))
+    _, summary = await service.import_catalog(user_id=1)
 
-    assert sheets.import_items.await_count == 2
-    assert (summary.total_rows, summary.created, summary.updated) == (4, 2, 2)
-    assert stored.status == "completed" and stored.items_found == 4
+    assert (summary.total_rows, summary.created, summary.updated) == (2, 1, 1)
+    assert summary.errors == ["UGEE: timeout"]
+    assert stored.status == "completed" and stored.items_found == 2
+
+
+@pytest.mark.asyncio
+async def testCatalogImportWithoutSourcesFails():
+    uow = FakeUow()
+    stored = SimpleNamespace(id=4, error_message=None)
+    uow.tasks.get_by_id = AsyncMock(return_value=stored)
+
+    with pytest.raises(ConflictError, match="Немає активних джерел"):
+        await TaskService(uow, RecordingQueue(), catalog_factory=_catalog([])).import_catalog(1)
 
 
 @pytest.mark.asyncio
@@ -319,19 +322,6 @@ async def testPriceCheckStatusFindsOldestLink():
     assert status.total_links == 12
     assert status.oldest_link.item_name == "Wacom" and status.oldest_link.url == ""
     uow.links.first_active_url.assert_awaited_once_with(1, 2)
-
-
-def testConfiguredSheetsPairsNamesWithGids():
-    from app.core.config import settings
-    from app.services.google_sheets_service import configured_sheets
-
-    with (
-        patch.object(settings, "GOOGLE_SHEET_NAMES", "A, B"),
-        patch.object(settings, "GOOGLE_SHEET_GIDS", "11"),
-    ):
-        assert configured_sheets() == [("A", "11"), ("B", "")]
-        assert configured_sheets("C") == [("C", "11")]
-        assert configured_sheets(" , ") == [("", "11")]
 
 
 def testWebhookOutAcceptsModelTimestamps():

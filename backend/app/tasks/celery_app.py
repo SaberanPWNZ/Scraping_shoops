@@ -29,8 +29,8 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.worker.refresh_all_tracked_urls",
         "schedule": crontab(minute=0),
     },
-    "sync-sheets-from-env": {
-        "task": "app.tasks.worker.sync_sheets_from_env",
+    "sync-catalog-sources": {
+        "task": "app.tasks.worker.sync_catalog_sources",
         "schedule": crontab(minute="*/10"),
     },
     "send-dumping-report": {
@@ -49,7 +49,7 @@ celery_app.conf.beat_schedule = {
 
 BEAT_LABELS = {
     "refresh-all-tracked-urls": "Оновлення цін партнерів",
-    "sync-sheets-from-env": "Синхронізація Google Sheets",
+    "sync-catalog-sources": "Синхронізація каталогу",
     "send-dumping-report": "Звіт демпінг",
     "send-shop-health-report": "Звіт про стан парсингу магазинів",
     "purge-price-history": "Очищення старої історії цін",

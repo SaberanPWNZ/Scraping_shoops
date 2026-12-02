@@ -461,7 +461,13 @@ async def testDumpingReportEscapesAndSplitsLongMessages():
     from app.services.reports import ReportService
 
     rows = [
-        SimpleNamespace(article=f"A<{i}>", rrp_price=100, price=90, partner_name="Shop & Co")
+        SimpleNamespace(
+            article=f"A<{i}>",
+            rrp_price=100,
+            wholesale_price=None,
+            price=90,
+            partner_name="Shop & Co",
+        )
         for i in range(200)
     ]
     uow = FakeUow()

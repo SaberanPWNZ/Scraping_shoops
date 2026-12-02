@@ -110,7 +110,12 @@
             <input type="checkbox" checked={selectedIds.has(item.id)} on:change={() => toggleSelect(item.id)} class={CHECKBOX_CLASS} />
           </td>
           <td class="{CELL_CLASS} font-mono text-xs text-slate-400">{item.article ?? '—'}</td>
-          <td class="{CELL_CLASS} text-xs font-medium text-slate-100">{item.name}</td>
+          <td class="{CELL_CLASS} text-xs font-medium text-slate-100">
+            {item.name}
+            {#if item.missing_from_source_at}
+              <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-900/50 text-amber-300" title="Товар зник із таблиці каталогу">немає в прайсі</span>
+            {/if}
+          </td>
           <td class="{CELL_CLASS} text-xs text-slate-400">{item.brand ?? '—'}</td>
           <td class="hidden md:table-cell {CELL_CLASS} text-xs text-slate-500">{item.device_type ?? '—'}</td>
           <td class="hidden lg:table-cell {CELL_CLASS} font-mono text-xs text-slate-500">{item.ean ?? '—'}</td>

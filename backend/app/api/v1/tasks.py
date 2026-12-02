@@ -5,7 +5,6 @@ from app.api.deps import get_task_service
 from app.domain.models.user import User
 from app.schemas.task import (
     ImportResult,
-    ImportSheetsIn,
     OldestLinkInfo,
     ScheduleItemOut,
     ScheduleOut,
@@ -54,12 +53,11 @@ async def get_schedule(
 
 
 @router.post("/import-sheets", response_model=ImportResult)
-async def import_from_sheets(
-    body: ImportSheetsIn,
+async def import_catalog(
     current_user: User = Depends(get_current_user),
     service: TaskService = Depends(get_task_service),
 ):
-    task, summary = await service.import_sheets(body.sheet_id, body.sheet_name, current_user.id)
+    task, summary = await service.import_catalog(current_user.id)
     return ImportResult(
         task_id=task.id,
         total_rows=summary.total_rows,

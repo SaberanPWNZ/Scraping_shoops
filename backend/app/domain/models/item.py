@@ -41,6 +41,11 @@ class Item(Base):
     ean = Column(String(50), nullable=True)
     warranty = Column(String(50), nullable=True)
     device_type = Column(String(100), nullable=True)
+    wholesale_price = Column(Numeric(10, 2), nullable=True)
+    catalog_source_id = Column(
+        Integer, ForeignKey("catalog_source.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    missing_from_source_at = Column(DateTime(timezone=True), nullable=True)
 
     created_at = Column(DateTime(timezone=True), nullable=True)
     updated_at = Column(

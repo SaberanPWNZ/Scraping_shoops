@@ -15,7 +15,7 @@ from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ItemPriceHi
 from app.domain.models.partner import Partner, PartnerDomain
 from app.domain.models.user import User
 from app.infrastructure.unit_of_work import UnitOfWork
-from app.services.google_sheets_service import GoogleSheetsService
+from app.services.catalog_service import CatalogService, SourceDraft
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import EventBus
 from app.services.price_history_service import PriceHistoryMaintenance
@@ -88,18 +88,70 @@ async def testConcurrentWorkersWriteFirstPriceOnce(sessionFactory):
 
 
 async def testConcurrentSheetImportsCreateEachArticleOnce(sessionFactory):
+    async with UnitOfWork() as uow:
+        source = await CatalogService(uow).create(
+            "Wacom",
+            SourceDraft(
+                sheet_id="1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcd",
+                column_map={"article": "Артикул", "name": "Назва"},
+            ),
+        )
+        source_id = source.id
+
     async def importOnce(delay):
         async def fetch(*_):
             await asyncio.sleep(delay)
-            return [{"Артикул": "NEW-1", "Назва": "Tablet"}, {"Артикул": "NEW-2", "Назва": "Pen"}]
+            return [["Артикул", "Назва"], ["NEW-1", "Tablet"], ["NEW-2", "Pen"]]
 
         async with UnitOfWork() as uow:
-            return await GoogleSheetsService(uow, fetch_rows=fetch).import_items("SHEET", "Wacom")
+            service = CatalogService(uow, fetch_table=fetch)
+            return await service.import_source(await service.get(source_id))
 
     results = await asyncio.gather(*[importOnce(0.05 * n) for n in range(4)])
 
-    assert sorted(r["created"] for r in results) == [0, 0, 0, 2]
+    assert sorted(r.created for r in results) == [0, 0, 0, 2]
     assert await _count(sessionFactory, Item) == 2
+
+
+async def testCatalogSourceSequenceMarksBootstrapDone(sessionFactory):
+    async with UnitOfWork() as uow:
+        assert await uow.catalog_sources.ever_created() is False
+        source = await CatalogService(uow).create(
+            "X",
+            SourceDraft(
+                sheet_id="1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcd",
+                column_map={"article": "A", "name": "B"},
+            ),
+        )
+        await CatalogService(uow).delete(source.id)
+        assert await uow.catalog_sources.ever_created() is True
+
+
+async def testMissingFlagAndWholesaleSurviveRoundTrip(sessionFactory):
+    sheet = [["Артикул", "Назва", "Партнер"], ["KEEP-1", "Kept", "1 000"], ["GONE-1", "Gone", ""]]
+
+    async def fetch(*_):
+        return [list(r) for r in sheet]
+
+    async with UnitOfWork() as uow:
+        service = CatalogService(uow, fetch_table=fetch)
+        source = await service.create(
+            "S",
+            SourceDraft(
+                sheet_id="1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcd",
+                column_map={"article": "Артикул", "name": "Назва", "wholesale_price": "Партнер"},
+            ),
+        )
+        await service.import_source(source)
+        del sheet[2]
+        outcome = await service.import_source(await service.get(source.id))
+
+    assert outcome.missing == 1
+    async with sessionFactory() as s:
+        items = {i.article: i for i in (await s.execute(select(Item))).scalars()}
+    assert items["KEEP-1"].wholesale_price == Decimal("1000")
+    assert items["KEEP-1"].missing_from_source_at is None
+    assert items["GONE-1"].missing_from_source_at is not None
 
 
 async def testFindLinkSurvivesDuplicateUrls(sessionFactory):

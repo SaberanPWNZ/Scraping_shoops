@@ -2,6 +2,7 @@ from fastapi import Depends
 
 from app.infrastructure.unit_of_work import UnitOfWork, get_uow
 from app.services.audit_service import AuditService
+from app.services.catalog_service import CatalogService
 from app.services.ip_block_service import IPBlockService
 from app.services.item_service import ItemService
 from app.services.partner_domain_service import PartnerDomainService
@@ -32,6 +33,10 @@ async def get_partner_service(
 
 async def get_partner_domain_service(uow: UnitOfWork = Depends(get_uow)) -> PartnerDomainService:
     return PartnerDomainService(uow)
+
+
+async def get_catalog_service(uow: UnitOfWork = Depends(get_uow)) -> CatalogService:
+    return CatalogService(uow)
 
 
 async def get_item_service(

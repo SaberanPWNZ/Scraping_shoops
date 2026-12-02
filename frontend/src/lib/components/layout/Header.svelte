@@ -1,6 +1,6 @@
 <script lang="ts">
   import { authStore, isAuthenticated } from '$lib/stores/auth';
-  import { currentUser, isAdmin } from '$lib/stores/currentUser';
+  import { currentUser, isAdmin, isStaff } from '$lib/stores/currentUser';
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { onMount } from 'svelte';
@@ -37,8 +37,8 @@
     goto('/login');
   }
 
-  function isActive(path: string) {
-    return currentPath === path || currentPath.startsWith(path + '/');
+  function isActive(path: string, current: string) {
+    return current === path || current.startsWith(path + '/');
   }
 
   const baseNavLinks = [
@@ -49,9 +49,13 @@
     { href: '/settings', label: 'Налаштування' },
   ];
 
-  $: navLinks = $isAdmin
-    ? [...baseNavLinks, { href: '/users', label: 'Користувачі' }, { href: '/admin/audit-logs', label: 'Журнал дій' }, { href: '/admin/ip-blocks', label: 'Заблоковані IP' }]
+  $: staffNavLinks = $isStaff
+    ? [...baseNavLinks.slice(0, 2), { href: '/catalog', label: 'Каталог' }, ...baseNavLinks.slice(2)]
     : baseNavLinks;
+
+  $: navLinks = $isAdmin
+    ? [...staffNavLinks, { href: '/users', label: 'Користувачі' }, { href: '/admin/audit-logs', label: 'Журнал дій' }, { href: '/admin/ip-blocks', label: 'Заблоковані IP' }]
+    : staffNavLinks;
 </script>
 
 <header
@@ -78,9 +82,9 @@
                     {#each navLinks as link (link.href)}
                         <a
                             href={link.href}
-                            class="relative px-4 py-1.5 text-sm rounded-lg transition-all duration-200 font-medium {isActive(link.href) ? 'text-white' : 'text-slate-500 hover:text-slate-200'}"
+                            class="relative px-3 py-1.5 text-sm whitespace-nowrap rounded-lg transition-all duration-200 font-medium {isActive(link.href, currentPath) ? 'text-white' : 'text-slate-500 hover:text-slate-200'}"
                         >
-                            {#if isActive(link.href)}
+                            {#if isActive(link.href, currentPath)}
                                 <span class="absolute inset-0 rounded-lg" style="background: linear-gradient(135deg, rgba(124,58,237,0.4), rgba(109,40,217,0.25)); border: 1px solid rgba(124,58,237,0.35);"></span>
                             {/if}
                             <span class="relative">{link.label}</span>
@@ -136,7 +140,7 @@
                 <a
                     href={link.href}
                     class="block px-3 py-2.5 rounded-lg text-sm font-medium transition-colors
-                        {isActive(link.href) ? 'text-white bg-violet-600/20 border border-violet-500/30' : 'text-slate-400 hover:text-white hover:bg-white/5'}"
+                        {isActive(link.href, currentPath) ? 'text-white bg-violet-600/20 border border-violet-500/30' : 'text-slate-400 hover:text-white hover:bg-white/5'}"
                 >{link.label}</a>
             {/each}
             {#if $failingLinkCount > 0}

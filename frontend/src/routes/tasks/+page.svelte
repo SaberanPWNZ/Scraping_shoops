@@ -69,12 +69,13 @@
   {/if}
 
   <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-    <Card title="Google Sheets">
+    <Card title="Каталог">
       <p class="text-sm text-slate-400 mb-4">
-        Імпортувати товари з Google Sheets, налаштованих у змінних оточення.
+        Імпортувати товари з усіх активних джерел каталогу.
+        <a href="/catalog" class="text-violet-400 hover:underline">Налаштувати джерела →</a>
       </p>
       <Button on:click={handleImport} disabled={$tasksStore.importing} fullWidth>
-        {$tasksStore.importing ? 'Імпортується...' : 'Імпортувати з Sheets'}
+        {$tasksStore.importing ? 'Імпортується...' : 'Імпортувати каталог'}
       </Button>
       {#if $tasksStore.importResult}
         <div class="mt-3 text-sm text-emerald-300 bg-emerald-900/40 rounded p-3">

@@ -1,11 +1,10 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from app.core.config import settings
 from app.domain.models.item import ScrapingTask
 from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.catalog_service import CatalogService, ImportOutcome
 from app.services.errors import ConflictError, NotFoundError
-from app.services.google_sheets_service import GoogleSheetsService, configured_sheets
 from app.services.scrape_queue import ScrapeQueue
 
 
@@ -36,22 +35,24 @@ class ImportSummary:
     items_updated: list = field(default_factory=list)
     items_skipped: list = field(default_factory=list)
 
-    def add(self, result: dict) -> None:
-        self.total_rows += result["total_rows"]
-        self.created += result["created"]
-        self.updated += result["updated"]
-        self.skipped += result["skipped"]
-        self.errors.extend(result["errors"])
-        self.items_created.extend(result["items_created"])
-        self.items_updated.extend(result["items_updated"])
-        self.items_skipped.extend(result["items_skipped"])
+    def add(self, outcome: ImportOutcome) -> None:
+        self.total_rows += outcome.total_rows
+        self.created += outcome.created
+        self.updated += outcome.updated
+        self.skipped += outcome.skipped
+        if outcome.error:
+            self.errors.append(f"{outcome.source_name}: {outcome.error}")
+        self.errors.extend(f"{outcome.source_name}: {w}" for w in outcome.warnings)
+        self.items_created.extend(outcome.items_created)
+        self.items_updated.extend(outcome.items_updated)
+        self.items_skipped.extend(outcome.items_skipped)
 
 
 class TaskService:
-    def __init__(self, uow: UnitOfWork, queue: ScrapeQueue, sheets_factory=GoogleSheetsService):
+    def __init__(self, uow: UnitOfWork, queue: ScrapeQueue, catalog_factory=CatalogService):
         self._uow = uow
         self._queue = queue
-        self._sheets_factory = sheets_factory
+        self._catalog_factory = catalog_factory
 
     async def list(self, skip: int, limit: int) -> list[ScrapingTask]:
         return await self._uow.tasks.recent(skip, limit)
@@ -94,14 +95,11 @@ class TaskService:
         self._queue.refresh_all(task.id)
         return task
 
-    async def import_sheets(
-        self, sheet_id: str, sheet_names: str, user_id: int
-    ) -> tuple[ScrapingTask, ImportSummary]:
-        """Import catalog items; the task row records the outcome even when the import fails."""
+    async def import_catalog(self, user_id: int) -> tuple[ScrapingTask, ImportSummary]:
         task = self._uow.tasks.add(
             ScrapingTask(
-                name="Import from Google Sheets",
-                url=sheet_id or "config",
+                name="Імпорт каталогу",
+                url="catalog",
                 status="running",
                 created_by_id=user_id,
             )
@@ -109,27 +107,20 @@ class TaskService:
         await self._uow.commit()
         task_id = task.id
 
+        outcomes = await self._catalog_factory(self._uow).import_all()
         summary = ImportSummary()
-        try:
-            sheets = self._sheets_factory(self._uow)
-            target = sheet_id or settings.GOOGLE_SHEET_ID
-            for sheet_name, gid in configured_sheets(sheet_names):
-                summary.add(
-                    await sheets.import_items(sheet_id=target, sheet_name=sheet_name, gid=gid)
-                )
-        except Exception as exc:
-            await self._uow.rollback()
-            failed = await self._uow.tasks.get_by_id(task_id)
-            failed.status = "failed"
-            failed.error_message = str(exc)[:500]
-            failed.completed_at = datetime.now(UTC)
-            await self._uow.commit()
-            raise ConflictError(str(exc)) from exc
+        for outcome in outcomes:
+            summary.add(outcome)
+        failed = not outcomes or all(outcome.error for outcome in outcomes)
 
         task = await self._uow.tasks.get_by_id(task_id)
-        task.status = "completed"
+        task.status = "failed" if failed else "completed"
         task.items_found = summary.created + summary.updated
         task.completed_at = datetime.now(UTC)
+        if not outcomes:
+            task.error_message = "Немає активних джерел каталогу"
+        elif failed:
+            task.error_message = "; ".join(summary.errors)[:500]
         task.details_json = {
             "items_created": summary.items_created,
             "items_updated": summary.items_updated,
@@ -137,4 +128,6 @@ class TaskService:
             "errors": summary.errors[:20],
         }
         await self._uow.commit()
+        if failed:
+            raise ConflictError(task.error_message)
         return task, summary

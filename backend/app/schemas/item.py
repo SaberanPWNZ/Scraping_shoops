@@ -20,6 +20,7 @@ class ItemBase(BaseModel):
     model: str | None = None
     article: str | None = None
     rrp_price: Decimal | None = None
+    wholesale_price: Decimal | None = None
     status: str | None = None
     ean: str | None = None
     warranty: str | None = None
@@ -40,6 +41,7 @@ class ItemUpdate(BaseModel):
     model: str | None = None
     article: str | None = None
     rrp_price: Decimal | None = None
+    wholesale_price: Decimal | None = None
     status: str | None = None
     ean: str | None = None
     warranty: str | None = None
@@ -48,6 +50,7 @@ class ItemUpdate(BaseModel):
 
 class ItemInDB(ItemBase):
     id: int
+    missing_from_source_at: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime
 
@@ -65,10 +68,12 @@ class ItemListOut(BaseModel):
     brand: str | None = None
     ean: str | None = None
     rrp_price: float | None = None
+    wholesale_price: float | None = None
     status: str | None = None
     any_available: bool | None = None
     partner_link_count: int = 0
     device_type: str | None = None
+    missing_from_source_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -81,10 +86,12 @@ class ItemListOut(BaseModel):
             brand=item.brand,
             ean=item.ean,
             rrp_price=_money(item.rrp_price),
+            wholesale_price=_money(item.wholesale_price),
             status=item.status,
             any_available=any(p.is_available for p in item.prices) if item.prices else None,
             partner_link_count=sum(1 for link in item.partner_links if link.is_active),
             device_type=item.device_type,
+            missing_from_source_at=item.missing_from_source_at,
         )
 
 
@@ -137,10 +144,12 @@ class ItemDetailOut(BaseModel):
     model: str | None = None
     article: str | None = None
     rrp_price: float | None = None
+    wholesale_price: float | None = None
     status: str | None = None
     ean: str | None = None
     warranty: str | None = None
     device_type: str | None = None
+    missing_from_source_at: datetime | None = None
     partner_prices: list[PartnerPriceOut]
 
     model_config = ConfigDict(from_attributes=True)
@@ -158,10 +167,12 @@ class ItemDetailOut(BaseModel):
             model=item.model,
             article=item.article,
             rrp_price=_money(item.rrp_price),
+            wholesale_price=_money(item.wholesale_price),
             status=item.status,
             ean=item.ean,
             warranty=item.warranty,
             device_type=item.device_type,
+            missing_from_source_at=item.missing_from_source_at,
             partner_prices=[PartnerPriceOut.from_partner_price(pp) for pp in partner_prices],
         )
 
@@ -207,8 +218,10 @@ class DumpingRowOut(BaseModel):
     name: str
     brand: str | None = None
     rrp_price: float
+    wholesale_price: float | None = None
     partner_price: float
     diff: float
+    below_wholesale: bool = False
     is_available: bool
     partner_id: int
     partner_name: str
@@ -216,14 +229,17 @@ class DumpingRowOut(BaseModel):
     @classmethod
     def from_row(cls, row) -> "DumpingRowOut":
         rrp, price = float(row.rrp_price), float(row.price)
+        wholesale = _money(row.wholesale_price)
         return cls(
             item_id=row.item_id,
             article=row.article,
             name=row.name,
             brand=row.brand,
             rrp_price=rrp,
+            wholesale_price=wholesale,
             partner_price=price,
             diff=round(price - rrp, 2),
+            below_wholesale=wholesale is not None and price < wholesale,
             is_available=row.is_available,
             partner_id=row.partner_id,
             partner_name=row.partner_name,

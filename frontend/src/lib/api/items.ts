@@ -12,6 +12,8 @@ export interface Item {
     model: string | null;
     article: string | null;
     rrp_price: number | null;
+    wholesale_price: number | null;
+    missing_from_source_at: string | null;
     status: string | null;
     ean: string | null;
     warranty: string | null;
@@ -68,8 +70,10 @@ export interface DumpingRow {
     name: string;
     brand: string | null;
     rrp_price: number;
+    wholesale_price: number | null;
     partner_price: number;
     diff: number;
+    below_wholesale: boolean;
     is_available: boolean;
     partner_id: number;
     partner_name: string;

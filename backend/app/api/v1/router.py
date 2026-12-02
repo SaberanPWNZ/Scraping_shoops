@@ -5,7 +5,18 @@ from fastapi import APIRouter, Depends
 
 from app.api.current_user import get_current_user
 from app.api.deps import get_stats_service
-from app.api.v1 import audit, auth, ip_blocks, items, partners, tasks, tracking, users, webhooks
+from app.api.v1 import (
+    audit,
+    auth,
+    catalog,
+    ip_blocks,
+    items,
+    partners,
+    tasks,
+    tracking,
+    users,
+    webhooks,
+)
 from app.core.redis import get_redis
 from app.infrastructure.unit_of_work import UnitOfWork, get_uow
 from app.services.stats_service import StatsService
@@ -19,6 +30,7 @@ api_router.include_router(items.router, prefix="/items", tags=["Items"])
 api_router.include_router(tracking.router, prefix="/tracking", tags=["Tracking"])
 api_router.include_router(partners.router, prefix="/partners", tags=["Partners"])
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
+api_router.include_router(catalog.router, prefix="/catalog", tags=["Catalog"])
 api_router.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])
 api_router.include_router(audit.router, prefix="/admin/audit-logs", tags=["Admin"])
 api_router.include_router(ip_blocks.router, prefix="/admin/ip-blocks", tags=["Admin"])

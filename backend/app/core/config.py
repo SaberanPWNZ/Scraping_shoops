@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     SCRAPE_QUALITY_RRP_OUTLIER_RATIO: float = 0.2
     SCRAPE_CANARY_URLS: str = ""
 
+    CATALOG_FETCH_TIMEOUT: int = 30
+    CATALOG_MISSING_MAX_RATIO: float = 0.5
+    CATALOG_MISSING_MIN_ITEMS: int = 5
+
     GOOGLE_SHEET_ID: str = ""
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""

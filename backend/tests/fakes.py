@@ -15,10 +15,11 @@ REPOS = (
     "webhooks",
     "audit_logs",
     "blocked_ips",
+    "catalog_sources",
 )
 
 _DEFAULTS = {
-    "items": {"get_by_article": None},
+    "items": {"get_by_article": None, "by_articles": {}},
     "partners": {"get_by_slug": None},
     "links": {"find": None, "find_by_article": None, "get_by_item_and_partner": []},
     "prices": {"get_by_item_and_partner": None, "with_rrp_by_shop": []},
@@ -28,6 +29,7 @@ _DEFAULTS = {
     "blocked_ips": {"get_by_ip": None},
     "item_history": {"last_recorded_at": None},
     "partner_domains": {"owner_of": None, "list_for_partner": []},
+    "catalog_sources": {"list_ordered": [], "items_of": [], "ever_created": False},
 }
 
 

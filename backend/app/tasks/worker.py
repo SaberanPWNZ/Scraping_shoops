@@ -4,10 +4,10 @@ import logging
 import random
 from collections.abc import Awaitable, Callable
 
-from app.core.config import settings
 from app.core.logging_config import setup_logging
 from app.core.redis import get_redis
-from app.services.google_sheets_service import sync_configured_sheets
+from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.catalog_service import CatalogService
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import get_event_bus
 from app.services.price_history_service import PriceHistoryMaintenance
@@ -103,12 +103,14 @@ def refresh_all_tracked_urls(task_id: int = 0):
             lock.release()
 
 
-@celery_app.task(name="app.tasks.worker.sync_sheets_from_env")
-def sync_sheets_from_env():
-    if not settings.GOOGLE_SHEET_ID:
-        logger.info("GOOGLE_SHEET_ID not configured, skipping sheets sync")
-        return
-    asyncio.run(sync_configured_sheets())
+@celery_app.task(name="app.tasks.worker.sync_catalog_sources")
+def sync_catalog_sources():
+    asyncio.run(_sync_catalog_sources())
+
+
+async def _sync_catalog_sources():
+    async with UnitOfWork() as uow:
+        await CatalogService(uow).import_all()
 
 
 @celery_app.task(name="app.tasks.worker.send_shop_health_report")

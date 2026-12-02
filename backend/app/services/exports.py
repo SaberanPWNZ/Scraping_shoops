@@ -12,6 +12,8 @@ _DUMPING_HEADER = [
     "Ціна партнера",
     "РРЦ",
     "Різниця",
+    "Оптова ціна",
+    "Нижче опту",
     "Наявність",
 ]
 _PARTNER_LINKS_HEADER = [
@@ -51,6 +53,8 @@ def dumping_csv(rows) -> str:
             price,
             rrp,
             round(price - rrp, 2),
+            float(row.wholesale_price) if row.wholesale_price else "",
+            _yes_no(bool(row.wholesale_price) and price < float(row.wholesale_price)),
             _yes_no(row.is_available),
         ]
 

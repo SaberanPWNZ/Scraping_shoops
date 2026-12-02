@@ -17,11 +17,6 @@ class TaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ImportSheetsIn(BaseModel):
-    sheet_id: str = ""
-    sheet_name: str = ""
-
-
 class ImportResult(BaseModel):
     task_id: int
     total_rows: int
