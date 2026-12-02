@@ -46,7 +46,7 @@
           <td class="px-4 py-3 text-right font-mono text-slate-200">
             {formatAmount(row.partner_price)}
             {#if row.below_wholesale}
-              <span class="block text-[10px] font-sans font-semibold text-red-300" title="Ціна нижча за оптову {formatAmount(row.wholesale_price)}">⛔ нижче опту</span>
+              <span class="block text-[10px] font-sans font-semibold text-red-300" title="Ціна нижча за партнерську {formatAmount(row.wholesale_price)}">⛔ нижче партнерської ціни</span>
             {/if}
           </td>
           <td class="px-4 py-3 text-right font-mono text-slate-400">{formatAmount(row.rrp_price)}</td>
