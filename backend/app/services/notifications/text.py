@@ -1,5 +1,6 @@
+import re
 from decimal import Decimal
-from html import escape
+from html import escape, unescape
 from urllib.parse import urlsplit
 
 TELEGRAM_MAX_LEN = 4000
@@ -19,7 +20,7 @@ def rrp_status(price: Decimal, rrp: Decimal | None) -> tuple[str, str] | None:
     if price == rrp:
         return "🟢", "=РРЦ"
     percent = abs(round((price - rrp) / rrp * 100))
-    delta = f"{percent}%" if percent else "<1%"
+    delta = f"{percent}%" if percent else "&lt;1%"
     return ("🔴", f"−{delta}") if price < rrp else ("🟡", f"+{delta}")
 
 
@@ -34,6 +35,10 @@ def rrp_tail(price: Decimal, rrp: Decimal | None) -> str:
 
 def subject(title: str, url: str) -> str:
     return escape(title or urlsplit(url).netloc.removeprefix("www.") or url)
+
+
+def plain_text(html: str) -> str:
+    return unescape(re.sub(r"</?[a-zA-Z][^<>]*>", "", html))
 
 
 def chunk_lines(lines: list[str], max_len: int = TELEGRAM_MAX_LEN) -> list[str]:

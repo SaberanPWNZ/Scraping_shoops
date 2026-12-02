@@ -25,6 +25,7 @@ from app.services.notifications.events import (
 from app.services.notifications.text import (
     availability_text,
     money,
+    plain_text,
     price_arrow,
     rrp_status,
     rrp_tail,
@@ -47,6 +48,11 @@ async def send_to_chat(chat_id: str, text: str) -> bool:
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.post(api_url, json=payload)
+            if response.status_code == 400 and "parse entities" in response.text:
+                logger.error("Telegram rejected HTML markup, sending as plain text: %s", text)
+                payload = {**payload, "text": plain_text(text)}
+                del payload["parse_mode"]
+                response = await client.post(api_url, json=payload)
             response.raise_for_status()
         return True
     except Exception as e:

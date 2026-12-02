@@ -63,7 +63,7 @@ def testMoneyDropsZeroCents():
         ("2700", ("🔴", "−10%")),
         ("3150", ("🟡", "+5%")),
         ("3000", ("🟢", "=РРЦ")),
-        ("2999", ("🔴", "−<1%")),
+        ("2999", ("🔴", "−&lt;1%")),
     ],
 )
 def testRrpStatusShowsDeviation(price, expected):
