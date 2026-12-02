@@ -25,6 +25,31 @@ services:
   redis:
     restart: unless-stopped
 
+  db_backup:
+    image: postgres:15-alpine
+    container_name: scraping_db_backup
+    command: ["sh", "/backup/backup.sh", "loop"]
+    environment:
+      - PGHOST=db
+      - PGUSER=${POSTGRES_USER:-postgres}
+      - PGPASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - PGDATABASE=${POSTGRES_DB:-scraping_shops}
+      - TZ=${BACKUP_TZ:-Europe/Kyiv}
+      - BACKUP_HOUR=${BACKUP_HOUR:-3}
+      - BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_ADMIN_IDS=${TELEGRAM_ADMIN_IDS:-[]}
+    volumes:
+      - ./backup/backup.sh:/backup/backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    networks:
+      - scraping_network
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+
   backend:
     environment:
       - SECRET_KEY=${SECRET_KEY}

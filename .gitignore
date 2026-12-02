@@ -92,3 +92,5 @@ backend/media/
 backend/staticfiles/
 
 docker-compose.override.yml
+
+/backups/

@@ -50,7 +50,7 @@ npm run build
 
 - [docs/architecture.md](docs/architecture.md): шари, правила залежностей, як влаштовані скрапінг, сповіщення і фонові задачі.
 - [docs/adding-a-shop.md](docs/adding-a-shop.md): як підключити новий магазин або полагодити розбір, коли магазин змінив верстку.
-- [CONTRIBUTING.md](CONTRIBUTING.md): стиль коду, тести, коміти.
+- [docs/backup.md](docs/backup.md): щоденний бекап бази, відновлення з дампа.
 
 ## Деплой
 

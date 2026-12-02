@@ -1,9 +1,11 @@
 DEV_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev
-PROD_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production
+PROD_ENV_FILE ?= .env.production
+PROD_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file $(PROD_ENV_FILE)
 
 .PHONY: dev dev-build dev-down dev-logs dev-ps \
         prod prod-build prod-down prod-logs prod-ps \
-        migrate migrate-create db-shell
+        migrate migrate-create db-shell \
+        prod-backup prod-backups prod-restore
 
 dev:
 	$(DEV_COMPOSE) up
@@ -43,3 +45,15 @@ migrate-create:
 
 db-shell:
 	$(DEV_COMPOSE) exec db psql -U postgres -d scraping_shops
+
+prod-backup:
+	$(PROD_COMPOSE) run --rm --no-deps db_backup sh /backup/backup.sh once
+
+prod-backups:
+	$(PROD_COMPOSE) run --rm --no-deps db_backup sh /backup/backup.sh list
+
+prod-restore:
+	@test -n "$(FILE)" || (echo "usage: make prod-restore FILE=backups/<name>.dump" && exit 1)
+	$(PROD_COMPOSE) stop backend celery_worker celery_beat
+	$(PROD_COMPOSE) run --rm --no-deps db_backup sh /backup/backup.sh restore /backups/$(notdir $(FILE)) --yes
+	$(PROD_COMPOSE) start backend celery_worker celery_beat
