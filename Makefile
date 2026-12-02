@@ -1,11 +1,11 @@
 DEV_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.dev
 PROD_ENV_FILE ?= .env.production
-PROD_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file $(PROD_ENV_FILE)
+PROD_COMPOSE = APP_ENV_FILE=$(PROD_ENV_FILE) docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file $(PROD_ENV_FILE)
 
 .PHONY: dev dev-build dev-down dev-logs dev-ps \
         prod prod-build prod-down prod-logs prod-ps \
         migrate migrate-create db-shell \
-        prod-backup prod-backups prod-restore \
+        prod-backup prod-backups prod-restore prod-backup-verify \
         prod-offsite-config prod-offsite-sync prod-offsite-list prod-offsite-fetch
 
 dev:
@@ -52,6 +52,9 @@ prod-backup:
 
 prod-backups:
 	$(PROD_COMPOSE) run --rm --no-deps db_backup sh /backup/backup.sh list
+
+prod-backup-verify:
+	$(PROD_COMPOSE) run --rm --no-deps db_backup_verify sh /backup/verify.sh once
 
 prod-restore:
 	@test -n "$(FILE)" || (echo "usage: make prod-restore FILE=backups/<name>.dump" && exit 1)

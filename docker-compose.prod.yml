@@ -49,6 +49,24 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  db_backup_verify:
+    image: postgres:15-alpine
+    container_name: scraping_db_backup_verify
+    command: ["sh", "/backup/verify.sh", "loop"]
+    environment:
+      - TZ=${BACKUP_TZ:-Europe/Kyiv}
+      - BACKUP_VERIFY_WEEKDAY=${BACKUP_VERIFY_WEEKDAY:-7}
+      - BACKUP_VERIFY_HOUR=${BACKUP_VERIFY_HOUR:-5}
+      - BACKUP_VERIFY_MAX_AGE_HOURS=${BACKUP_VERIFY_MAX_AGE_HOURS:-36}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_ADMIN_IDS=${TELEGRAM_ADMIN_IDS:-[]}
+    volumes:
+      - ./backup:/backup:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+    networks:
+      - scraping_network
+    restart: unless-stopped
+
   db_backup_offsite:
     image: rclone/rclone:1.68.2
     container_name: scraping_db_backup_offsite
@@ -72,6 +90,9 @@ services:
 
 
   backend:
+    env_file:
+      - path: ${APP_ENV_FILE:-.env}
+        required: false
     environment:
       - SECRET_KEY=${SECRET_KEY}
       - CORS_ORIGINS=${CORS_ORIGINS}
@@ -79,10 +100,16 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips '*'
 
   celery_worker:
+    env_file:
+      - path: ${APP_ENV_FILE:-.env}
+        required: false
     restart: unless-stopped
     command: celery -A app.tasks.worker worker --loglevel=info --concurrency=4 --max-memory-per-child=512000
 
   celery_beat:
+    env_file:
+      - path: ${APP_ENV_FILE:-.env}
+        required: false
     restart: unless-stopped
 
   flower:
@@ -100,4 +127,6 @@ services:
         - VITE_API_URL=${VITE_API_URL:-/api/v1}
     environment:
       - VITE_API_URL=${VITE_API_URL:-/api/v1}
+      - PUBLIC_SENTRY_DSN=${PUBLIC_SENTRY_DSN:-}
+      - PUBLIC_SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-production}
     restart: unless-stopped

@@ -11,19 +11,27 @@
 
   let days = 90;
   let loading = false;
+  let error = '';
   let history: PriceHistoryPoint[] = [];
   let insights: PartnerInsight[] = [];
+  let request = 0;
 
   async function load() {
+    const current = ++request;
     loading = true;
+    error = '';
     try {
       const [historyRes, insightsRes] = await Promise.all([
         itemsApi.priceHistory(itemId, days),
         itemsApi.priceInsights(itemId),
       ]);
+      if (current !== request) return;
       history = historyRes.data;
       insights = insightsRes.data.partners;
-    } catch {}
+    } catch {
+      if (current !== request) return;
+      error = 'Не вдалося завантажити історію цін';
+    }
     loading = false;
   }
 
@@ -52,6 +60,11 @@
   </div>
   {#if loading}
     <div class="flex items-center justify-center h-[340px] text-slate-500 text-sm">Завантаження...</div>
+  {:else if error}
+    <div class="flex flex-col items-center justify-center gap-2 h-[340px] text-sm">
+      <span class="text-red-400">{error}</span>
+      <button on:click={load} class="px-3 py-1 rounded text-xs bg-slate-700 hover:bg-slate-600 text-slate-200">Спробувати ще</button>
+    </div>
   {:else}
     <PriceHistoryChart data={history} {rrpPrice} />
   {/if}

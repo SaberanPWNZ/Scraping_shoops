@@ -287,8 +287,7 @@ def _broken(page):
 
 def testBrokenShopMessageEscapesShopText():
     text = telegram.format_shop_parser_broken(_broken(b"<html>"))
-    assert "Shop &lt;b&gt;" in text and "&lt;i&gt;" in text and "a=1&amp;b=2" in text
-    assert "6 з 10" in text and "вкладенні" in text
+    assert text == "🛠 Парсер Shop &lt;b&gt;: не розпізнано 6/10 · зразок у файлі"
     assert telegram.sample_filename(_broken(None)).startswith("shop-x-")
 
 

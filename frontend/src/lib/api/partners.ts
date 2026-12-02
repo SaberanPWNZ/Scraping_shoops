@@ -77,6 +77,44 @@ export interface ScrapeSample {
     created_at: string;
 }
 
+export interface DumpingItem {
+    item_id: number;
+    article: string | null;
+    name: string;
+    price: number;
+    rrp: number;
+    deviation_pct: number;
+    wholesale: number | null;
+    below_wholesale: boolean;
+    url: string;
+}
+
+export interface WeekStat {
+    week_start: string;
+    observed: number;
+    below_rrp: number;
+}
+
+export interface PartnerReport {
+    partner_id: number;
+    name: string;
+    slug: string;
+    generated_at: string;
+    links: number;
+    in_stock: number;
+    out_of_stock: number;
+    no_price: number;
+    with_rrp: number;
+    below_rrp: number;
+    at_rrp: number;
+    above_rrp: number;
+    below_wholesale: number;
+    failing_links: number;
+    avg_deviation_pct: number | null;
+    dumping: DumpingItem[];
+    weeks: WeekStat[];
+}
+
 export const partnersApi = {
     list: () => api.get<Partner[]>('/partners/'),
     get: (slug: string) => api.get<PartnerDetail>(`/partners/${slug}`),
@@ -100,4 +138,8 @@ export const partnersApi = {
     deleteDomain: (partnerId: number, domainId: number) =>
         api.delete(`/partners/${partnerId}/domains/${domainId}`),
     exportCsv: (slug: string) => api.get<Blob>(`/partners/${slug}/csv`, { responseType: 'blob' }),
+    report: (slug: string, weeks: number) =>
+        api.get<PartnerReport>(`/partners/${encodeURIComponent(slug)}/report`, { params: { weeks } }),
+    reportXlsx: (slug: string, weeks: number) =>
+        api.get<Blob>(`/partners/${encodeURIComponent(slug)}/report/xlsx`, { params: { weeks }, responseType: 'blob' }),
 };

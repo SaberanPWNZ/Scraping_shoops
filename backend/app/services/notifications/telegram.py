@@ -1,19 +1,14 @@
-"""Telegram delivery and the HTML messages for scraping events.
-
-Every value that comes from a shop page, a user or the database goes through escape():
-messages are sent with parse_mode=HTML.
-"""
-
+# parse_mode=HTML: every value from a shop page, a user or the DB must go through escape().
 import logging
 import re
 from datetime import UTC, datetime
-from decimal import Decimal
 from html import escape
 
 import httpx
 
 from app.core.config import settings
 from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.notifications.digest import ChannelDigest
 from app.services.notifications.events import (
     AvailabilityChanged,
     LinkContext,
@@ -27,21 +22,36 @@ from app.services.notifications.events import (
     ShopParserRecovered,
     UserRegistered,
 )
+from app.services.notifications.text import (
+    availability_text,
+    money,
+    price_arrow,
+    rrp_status,
+    rrp_tail,
+    subject,
+)
 
 logger = logging.getLogger(__name__)
 
 
-async def send_to_chat(chat_id: str, text: str) -> None:
+async def send_to_chat(chat_id: str, text: str) -> bool:
     if not settings.TELEGRAM_BOT_TOKEN or not chat_id:
-        return
+        return False
     api_url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "link_preview_options": {"is_disabled": True},
+    }
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(
-                api_url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
-            )
+            response = await client.post(api_url, json=payload)
+            response.raise_for_status()
+        return True
     except Exception as e:
-        logger.warning("Telegram DM to %s failed: %s", chat_id, e)
+        logger.warning("Telegram message to %s failed: %s", chat_id, e)
+        return False
 
 
 async def send_document(chat_id: str, caption: str, filename: str, content: bytes) -> bool:
@@ -62,8 +72,8 @@ async def send_document(chat_id: str, caption: str, filename: str, content: byte
         return False
 
 
-async def send_channel(text: str) -> None:
-    await send_to_chat(settings.TELEGRAM_CHAT_ID, text)
+async def send_channel(text: str) -> bool:
+    return await send_to_chat(settings.TELEGRAM_CHAT_ID, text)
 
 
 async def _recipients(include_staff: bool) -> set:
@@ -100,93 +110,55 @@ async def send_superusers(text: str) -> None:
         await send_to_chat(cid, text)
 
 
-def _header(link: LinkContext) -> str:
+def _item(link: LinkContext) -> str:
+    return f"<b>{escape(link.partner_name)}</b> · {escape(link.item_name)}"
+
+
+def format_price_changed(e: PriceChanged) -> str:
     return (
-        f"<b>{escape(link.partner_name)}</b> — {escape(link.item_name)} | "
-        f"{escape(link.article or '')}"
-    )
-
-
-def _go(url: str) -> str:
-    return f'<a href="{escape(url)}">перейти</a>'
-
-
-def _rrp_line(price: Decimal, rrp: Decimal | None) -> str:
-    if not rrp:
-        return ""
-    if price < rrp:
-        return f"\n🔴 Нижче РРЦ ({rrp} ₴)"
-    if price > rrp:
-        return f"\n🟡 Вище РРЦ ({rrp} ₴)"
-    return f"\n🟢 Рівно РРЦ ({rrp} ₴)"
-
-
-def format_price_changed(e) -> str:
-    direction = "📈" if e.new_price > e.old_price else "📉"
-    return (
-        f"{direction} {_header(e.link)}\n"
-        f"{e.old_price} → {e.new_price} ₴{_rrp_line(e.new_price, e.link.rrp)}\n"
-        f"{_go(e.link.url)}"
+        f"{price_arrow(e.old_price, e.new_price)} {_item(e.link)} · "
+        f"{money(e.old_price)}→{money(e.new_price)} ₴{rrp_tail(e.new_price, e.link.rrp)}"
     )
 
 
 def format_availability_changed(e: AvailabilityChanged) -> str:
-    def state(available: bool) -> str:
-        return "🟢 є в наявності" if available else "🔴 відсутній"
-
-    return (
-        f"📦 {_header(e.link)}\n"
-        f"{state(e.old_available)} → {state(e.new_available)}\n"
-        f"{_go(e.link.url)}"
-    )
+    return f"📦 {_item(e.link)} · {availability_text(e.new_available)}"
 
 
 def format_rrp_crossed(e: RrpCrossed) -> str:
-    rrp = e.link.rrp
-    if e.below:
-        circle, text = "🔴", f"Нижче РРЦ: {e.price} ₴ (РРЦ: {rrp} ₴)"
-    elif e.price == rrp:
-        circle, text = "🟢", f"Ціна рівна РРЦ: {e.price} ₴ (РРЦ: {rrp} ₴)"
-    else:
-        circle, text = "🟡", f"Ціна повернулась вище РРЦ: {e.price} ₴ (РРЦ: {rrp} ₴)"
-    return f"{circle} {_header(e.link)}\n{text}\n{_go(e.link.url)}"
+    emoji, delta = rrp_status(e.price, e.link.rrp) or ("🟢", "=РРЦ")
+    suffix = "" if delta == "=РРЦ" else " РРЦ"
+    return f"{emoji} {_item(e.link)} · {money(e.price)} ₴ {delta}{suffix}"
 
 
 def format_price_rejected(e: PriceRejected) -> str:
+    who = subject(e.title, e.url)
     if e.invalid:
-        return f"❗ <b>Некоректна ціна</b>: {e.new_price} ₴ — не збережено\n{escape(e.url)}"
-    return (
-        f"🟠 <b>Підозріла ціна</b>: {e.old_price} → {e.new_price} ₴\n"
-        f"Збережу, якщо наступний скан покаже те саме\n{escape(e.url)}"
-    )
+        return f"❗ {who}: некоректна ціна {money(e.new_price)} ₴, не збережено"
+    old = f"{money(e.old_price)}→" if e.old_price is not None else ""
+    return f"🟠 {who}: підозріла ціна {old}{money(e.new_price)} ₴, чекаю повтору"
 
 
 def format_link_failing(e: LinkFailing) -> str:
-    return (
-        f"🔴 <b>Прив'язка не оновлюється</b> ({e.failures} разів поспіль)\n"
-        f"{escape(e.reason)}\n{escape(e.url)}"
-    )
+    reason = escape(e.reason.split(" (")[0][:80])
+    return f"🔴 {subject(e.title, e.url)}: не оновлюється ×{e.failures}, {reason}"
 
 
 def format_link_recovered(e: LinkRecovered) -> str:
-    return f"✅ <b>Прив'язка знову оновлюється</b> (після {e.failures} невдач)\n{escape(e.url)}"
+    return f"✅ {subject(e.title, e.url)}: знову оновлюється"
 
 
 def format_link_disabled(e: LinkDisabled) -> str:
-    return f"🗑 <b>Прив'язку вимкнено</b>: сторінка не існує{escape(e.detail)}\n{escape(e.url)}"
+    return f"🗑 {subject(e.title, e.url)}: вимкнено, сторінки немає"
 
 
 def format_shop_parser_broken(e: ShopParserBroken) -> str:
-    sample = "\nУ вкладенні: сторінка, яку не вдалося розібрати" if e.page else ""
-    return (
-        f"🛠 <b>Схоже, зламався парсер магазину {escape(e.shop)}</b>\n"
-        f"Не розпізнано {e.failing} з {e.total} активних посилань\n"
-        f"{escape(e.reason[:300])}\n{escape(e.url[:300])}{sample}"
-    )
+    sample = " · зразок у файлі" if e.page else ""
+    return f"🛠 Парсер {escape(e.shop)}: не розпізнано {e.failing}/{e.total}{sample}"
 
 
 def format_shop_parser_recovered(e: ShopParserRecovered) -> str:
-    return f"✅ <b>Парсер магазину {escape(e.shop)} знову працює</b>"
+    return f"✅ Парсер {escape(e.shop)} знову працює"
 
 
 def sample_filename(e: ShopParserBroken) -> str:
@@ -203,13 +175,29 @@ async def send_shop_parser_broken(e: ShopParserBroken) -> None:
 
 
 def format_user_registered(e: UserRegistered) -> str:
+    details = " · ".join(escape(v) for v in (e.email, e.name, e.phone) if v)
+    return f"👤 Новий користувач: {details}. Підтвердіть в адмінці"
+
+
+CHANNEL_DIGEST = ChannelDigest()
+
+
+def _digest_enabled() -> bool:
     return (
-        f"👤 <b>Новий користувач зареєструвався</b>\n\n"
-        f"📧 {escape(e.email)}\n"
-        f"👤 {escape(e.name or '—')}\n"
-        f"📱 {escape(e.phone or '—')}\n\n"
-        f"Очікує підтвердження в адмін-панелі."
+        settings.TELEGRAM_DIGEST_MINUTES > 0
+        and bool(settings.TELEGRAM_BOT_TOKEN)
+        and bool(settings.TELEGRAM_CHAT_ID)
     )
+
+
+async def send_channel_change(formatter, event) -> None:
+    if _digest_enabled() and CHANNEL_DIGEST.add(event):
+        return
+    await send_channel(formatter(event))
+
+
+async def flush_channel_digest() -> int:
+    return await CHANNEL_DIGEST.flush(send_channel)
 
 
 # (event type, formatter, audience). Senders are looked up at call time so tests can patch them.
@@ -226,7 +214,6 @@ _ROUTES = [
 ]
 
 _SENDERS = {
-    "channel": lambda text: send_channel(text),
     "admins": lambda text: send_admins(text),
     "superusers": lambda text: send_superusers(text),
 }
@@ -234,7 +221,10 @@ _SENDERS = {
 
 def _handler(formatter, audience: str):
     async def handle(event) -> None:
-        await _SENDERS[audience](formatter(event))
+        if audience == "channel":
+            await send_channel_change(formatter, event)
+        else:
+            await _SENDERS[audience](formatter(event))
 
     handle.__name__ = f"telegram_{formatter.__name__}"
     return handle

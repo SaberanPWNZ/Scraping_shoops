@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { Chart, registerables } from 'chart.js';
+  import { Chart, registerables, type ChartDataset, type ScriptableLineSegmentContext } from 'chart.js';
   import type { PriceHistoryPoint } from '$lib/api/items';
+  import { partnerSeries, timeBounds, type ChartPoint } from '$lib/items/priceChart';
+  import { RRP_LABEL, hoveredAt } from '$lib/items/priceInForceMode';
 
   Chart.register(...registerables);
 
@@ -9,98 +11,105 @@
   export let rrpPrice: number | null = null;
 
   let canvas: HTMLCanvasElement;
-  let chart: Chart | null = null;
+  let chart: Chart<'line', ChartPoint[]> | null = null;
+  let bounds: [number, number] | null = null;
 
   const COLORS = [
     '#8b5cf6', '#06b6d4', '#f59e0b', '#ef4444', '#10b981',
     '#ec4899', '#6366f1', '#14b8a6', '#f97316', '#84cc16',
   ];
+  const OUT_OF_STOCK_DASH = [3, 4];
 
   $: if (chart && data) buildChart();
 
-  function groupByPartner(points: PriceHistoryPoint[]) {
-    const groups = new Map<number, { name: string; points: PriceHistoryPoint[] }>();
-    for (const p of points) {
-      if (!groups.has(p.partner_id)) {
-        groups.set(p.partner_id, { name: p.partner_name, points: [] });
-      }
-      groups.get(p.partner_id)!.points.push(p);
+  function outOfStock(points: ChartPoint[]) {
+    return (ctx: ScriptableLineSegmentContext) =>
+      points[ctx.p0DataIndex]?.available === false ? OUT_OF_STOCK_DASH : undefined;
+  }
+
+  function datasets(): ChartDataset<'line', ChartPoint[]>[] {
+    const series = partnerSeries(data, Date.now());
+    const result: ChartDataset<'line', ChartPoint[]>[] = series.map((s, i) => {
+      const color = COLORS[i % COLORS.length];
+      return {
+        label: s.name,
+        data: s.points,
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: 2,
+        stepped: 'before',
+        pointRadius: (ctx) => ((ctx.raw as ChartPoint | undefined)?.extended ? 0 : 3),
+        pointHoverRadius: 5,
+        pointBackgroundColor: (ctx) => ((ctx.raw as ChartPoint | undefined)?.available === false ? 'transparent' : color),
+        segment: { borderDash: outOfStock(s.points) },
+        fill: false,
+      };
+    });
+
+    bounds = timeBounds(series);
+    if (rrpPrice && bounds) {
+      result.push({
+        label: RRP_LABEL,
+        data: [
+          { x: bounds[0], y: rrpPrice, available: true, extended: true },
+          { x: bounds[1], y: rrpPrice, available: true, extended: true },
+        ],
+        borderColor: '#475569',
+        backgroundColor: '#475569',
+        borderWidth: 2,
+        borderDash: [6, 4],
+        pointRadius: 0,
+        pointHoverRadius: 0,
+        fill: false,
+      });
     }
-    return groups;
+    return result;
   }
 
   function buildChart() {
     if (!canvas || data.length === 0) return;
 
-    const groups = groupByPartner(data);
-    let colorIdx = 0;
-
-    const datasets = [...groups.entries()].map(([, group]) => {
-      const color = COLORS[colorIdx++ % COLORS.length];
-      return {
-        label: group.name,
-        data: group.points.map(p => ({ x: new Date(p.recorded_at).getTime(), y: p.price })),
-        borderColor: color,
-        backgroundColor: color + '20',
-        borderWidth: 2,
-        pointRadius: 3,
-        pointHoverRadius: 5,
-        tension: 0.3,
-        fill: false,
-      };
-    });
-
-    if (rrpPrice) {
-      const allTimes = data.map(p => new Date(p.recorded_at).getTime());
-      const min = Math.min(...allTimes);
-      const max = Math.max(...allTimes);
-      datasets.push({
-        label: 'РРЦ',
-        data: [{ x: min, y: rrpPrice }, { x: max, y: rrpPrice }],
-        borderColor: '#475569',
-        backgroundColor: 'transparent',
-        borderWidth: 2,
-        pointRadius: 0,
-        pointHoverRadius: 0,
-        tension: 0,
-        fill: false,
-        // @ts-expect-error chart.js typings omit borderDash on line datasets
-        borderDash: [6, 4],
-      });
-    }
-
     if (chart) {
-      chart.data.datasets = datasets;
+      chart.data.datasets = datasets();
+      chart.options.scales!.x!.min = bounds?.[0];
+      chart.options.scales!.x!.max = bounds?.[1];
       chart.update('none');
       return;
     }
 
-    chart = new Chart(canvas, {
+    const initial = datasets();
+
+    chart = new Chart<'line', ChartPoint[]>(canvas, {
       type: 'line',
-      data: { datasets },
+      data: { datasets: initial },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
+        interaction: { mode: 'priceInForce', intersect: false },
         plugins: {
           legend: {
             labels: { color: '#94a3b8', font: { size: 12 }, usePointStyle: true, pointStyle: 'circle' },
           },
           tooltip: {
+            position: 'cursor',
             backgroundColor: '#1e293b',
             titleColor: '#e2e8f0',
             bodyColor: '#cbd5e1',
             borderColor: '#334155',
             borderWidth: 1,
+            filter: (item) => item.dataset.label !== RRP_LABEL,
             callbacks: {
               title(items) {
                 if (!items.length) return '';
-                return new Date(items[0].parsed.x ?? 0).toLocaleDateString('uk-UA', {
-                  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+                const at = hoveredAt.get(items[0].chart) ?? (items[0].raw as ChartPoint).x;
+                return new Date(at).toLocaleDateString('uk-UA', {
+                  day: 'numeric', month: 'short', year: 'numeric',
                 });
               },
               label(ctx) {
-                return `${ctx.dataset.label}: ${(ctx.parsed.y ?? 0).toLocaleString('uk-UA')} ₴`;
+                const point = ctx.raw as ChartPoint;
+                const stock = point.available ? '' : ' (немає в наявності)';
+                return `${ctx.dataset.label}: ${point.y.toLocaleString('uk-UA')} ₴${stock}`;
               },
             },
           },
@@ -108,6 +117,8 @@
         scales: {
           x: {
             type: 'linear',
+            min: bounds?.[0],
+            max: bounds?.[1],
             ticks: {
               color: '#64748b',
               callback(value) {
@@ -150,3 +161,6 @@
     <canvas bind:this={canvas}></canvas>
   {/if}
 </div>
+{#if data.length > 0}
+  <p class="mt-2 text-xs text-slate-500">Пунктир — товару не було в наявності. Лінія тягнеться до поточного моменту за останньою відомою ціною.</p>
+{/if}

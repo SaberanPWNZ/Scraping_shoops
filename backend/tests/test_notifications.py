@@ -77,8 +77,7 @@ async def testTelegramRoutesEventsToTheRightAudience(event, audience):
 
 def testUserRegisteredMessageIsEscaped():
     text = telegram.format_user_registered(UserRegistered("<x>@b.ua", "", None))
-    assert "📧 &lt;x&gt;@b.ua" in text
-    assert "👤 —" in text and "📱 —" in text
+    assert text == "👤 Новий користувач: &lt;x&gt;@b.ua. Підтвердіть в адмінці"
 
 
 @pytest.mark.parametrize("include_staff", [True, False])
@@ -117,9 +116,8 @@ async def testAdminTelegramIdsQueryLimitsRoles(include_staff):
 
 def testPriceChangedMessageIsEscapedAndShowsRrp():
     text = telegram.format_price_changed(PriceChanged(CONTEXT, Decimal("3200"), Decimal("2699")))
-    assert text.startswith("📉 <b>Rozetka</b> — Wacom &lt;Intuos&gt; | ")
-    assert "3200 → 2699 ₴\n🔴 Нижче РРЦ (3000 ₴)" in text
-    assert '<a href="https://rozetka.com.ua/p1/">' in text
+    assert text == "📉 <b>Rozetka</b> · Wacom &lt;Intuos&gt; · 3200→2699 ₴ 🔴−10%"
+    assert "\n" not in text
 
 
 @pytest.mark.asyncio

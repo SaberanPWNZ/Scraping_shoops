@@ -1,6 +1,10 @@
 import csv
 import io
 from collections.abc import Iterable
+from decimal import Decimal
+
+from openpyxl import Workbook
+from openpyxl.styles import Font
 
 _BOM = "\ufeff"
 
@@ -33,12 +37,22 @@ def _yes_no(value: bool) -> str:
     return "Так" if value else "Ні"
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def safe_text(value):
+    # Spreadsheet apps run cells starting with these characters as formulas.
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
+
+
 def _csv(header: list[str], rows: Iterable[list]) -> str:
     buf = io.StringIO()
     buf.write(_BOM)
     writer = csv.writer(buf)
     writer.writerow(header)
-    writer.writerows(rows)
+    writer.writerows([safe_text(v) for v in row] for row in rows)
     return buf.getvalue()
 
 
@@ -80,3 +94,79 @@ def partner_links_csv(rows) -> str:
         ]
 
     return _csv(_PARTNER_LINKS_HEADER, (line(row) for row in rows))
+
+
+def _number(value):
+    return float(value) if isinstance(value, Decimal) else value
+
+
+def _sheet(wb: Workbook, title: str, header: list[str], rows: Iterable[list], widths: list[int]):
+    ws = wb.create_sheet(title)
+    ws.append(header)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for row in rows:
+        ws.append([_number(v) for v in row])
+        for cell in ws[ws.max_row]:
+            if isinstance(cell.value, str):
+                cell.data_type = "s"
+    for column, width in zip("ABCDEFGHIJ", widths, strict=False):
+        ws.column_dimensions[column].width = width
+    ws.freeze_panes = "A2"
+    return ws
+
+
+def partner_report_xlsx(report) -> bytes:
+    wb = Workbook()
+    wb.remove(wb.active)
+    pct = f"{report.avg_deviation_pct}%" if report.avg_deviation_pct is not None else "—"
+    _sheet(
+        wb,
+        "Зведення",
+        ["Показник", "Значення"],
+        [
+            ["Партнер", report.name],
+            ["Сформовано", report.generated_at.strftime("%Y-%m-%d %H:%M UTC")],
+            ["Активних прив'язок", report.links],
+            ["В наявності", report.in_stock],
+            ["Немає в наявності", report.out_of_stock],
+            ["Без ціни", report.no_price],
+            ["З РРЦ", report.with_rrp],
+            ["Нижче РРЦ", report.below_rrp],
+            ["Рівно РРЦ", report.at_rrp],
+            ["Вище РРЦ", report.above_rrp],
+            ["Нижче оптової ціни", report.below_wholesale],
+            ["Середнє відхилення від РРЦ", pct],
+            ["Прив'язок, що не оновлюються", report.failing_links],
+        ],
+        [32, 28],
+    )
+    _sheet(
+        wb,
+        "Нижче РРЦ",
+        ["Артикул", "Назва", "Ціна", "РРЦ", "Відхилення, %", "Опт", "Нижче опту", "URL"],
+        (
+            [
+                d.article or "",
+                d.name,
+                d.price,
+                d.rrp,
+                d.deviation_pct,
+                d.wholesale if d.wholesale is not None else "",
+                _yes_no(d.below_wholesale),
+                d.url,
+            ]
+            for d in report.dumping
+        ),
+        [16, 48, 12, 12, 14, 12, 12, 60],
+    )
+    _sheet(
+        wb,
+        "Динаміка",
+        ["Тиждень з", "Товарів в наявності", "З них нижче РРЦ"],
+        ([w.week_start.isoformat(), w.observed, w.below_rrp] for w in report.weeks),
+        [14, 22, 18],
+    )
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

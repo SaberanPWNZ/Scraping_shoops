@@ -183,7 +183,7 @@ async def testScrapeLinkNotFoundTwiceDisablesLink():
 
     admins, _ = await _run(_uowWith(link), _failing(FailureKind.NOT_FOUND, "HTTP 404"))
     assert link.is_active is False
-    assert "вимкнено" in admins.await_args.args[0]
+    assert admins.await_args.args[0] == "🗑 Shop · Test Item: вимкнено, сторінки немає"
 
 
 @pytest.mark.asyncio
@@ -210,7 +210,9 @@ async def testScrapeLinkAlertsOnceAtFailureThreshold():
 
     assert link.consecutive_failures == 4
     first.assert_awaited_once()
-    assert "не оновлюється" in first.await_args.args[0]
+    assert first.await_args.args[0] == (
+        "🔴 Shop · Test Item: не оновлюється ×3, Помилка парсингу: timeout"
+    )
     second.assert_not_awaited()
 
 
@@ -251,7 +253,7 @@ async def testScrapeLinkSuccessResetsFailuresAndNotifiesRecovery():
     assert link.consecutive_failures == 0
     assert link.last_error is None
     assert link.last_success_at is not None
-    assert "знову оновлюється" in admins.await_args.args[0]
+    assert admins.await_args.args[0] == "✅ Shop · Test Item: знову оновлюється"
 
 
 @pytest.mark.asyncio
@@ -279,7 +281,7 @@ async def testScrapeLinkInvalidPriceRejected():
     admins, _ = await _run(_uowWith(link, existing), FakeScraper(_scraped(1499912999.0)))
 
     assert existing.price == Decimal("12999")
-    assert "Некоректна" in admins.await_args.args[0]
+    assert admins.await_args.args[0].startswith("❗ Shop · Test Item: некоректна ціна ")
     assert link.consecutive_failures == 1
 
 
@@ -299,8 +301,8 @@ async def testTelegramMessageEscapesShopProvidedText():
 
     text = channel.await_args.args[0]
     assert '<a href="https://phish.example">' not in text
-    assert "&lt;a href=" in text and "Shop &amp; Co" in text and "&lt;i&gt;ART" in text
-    assert 'href="https://shop.com/p?a=1&amp;b=&quot;x&quot;"' in text
+    assert "&lt;a href=" in text and "Shop &amp; Co" in text
+    assert "<a " not in text and "shop.com" not in text
 
 
 @pytest.mark.asyncio

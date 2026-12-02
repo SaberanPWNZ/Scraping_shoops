@@ -42,6 +42,7 @@ class PriceRejected:
     old_price: Decimal | None
     new_price: Decimal
     invalid: bool
+    title: str = ""
 
 
 @dataclass(frozen=True)
@@ -49,18 +50,21 @@ class LinkFailing:
     url: str
     reason: str
     failures: int
+    title: str = ""
 
 
 @dataclass(frozen=True)
 class LinkRecovered:
     url: str
     failures: int
+    title: str = ""
 
 
 @dataclass(frozen=True)
 class LinkDisabled:
     url: str
     detail: str
+    title: str = ""
 
 
 @dataclass(frozen=True)

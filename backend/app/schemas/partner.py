@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -185,3 +185,47 @@ class ScrapeSampleOut(BaseModel):
             page_size=sample.page_size,
             created_at=sample.created_at,
         )
+
+
+class DumpingItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    item_id: int
+    article: str | None
+    name: str
+    price: float
+    rrp: float
+    deviation_pct: float
+    wholesale: float | None
+    below_wholesale: bool
+    url: str
+
+
+class WeekStatOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    week_start: date
+    observed: int
+    below_rrp: int
+
+
+class PartnerReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    partner_id: int
+    name: str
+    slug: str
+    generated_at: datetime
+    links: int
+    in_stock: int
+    out_of_stock: int
+    no_price: int
+    with_rrp: int
+    below_rrp: int
+    at_rrp: int
+    above_rrp: int
+    below_wholesale: int
+    failing_links: int
+    avg_deviation_pct: float | None
+    dumping: list[DumpingItemOut]
+    weeks: list[WeekStatOut]

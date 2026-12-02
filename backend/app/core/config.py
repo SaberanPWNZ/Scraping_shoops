@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,7 +32,15 @@ class Settings(BaseSettings):
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_ADMIN_IDS: str = ""
     TELEGRAM_CHAT_ID: str = ""
+    TELEGRAM_DIGEST_MINUTES: int = Field(default=15, ge=0, le=60)
+    TELEGRAM_DIGEST_MAX_ENTRIES: int = 5000
+    TIMEZONE: str = "Europe/Kyiv"
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3002"
+
+    SENTRY_DSN: str = ""
+    SENTRY_ENVIRONMENT: str = "production"
+    SENTRY_RELEASE: str = ""
+    SENTRY_TRACES_SAMPLE_RATE: float = Field(default=0.0, ge=0, le=1)
 
     LOG_LEVEL: str = "INFO"
     LOG_FILE: str = "/app/logs/app.log"

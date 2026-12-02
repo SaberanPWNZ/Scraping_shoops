@@ -209,7 +209,7 @@ def testBeatOverviewIsBuiltFromTheRealSchedule():
 
     overview = beat_overview()
 
-    assert set(BEAT_LABELS) == set(celery_app.conf.beat_schedule)
+    assert set(celery_app.conf.beat_schedule) <= set(BEAT_LABELS)
     by_task = {e["task"]: e for e in overview}
     assert by_task["send_dumping_report"]["schedule"] == "Щодня о 9:00"
     assert by_task["send_shop_health_report"]["schedule"] == "Щодня о 8:30"

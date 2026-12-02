@@ -5,10 +5,12 @@ import random
 from collections.abc import Awaitable, Callable
 
 from app.core.logging_config import setup_logging
+from app.core.monitoring import init_monitoring
 from app.core.redis import get_redis
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.catalog_service import CatalogService
 from app.services.link_scrape_service import LinkScrapeService
+from app.services.notifications import telegram
 from app.services.notifications.bus import get_event_bus
 from app.services.price_history_service import PriceHistoryMaintenance
 from app.services.refresh_service import RefreshAllService
@@ -20,6 +22,7 @@ from app.tasks.celery_app import celery_app
 from app.tasks.queue import CeleryScrapeQueue
 
 setup_logging()
+init_monitoring("celery")
 
 logger = logging.getLogger(__name__)
 
@@ -109,3 +112,8 @@ def compact_price_history():
 @celery_app.task(name="app.tasks.worker.send_dumping_report")
 def send_dumping_report():
     asyncio.run(ReportService().dumping())
+
+
+@celery_app.task(name="app.tasks.worker.send_channel_digest")
+def send_channel_digest():
+    return asyncio.run(telegram.flush_channel_digest())

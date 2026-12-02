@@ -47,7 +47,18 @@ celery_app.conf.beat_schedule = {
     },
 }
 
+if 0 < settings.TELEGRAM_DIGEST_MINUTES < 60:
+    _digest_schedule = crontab(minute=f"*/{settings.TELEGRAM_DIGEST_MINUTES}")
+else:
+    _digest_schedule = crontab(minute=0)
+if settings.TELEGRAM_DIGEST_MINUTES:
+    celery_app.conf.beat_schedule["send-channel-digest"] = {
+        "task": "app.tasks.worker.send_channel_digest",
+        "schedule": _digest_schedule,
+    }
+
 BEAT_LABELS = {
+    "send-channel-digest": "Дайджест змін цін у Telegram-групу",
     "refresh-all-tracked-urls": "Оновлення цін партнерів",
     "sync-catalog-sources": "Синхронізація каталогу",
     "send-dumping-report": "Звіт демпінг",

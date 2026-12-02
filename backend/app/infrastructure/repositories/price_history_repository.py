@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.models.item import (
+    Item,
     ItemPriceHistory,
 )
 from app.domain.models.partner import Partner
@@ -20,6 +21,35 @@ class ItemPriceHistoryRepository(BaseRepository[ItemPriceHistory]):
             .join(Partner, ItemPriceHistory.partner_id == Partner.id)
             .where(ItemPriceHistory.item_id == item_id, ItemPriceHistory.recorded_at >= since)
             .order_by(ItemPriceHistory.recorded_at)
+        )
+        return [tuple(row) for row in result.all()]
+
+    async def latest_before(
+        self, item_id: int, before: datetime
+    ) -> list[tuple[ItemPriceHistory, str]]:
+        result = await self.db.execute(
+            select(ItemPriceHistory, Partner.name)
+            .join(Partner, ItemPriceHistory.partner_id == Partner.id)
+            .where(ItemPriceHistory.item_id == item_id, ItemPriceHistory.recorded_at < before)
+            .distinct(ItemPriceHistory.partner_id)
+            .order_by(ItemPriceHistory.partner_id, ItemPriceHistory.recorded_at.desc())
+        )
+        return [tuple(row) for row in result.all()]
+
+    async def weekly_rrp_breaches(self, partner_id: int, since: datetime) -> list[tuple]:
+        week = func.date_trunc("week", ItemPriceHistory.recorded_at).label("week")
+        observed = ItemPriceHistory.is_available.is_(True)
+        below = and_(observed, Item.rrp_price.isnot(None), ItemPriceHistory.price < Item.rrp_price)
+        result = await self.db.execute(
+            select(
+                week,
+                func.count(distinct(ItemPriceHistory.item_id)).filter(observed),
+                func.count(distinct(ItemPriceHistory.item_id)).filter(below),
+            )
+            .join(Item, Item.id == ItemPriceHistory.item_id)
+            .where(ItemPriceHistory.partner_id == partner_id, ItemPriceHistory.recorded_at >= since)
+            .group_by(week)
+            .order_by(week)
         )
         return [tuple(row) for row in result.all()]
 

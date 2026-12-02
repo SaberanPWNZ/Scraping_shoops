@@ -4,18 +4,22 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import REGISTRY
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.api.error_handlers import register_error_handlers
+from app.api.metrics import ScrapeMetricsCollector
 from app.api.middleware.audit import AuditMiddleware
 from app.api.middleware.ip_block import IPBlockMiddleware
 from app.core.config import settings
 from app.core.database import close_db
 from app.core.logging_config import setup_logging
+from app.core.monitoring import init_monitoring
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.ip_block_service import IPBlockService
 
 setup_logging()
+init_monitoring("api")
 logger = logging.getLogger(__name__)
 
 
@@ -71,6 +75,7 @@ app.add_middleware(AuditMiddleware)
 app.add_middleware(IPBlockMiddleware)
 
 Instrumentator().instrument(app).expose(app)
+REGISTRY.register(ScrapeMetricsCollector())
 
 
 @app.get("/")

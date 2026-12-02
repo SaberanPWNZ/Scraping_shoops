@@ -1,0 +1,28 @@
+import type { WeekStat } from '$lib/api/partners';
+
+export const REPORT_PERIODS = [4, 12, 26, 52];
+export const DUMPING_PREVIEW = 10;
+
+export function formatDeviation(pct: number | null | undefined): string {
+	if (pct === null || pct === undefined) return '—';
+	if (pct === 0) return '0%';
+	const sign = pct > 0 ? '+' : '−';
+	return `${sign}${Math.abs(pct).toLocaleString('uk-UA', { maximumFractionDigits: 1 })}%`;
+}
+
+export function deviationClass(pct: number | null | undefined): string {
+	if (pct === null || pct === undefined || pct === 0) return 'text-slate-200';
+	return pct < 0 ? 'text-red-400' : 'text-amber-300';
+}
+
+export function weekLabel(isoDate: string): string {
+	return new Date(`${isoDate}T00:00:00`).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' });
+}
+
+export function breachShare(week: WeekStat): number | null {
+	return week.observed ? Math.round((week.below_rrp / week.observed) * 100) : null;
+}
+
+export function periodLabel(weeks: number): string {
+	return weeks === 52 ? '1р' : `${weeks}т`;
+}

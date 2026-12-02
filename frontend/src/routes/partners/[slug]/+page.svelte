@@ -8,6 +8,7 @@
   import PartnerDomains from '$lib/components/partner/PartnerDomains.svelte';
   import PartnerEditForm from '$lib/components/partner/PartnerEditForm.svelte';
   import PartnerItemsTable from '$lib/components/partner/PartnerItemsTable.svelte';
+  import PartnerReport from '$lib/components/partner/PartnerReport.svelte';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
   import { downloadBlob } from '$lib/download';
   import { createPoller } from '$lib/poller';
@@ -140,6 +141,12 @@
 
     <div class="mb-6">
       <PartnerDomains partnerId={p.id} canEdit={$isStaff} />
+    </div>
+
+    <div class="mb-6">
+      {#key p.slug}
+        <PartnerReport slug={p.slug} />
+      {/key}
     </div>
 
     <Card title="Товари ({p.items.length})">

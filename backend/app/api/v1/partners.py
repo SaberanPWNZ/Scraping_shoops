@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Query, status
 from app.api.current_user import get_current_staff_user, get_current_user
 from app.api.deps import (
     get_partner_domain_service,
+    get_partner_report_service,
     get_partner_service,
     get_scrape_sample_service,
 )
@@ -19,12 +20,14 @@ from app.schemas.partner import (
     PartnerDomainOut,
     PartnerItemOut,
     PartnerOut,
+    PartnerReportOut,
     PartnerResolveOut,
     PartnerUpdate,
     ScrapeSampleOut,
 )
 from app.services import exports
 from app.services.partner_domain_service import PartnerDomainService
+from app.services.partner_report import MAX_WEEKS, PartnerReportService
 from app.services.partner_service import PartnerService
 from app.services.scrape_sample_service import ScrapeSampleService
 
@@ -123,6 +126,28 @@ async def export_partner_csv(
 ):
     partner, rows = await service.detail(slug)
     return csv_download(exports.partner_links_csv(rows), partner.slug)
+
+
+@router.get("/{slug}/report", response_model=PartnerReportOut)
+async def get_partner_report(
+    slug: str,
+    weeks: int = Query(default=12, ge=1, le=MAX_WEEKS),
+    current_user: User = Depends(get_current_user),
+    service: PartnerReportService = Depends(get_partner_report_service),
+):
+    return await service.build(slug, weeks)
+
+
+@router.get("/{slug}/report/xlsx")
+async def export_partner_report(
+    slug: str,
+    weeks: int = Query(default=12, ge=1, le=MAX_WEEKS),
+    current_user: User = Depends(get_current_user),
+    service: PartnerReportService = Depends(get_partner_report_service),
+):
+    report = await service.build(slug, weeks)
+    filename = f"{report.slug}_report_{report.generated_at:%Y-%m-%d}.xlsx"
+    return file_download(exports.partner_report_xlsx(report), filename)
 
 
 @router.put("/{partner_id}", response_model=PartnerOut)

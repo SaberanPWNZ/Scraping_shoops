@@ -64,7 +64,7 @@ def clear_pending(scope: str, obj_id: int) -> None:
 
 
 async def check_price(
-    scope: str, obj_id: int, old_price, new_price, url: str, bus=None
+    scope: str, obj_id: int, old_price, new_price, url: str, bus=None, title: str = ""
 ) -> str | None:
     """None when the price may be saved, otherwise the reason it was rejected.
 
@@ -95,7 +95,7 @@ async def check_price(
     if bus is not None:
         from app.services.notifications.events import PriceRejected
 
-        await bus.publish(PriceRejected(url, old_price, new_price, invalid))
+        await bus.publish(PriceRejected(url, old_price, new_price, invalid, title))
     if invalid:
         return f"Некоректна ціна: {new_price} ₴"
     return f"Підозріла ціна: {old_price} → {new_price} ₴, очікує підтвердження"

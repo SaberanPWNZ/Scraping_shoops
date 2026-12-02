@@ -1,7 +1,8 @@
 import builtins
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from decimal import Decimal
+from typing import NamedTuple, Protocol
 
 from app.domain.models.item import (
     Item,
@@ -16,6 +17,13 @@ from app.infrastructure.unit_of_work import UnitOfWork
 from app.schemas.item import ItemCreate, ItemUpdate
 from app.services.errors import ConflictError, NotFoundError
 from app.services.scrape_queue import ScrapeQueue
+
+
+class PricePoint(NamedTuple):
+    partner_id: int
+    price: Decimal
+    is_available: bool
+    recorded_at: datetime
 
 
 class ProgressCounter(Protocol):
@@ -124,10 +132,14 @@ class ItemService:
 
     async def price_history(
         self, item_id: int, days: int
-    ) -> builtins.list[tuple[ItemPriceHistory, str]]:
+    ) -> builtins.list[tuple[ItemPriceHistory | PricePoint, str]]:
         await self.get(item_id)
         since = datetime.now(UTC) - timedelta(days=days)
-        return await self._uow.item_history.since(item_id, since)
+        opening = [
+            (PricePoint(r.partner_id, r.price, r.is_available, since), name)
+            for r, name in await self._uow.item_history.latest_before(item_id, since)
+        ]
+        return opening + await self._uow.item_history.since(item_id, since)
 
     async def price_insights(self, item_id: int) -> builtins.list[dict]:
         await self.get(item_id)

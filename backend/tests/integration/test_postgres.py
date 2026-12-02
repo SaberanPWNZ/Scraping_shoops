@@ -1,4 +1,5 @@
 import asyncio
+import io
 import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -469,3 +470,100 @@ async def testFileSourceRoundTripThroughApi(sessionFactory, monkeypatch):
         item = (await s.execute(select(Item).where(Item.article == "FILE-1"))).scalar_one()
         assert (item.rrp_price, item.wholesale_price) == (Decimal("13999"), Decimal("11000"))
         assert item.catalog_source_id == source["id"]
+
+
+async def testPriceHistoryStartsWithThePriceInForceAtPeriodStart(sessionFactory):
+    seeded = await _seed(sessionFactory)
+    other = Partner(name="Foxtrot", slug="foxtrot")
+    now = datetime.now(UTC)
+    async with sessionFactory() as s:
+        s.add(other)
+        await s.flush()
+        rows = [
+            (seeded.partner.id, now - timedelta(days=50), "120"),
+            (seeded.partner.id, now - timedelta(days=40), "110"),
+            (seeded.partner.id, now - timedelta(days=10), "95"),
+            (other.id, now - timedelta(days=5), "130"),
+        ]
+        s.add_all(
+            ItemPriceHistory(
+                item_id=seeded.item.id, partner_id=pid, price=Decimal(p), recorded_at=at
+            )
+            for pid, at, p in rows
+        )
+        await s.commit()
+
+    async with await _api(seeded) as client:
+        response = await client.get(f"/items/{seeded.item.id}/price-history?days=30")
+
+    assert response.status_code == 200
+    points = [(p["partner_name"], p["price"]) for p in response.json()]
+    assert points == [("Rozetka", 110.0), ("Rozetka", 95.0), ("Foxtrot", 130.0)]
+    opening = datetime.fromisoformat(response.json()[0]["recorded_at"])
+    assert abs((opening - (now - timedelta(days=30))).total_seconds()) < 60
+
+
+async def testPartnerReportAndXlsxThroughApi(sessionFactory):
+    from openpyxl import load_workbook
+
+    seeded = await _seed(sessionFactory)
+    now = datetime.now(UTC)
+    async with sessionFactory() as s:
+        partner = Partner(name="Епіцентр", slug="епіцентр")
+        cheap = Item(name="Wacom Two", article="CTL-2", rrp_price=Decimal("200"))
+        s.add_all([partner, cheap])
+        await s.flush()
+        for item, price in ((seeded.item, "100"), (cheap, "150")):
+            s.add(
+                ItemPartnerLink(
+                    item_id=item.id,
+                    partner_id=partner.id,
+                    partner_article=item.article,
+                    partner_url=f"https://epicentrk.ua/{item.article}/",
+                )
+            )
+            s.add(
+                ItemPrice(
+                    item_id=item.id, partner_id=partner.id, price=Decimal(price), is_available=True
+                )
+            )
+        s.add_all(
+            ItemPriceHistory(
+                item_id=item.id,
+                partner_id=partner.id,
+                price=Decimal(price),
+                recorded_at=at,
+            )
+            for item, price, at in (
+                (cheap, "150", now - timedelta(days=8)),
+                (cheap, "150", now),
+                (seeded.item, "100", now),
+                (seeded.item, "90", now - timedelta(days=400)),
+            )
+        )
+        await s.commit()
+
+    async with await _api(seeded) as client:
+        report = await client.get("/partners/епіцентр/report?weeks=4")
+        xlsx = await client.get("/partners/епіцентр/report/xlsx?weeks=4")
+        csv = await client.get("/partners/епіцентр/csv")
+        missing = await client.get("/partners/nope/report")
+
+    assert report.status_code == 200, report.text
+    body = report.json()
+    assert (body["links"], body["in_stock"], body["below_rrp"], body["at_rrp"]) == (2, 2, 1, 1)
+    assert body["avg_deviation_pct"] == -12.5
+    assert [d["name"] for d in body["dumping"]] == ["Wacom Two"]
+    assert len(body["weeks"]) == 4
+    assert body["weeks"][-1]["observed"] == 2 and body["weeks"][-1]["below_rrp"] == 1
+    assert sum(w["observed"] for w in body["weeks"]) == 3
+
+    assert xlsx.status_code == 200
+    assert "filename*=UTF-8''%D0%B5" in xlsx.headers["content-disposition"]
+    assert load_workbook(io.BytesIO(xlsx.content)).sheetnames == [
+        "Зведення",
+        "Нижче РРЦ",
+        "Динаміка",
+    ]
+    assert csv.status_code == 200
+    assert missing.status_code == 404

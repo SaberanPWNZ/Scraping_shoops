@@ -16,6 +16,7 @@ for _name in (
 ):
     os.environ[_name] = ""
 os.environ["DEBUG"] = "False"
+os.environ["TELEGRAM_DIGEST_MINUTES"] = "0"
 
 
 @pytest.fixture
