@@ -10,6 +10,11 @@ export function formatPrice(value: number | null | undefined): string {
     return value === null || value === undefined ? '—' : `${value.toLocaleString('uk-UA')} ₴`;
 }
 
+export function formatAmount(value: number | null | undefined): string {
+    if (value === null || value === undefined) return '—';
+    return value.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function priceVsRrpClass(price: number | null, rrp: number | null): string {
     if (price === null || rrp === null) return '';
     if (price < rrp) return 'text-red-600';

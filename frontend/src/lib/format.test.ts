@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatDateTime, formatPrice, formatSize, priceVsRrpClass, timeAgo } from './format';
+import { formatAmount, formatDateTime, formatPrice, formatSize, priceVsRrpClass, timeAgo } from './format';
 
 describe('formatPrice', () => {
     it('shows a dash for missing prices', () => {
@@ -60,5 +60,13 @@ describe('formatSize', () => {
         [1536 * 1024, '1.5 МБ'],
     ])('%i -> %s', (bytes, text) => {
         expect(formatSize(bytes)).toBe(text);
+    });
+});
+
+describe('formatAmount', () => {
+    it('always shows two decimals', () => {
+        expect(formatAmount(null)).toBe('—');
+        expect(formatAmount(-499)).toMatch(/^-499,00$/);
+        expect(formatAmount(12999.5)).toMatch(/^12\s999,50$/);
     });
 });

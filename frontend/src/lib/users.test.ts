@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UserProfile } from '$lib/api/users';
-import { displayName, initial } from './users';
+import { displayName, initial, roleLabel } from './users';
 
 function user(overrides: Partial<UserProfile>): UserProfile {
     return {
@@ -32,5 +32,13 @@ describe('initial', () => {
     it('uses the first name, else the email', () => {
         expect(initial(user({ first_name: 'олена' }))).toBe('О');
         expect(initial(user({}))).toBe('M');
+    });
+});
+
+describe('roleLabel', () => {
+    it('names the highest role', () => {
+        expect(roleLabel(user({ is_superuser: true, is_staff: true }))).toBe('Адміністратор');
+        expect(roleLabel(user({ is_staff: true }))).toBe('Персонал');
+        expect(roleLabel(user({}))).toBe('Користувач');
     });
 });
