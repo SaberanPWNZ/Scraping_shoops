@@ -94,3 +94,4 @@ backend/staticfiles/
 docker-compose.override.yml
 
 /backups/
+/backup-rclone/

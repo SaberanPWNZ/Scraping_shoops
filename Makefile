@@ -5,7 +5,8 @@ PROD_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.prod.yml -
 .PHONY: dev dev-build dev-down dev-logs dev-ps \
         prod prod-build prod-down prod-logs prod-ps \
         migrate migrate-create db-shell \
-        prod-backup prod-backups prod-restore
+        prod-backup prod-backups prod-restore \
+        prod-offsite-config prod-offsite-sync prod-offsite-list prod-offsite-fetch
 
 dev:
 	$(DEV_COMPOSE) up
@@ -57,3 +58,18 @@ prod-restore:
 	$(PROD_COMPOSE) stop backend celery_worker celery_beat
 	$(PROD_COMPOSE) run --rm --no-deps db_backup sh /backup/backup.sh restore /backups/$(notdir $(FILE)) --yes
 	$(PROD_COMPOSE) start backend celery_worker celery_beat
+
+OFFSITE = $(PROD_COMPOSE) run --rm --no-deps db_backup_offsite
+
+prod-offsite-config:
+	$(PROD_COMPOSE) run --rm --no-deps --entrypoint rclone db_backup_offsite config
+
+prod-offsite-sync:
+	$(OFFSITE) sync
+
+prod-offsite-list:
+	$(OFFSITE) list
+
+prod-offsite-fetch:
+	@test -n "$(FILE)" || (echo "usage: make prod-offsite-fetch FILE=<name>.dump" && exit 1)
+	$(OFFSITE) fetch $(notdir $(FILE))

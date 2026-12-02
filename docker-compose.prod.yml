@@ -40,13 +40,34 @@ services:
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_ADMIN_IDS=${TELEGRAM_ADMIN_IDS:-[]}
     volumes:
-      - ./backup/backup.sh:/backup/backup.sh:ro
+      - ./backup:/backup:ro
       - ${BACKUP_DIR:-./backups}:/backups
     networks:
       - scraping_network
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  db_backup_offsite:
+    image: rclone/rclone:1.68.2
+    container_name: scraping_db_backup_offsite
+    entrypoint: ["sh", "/backup/offsite.sh"]
+    command: ["loop"]
+    environment:
+      - TZ=${BACKUP_TZ:-Europe/Kyiv}
+      - BACKUP_OFFSITE_REMOTE=${BACKUP_OFFSITE_REMOTE:-}
+      - BACKUP_OFFSITE_KEEP_DAYS=${BACKUP_OFFSITE_KEEP_DAYS:-30}
+      - BACKUP_OFFSITE_INTERVAL_SECONDS=${BACKUP_OFFSITE_INTERVAL_SECONDS:-900}
+      - BACKUP_OFFSITE_STALE_HOURS=${BACKUP_OFFSITE_STALE_HOURS:-36}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_ADMIN_IDS=${TELEGRAM_ADMIN_IDS:-[]}
+    volumes:
+      - ./backup:/backup:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ${BACKUP_RCLONE_CONFIG_DIR:-./backup-rclone}:/config/rclone
+    networks:
+      - scraping_network
     restart: unless-stopped
 
 

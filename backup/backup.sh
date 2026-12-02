@@ -7,24 +7,7 @@ BACKUP_HOUR="${BACKUP_HOUR:-3}"
 BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 BACKUP_CHECK_SECONDS="${BACKUP_CHECK_SECONDS:-60}"
 
-log() {
-    echo "$(date '+%F %T') backup: $*"
-}
-
-urlencode() {
-    printf %s "$1" | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g'
-}
-
-notify() {
-    [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || return 0
-    text=$(urlencode "$1")
-    for chat in $(echo "${TELEGRAM_ADMIN_IDS:-}" | tr -d '[] ' | tr ',' ' '); do
-        wget -q -O /dev/null -T 20 \
-            --post-data "chat_id=${chat}&text=${text}" \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            || log "telegram notification to ${chat} failed"
-    done
-}
+. "$(dirname "$0")/common.sh"
 
 dump() {
     kind="$1"
