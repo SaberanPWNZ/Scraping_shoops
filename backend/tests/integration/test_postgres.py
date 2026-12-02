@@ -3,6 +3,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import func, select
@@ -11,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.core.security import create_access_token, get_password_hash
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ItemPriceHistory
-from app.domain.models.partner import Partner
+from app.domain.models.partner import Partner, PartnerDomain
 from app.domain.models.user import User
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.google_sheets_service import GoogleSheetsService
@@ -129,7 +130,9 @@ async def testEveryReadEndpointAnswersWithoutServerError(sessionFactory):
     data = await _seed(sessionFactory)
     headers = {"Authorization": "Bearer " + create_access_token({"sub": str(data.admin.id)})}
     paths = [
-        route.path.replace("{item_id}", str(data.item.id)).replace("{slug}", "rozetka")
+        route.path.replace("{item_id}", str(data.item.id))
+        .replace("{slug}", "rozetka")
+        .replace("{partner_id}", str(data.partner.id))
         for route in app.routes
         if "GET" in getattr(route, "methods", set())
         and route.path.startswith("/api/v1")
@@ -229,3 +232,89 @@ async def testPurgeDropsOnlyExpiredHistory(sessionFactory, monkeypatch):
 
     assert await PriceHistoryMaintenance().purge_expired() == 1
     assert await _count(sessionFactory, ItemPriceHistory) == 1
+
+
+async def _api(data):
+    pytest.importorskip("prometheus_fastapi_instrumentator")
+    import httpx
+
+    from app.main import app
+
+    headers = {"Authorization": "Bearer " + create_access_token({"sub": str(data.admin.id)})}
+    transport = httpx.ASGITransport(app=app, client=("203.0.113.5", 1))
+    return httpx.AsyncClient(transport=transport, base_url="http://t/api/v1", headers=headers)
+
+
+@pytest.mark.asyncio
+async def testPartnerDomainRepositoryOnPostgres(sessionFactory):
+    data = await _seed(sessionFactory)
+    async with sessionFactory() as s:
+        moyo = Partner(name="Moyo", slug="moyo")
+        s.add(moyo)
+        await s.commit()
+
+    async with UnitOfWork() as uow:
+        await uow.partner_domains.ensure(data.partner.id, "rozetka.com.ua")
+        await uow.partner_domains.ensure(moyo.id, "rozetka.com.ua")
+        await uow.partner_domains.ensure(moyo.id, "m.rozetka.com.ua")
+        await uow.commit()
+
+    async with UnitOfWork() as uow:
+        assert (await uow.partner_domains.owner_of(["rozetka.com.ua"])).partner.name == "Rozetka"
+        specific = await uow.partner_domains.owner_of(["m.rozetka.com.ua", "rozetka.com.ua"])
+        assert specific.partner.name == "Moyo"
+        await uow.partners.remove(await uow.partners.get_by_id(moyo.id))
+        await uow.commit()
+
+    assert await _count(sessionFactory, PartnerDomain) == 1
+
+
+@pytest.mark.asyncio
+async def testLinkDomainRulesThroughApi(sessionFactory):
+    data = await _seed(sessionFactory)
+    async with sessionFactory() as s:
+        stylus = Partner(name="STYLUS", slug="stylus")
+        s.add(stylus)
+        await s.commit()
+
+    async with await _api(data) as client:
+        foreign = await client.post(
+            f"/partners/{stylus.id}/links",
+            json={"item_id": data.item.id, "partner_url": "https://stls.store/uk/p1/"},
+        )
+        assert foreign.status_code == 422
+        assert "налаштуваннях магазину" in foreign.json()["detail"]
+
+        added = await client.post(f"/partners/{stylus.id}/domains", json={"domain": "stls.store"})
+        assert added.status_code == 201
+        duplicate = await client.post(
+            f"/partners/{data.partner.id}/domains", json={"domain": "https://www.stls.store/"}
+        )
+        assert duplicate.status_code == 409
+
+        with patch("app.tasks.queue.CeleryScrapeQueue.link"):
+            ok = await client.post(
+                f"/partners/{stylus.id}/links",
+                json={"item_id": data.item.id, "partner_url": "https://stls.store/uk/p1/"},
+            )
+            assert ok.status_code == 201
+            by_name = await client.post(
+                f"/partners/{data.partner.id}/links",
+                json={"item_id": data.item.id, "partner_url": "https://rozetka.com.ua/new/"},
+            )
+            assert by_name.status_code == 201
+            wrong = await client.post(
+                f"/partners/{data.partner.id}/links",
+                json={"item_id": data.item.id, "partner_url": "https://stls.store/uk/p2/"},
+            )
+            assert wrong.status_code == 422
+            assert "STYLUS" in wrong.json()["detail"]
+
+        resolved = await client.get("/partners/resolve", params={"url": "https://m.stls.store/x"})
+        assert resolved.json()["partner"]["slug"] == "stylus"
+
+        domains = (await client.get(f"/partners/{data.partner.id}/domains")).json()
+        assert [d["domain"] for d in domains] == ["rozetka.com.ua"]
+
+        removed = await client.delete(f"/partners/{stylus.id}/domains/{added.json()['id']}")
+        assert removed.status_code == 204

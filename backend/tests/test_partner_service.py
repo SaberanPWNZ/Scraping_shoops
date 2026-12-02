@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -84,7 +85,7 @@ async def testCreateRejectsDuplicateSlug():
 @pytest.mark.asyncio
 async def testCreateLinkCommitsThenQueuesScrape():
     uow = FakeUow()
-    uow.partners.get_by_id = AsyncMock(return_value=MagicMock(id=2))
+    uow.partners.get_by_id = AsyncMock(return_value=SimpleNamespace(id=2, name="Shop", slug="shop"))
     uow.items.get_by_id = AsyncMock(return_value=MagicMock(article="ART"))
 
     async def assignId(obj):
@@ -122,6 +123,7 @@ async def testUpdateLinkRequeuesOnlyWhenUrlChanges(new_url, expected):
     uow = FakeUow()
     link = MagicMock(id=9, partner_url="https://shop.com/old", is_active=True)
     uow.links.get_by_id = AsyncMock(return_value=link)
+    uow.partners.get_by_id = AsyncMock(return_value=SimpleNamespace(id=2, name="Shop", slug="shop"))
     queue = RecordingQueue()
 
     await PartnerService(uow, queue).update_link(9, new_url, "A1")
@@ -188,7 +190,7 @@ async def testRenameKeepingOwnSlugIsAllowed():
 @pytest.mark.asyncio
 async def testCreateLinkRejectsArticleTakenByAnotherUrl():
     uow = FakeUow()
-    uow.partners.get_by_id = AsyncMock(return_value=MagicMock(id=2))
+    uow.partners.get_by_id = AsyncMock(return_value=SimpleNamespace(id=2, name="Shop", slug="shop"))
     uow.items.get_by_id = AsyncMock(return_value=MagicMock(article="ART"))
     uow.links.find_by_article = AsyncMock(return_value=MagicMock(id=7))
     queue = RecordingQueue()

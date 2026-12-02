@@ -7,6 +7,7 @@ from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ScrapingTas
 from app.domain.models.partner import Partner
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.errors import ConflictError, NotFoundError
+from app.services.partner_domain_service import PartnerDomainService
 from app.services.scrape_queue import ScrapeQueue
 
 LinkRow = tuple[ItemPartnerLink, Item, ItemPrice | None]
@@ -19,9 +20,12 @@ def slugify(name: str) -> str:
 
 
 class PartnerService:
-    def __init__(self, uow: UnitOfWork, queue: ScrapeQueue):
+    def __init__(
+        self, uow: UnitOfWork, queue: ScrapeQueue, domains: PartnerDomainService | None = None
+    ):
         self._uow = uow
         self._queue = queue
+        self._domains = domains or PartnerDomainService(uow)
 
     async def list(self) -> list[Partner]:
         return await self._uow.partners.list_by_name()
@@ -77,12 +81,13 @@ class PartnerService:
     async def create_link(
         self, partner_id: int, item_id: int, url: str, article: str | None
     ) -> ItemPartnerLink:
-        await self.get(partner_id)
+        partner = await self.get(partner_id)
         item = await self._uow.items.get_by_id(item_id)
         if not item:
             raise NotFoundError("Item not found")
         if await self._uow.links.find(item_id, partner_id, url):
             raise ConflictError("Link already exists")
+        await self._domains.ensure_link_allowed(partner, url)
         article = article or item.article
         await self._ensure_article_free(item_id, partner_id, article)
 
@@ -123,6 +128,7 @@ class PartnerService:
             other = await self._uow.links.find(link.item_id, link.partner_id, url)
             if other and other.id != link.id:
                 raise ConflictError("Link already exists")
+            await self._domains.ensure_link_allowed(await self.get(link.partner_id), url)
             link.partner_url = url
         if article is not None and article != link.partner_article:
             await self._ensure_article_free(link.item_id, link.partner_id, article, link.id)

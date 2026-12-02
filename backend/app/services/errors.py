@@ -16,3 +16,7 @@ class ConflictError(ServiceError):
 
 class AlreadyExistsError(ConflictError):
     status_code = 409
+
+
+class UnprocessableError(ServiceError):
+    status_code = 422

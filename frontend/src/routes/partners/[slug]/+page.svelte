@@ -5,6 +5,7 @@
   import { page } from '$app/stores';
   import { onDestroy } from 'svelte';
   import Card from '$lib/components/ui/Card.svelte';
+  import PartnerDomains from '$lib/components/partner/PartnerDomains.svelte';
   import PartnerEditForm from '$lib/components/partner/PartnerEditForm.svelte';
   import PartnerItemsTable from '$lib/components/partner/PartnerItemsTable.svelte';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
@@ -135,6 +136,10 @@
           {/if}
         </button>
       </div>
+    </div>
+
+    <div class="mb-6">
+      <PartnerDomains partnerId={p.id} canEdit={$isStaff} />
     </div>
 
     <Card title="Товари ({p.items.length})">

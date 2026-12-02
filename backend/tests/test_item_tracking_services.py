@@ -246,7 +246,10 @@ async def testLinkConfirmsMatchStoresPriceAndQueuesLink():
     uow.product_urls.get_by_id = AsyncMock(return_value=url_obj)
     uow.product_data.get_by_url = AsyncMock(return_value=data)
     uow.items.get_by_id = AsyncMock(return_value=SimpleNamespace(id=5, name="Wacom"))
-    uow.partners.get_by_slug = AsyncMock(return_value=SimpleNamespace(id=3))
+    rozetka = SimpleNamespace(id=3, name="Rozetka", slug="rozetka")
+    uow.partner_domains.owner_of = AsyncMock(
+        return_value=SimpleNamespace(partner_id=3, partner=rozetka)
+    )
     uow.links.upsert_active = AsyncMock(return_value=77)
     uow.prices.upsert = AsyncMock()
     uow.url_matches.find = AsyncMock(return_value=None)

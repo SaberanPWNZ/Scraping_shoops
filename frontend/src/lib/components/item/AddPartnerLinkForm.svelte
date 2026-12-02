@@ -1,10 +1,13 @@
 <script lang="ts">
   import { apiErrorMessage } from '$lib/api/client';
   import { itemsApi } from '$lib/api/items';
-  import { partnersApi, type Partner } from '$lib/api/partners';
+  import { partnersApi, type Partner, type PartnerResolve } from '$lib/api/partners';
   import Button from '$lib/components/ui/Button.svelte';
   import Card from '$lib/components/ui/Card.svelte';
   import Input from '$lib/components/ui/Input.svelte';
+  import { SEARCH_DEBOUNCE_MS } from '$lib/config';
+  import { linkHint } from '$lib/partnerDomains';
+  import { onDestroy } from 'svelte';
 
   export let itemId: number;
   export let partners: Partner[];
@@ -22,7 +25,34 @@
   let partnerSaving = false;
   let partnerError = '';
 
+  let resolved: PartnerResolve | null = null;
+  let resolveTimer: ReturnType<typeof setTimeout> | undefined;
+  let resolveSeq = 0;
+
   $: validUrl = /^https?:\/\/.+/.test(url.trim());
+  $: scheduleResolve(validUrl ? url.trim() : '');
+  $: hint = linkHint(resolved, partnerId);
+
+  function scheduleResolve(target: string) {
+    clearTimeout(resolveTimer);
+    const seq = ++resolveSeq;
+    if (!target) {
+      resolved = null;
+      return;
+    }
+    resolveTimer = setTimeout(async () => {
+      try {
+        const res = await partnersApi.resolve(target);
+        if (seq !== resolveSeq) return;
+        resolved = res.data;
+        if (partnerId === '' && res.data.partner) partnerId = res.data.partner.id;
+      } catch {
+        if (seq === resolveSeq) resolved = null;
+      }
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  onDestroy(() => clearTimeout(resolveTimer));
 
   async function addLink() {
     if (!partnerId || !validUrl) return;
@@ -111,6 +141,18 @@
     <Input bind:value={article} placeholder="Артикул партнера (необов'язково)" />
     {#if url.trim() && !validUrl}
       <p class="text-sm text-slate-500">URL має починатися з http:// або https://</p>
+    {/if}
+    {#if hint?.kind === 'mismatch'}
+      <div class="flex items-center justify-between gap-2 text-sm text-amber-300 bg-amber-900/20 border border-amber-800/50 rounded-md px-3 py-2" data-testid="link-hint">
+        <span>Це посилання магазину {hint.owner.name}</span>
+        <button type="button" class="shrink-0 underline hover:text-amber-200" on:click={() => hint?.kind === 'mismatch' && (partnerId = hint.owner.id)}>
+          Обрати {hint.owner.name}
+        </button>
+      </div>
+    {:else if hint?.kind === 'unknown'}
+      <p class="text-sm text-slate-400" data-testid="link-hint">
+        Домен {hint.domain} ще не прив'язаний до магазину. Його приймуть, якщо він містить назву обраного магазину.
+      </p>
     {/if}
     {#if error}
       <p class="text-sm text-red-400">{error}</p>

@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.api.current_user import get_current_staff_user, get_current_user
-from app.api.deps import get_partner_service
+from app.api.deps import get_partner_domain_service, get_partner_service
 from app.api.responses import csv_download
 from app.domain.models.user import User
 from app.schemas.partner import (
@@ -11,11 +11,15 @@ from app.schemas.partner import (
     LinkUpdate,
     PartnerCreate,
     PartnerDetailOut,
+    PartnerDomainCreate,
+    PartnerDomainOut,
     PartnerItemOut,
     PartnerOut,
+    PartnerResolveOut,
     PartnerUpdate,
 )
 from app.services import exports
+from app.services.partner_domain_service import PartnerDomainService
 from app.services.partner_service import PartnerService
 
 router = APIRouter()
@@ -60,6 +64,18 @@ async def update_link(
     service: PartnerService = Depends(get_partner_service),
 ):
     return await service.update_link(link_id, body.partner_url, body.partner_article)
+
+
+@router.get("/resolve", response_model=PartnerResolveOut)
+async def resolve_partner(
+    url: str = Query(..., max_length=2000),
+    current_user: User = Depends(get_current_user),
+    domains: PartnerDomainService = Depends(get_partner_domain_service),
+):
+    domain, partner = await domains.resolve(url)
+    return PartnerResolveOut(
+        domain=domain, partner=PartnerOut.from_orm_with_logo(partner) if partner else None
+    )
 
 
 @router.get("/{slug}", response_model=PartnerDetailOut)
@@ -124,3 +140,34 @@ async def scrape_partner_links(
     service: PartnerService = Depends(get_partner_service),
 ):
     return {"queued": await service.queue_scrape(partner_id, current_user.id)}
+
+
+@router.get("/{partner_id}/domains", response_model=list[PartnerDomainOut])
+async def list_partner_domains(
+    partner_id: int,
+    current_user: User = Depends(get_current_user),
+    domains: PartnerDomainService = Depends(get_partner_domain_service),
+):
+    return await domains.list(partner_id)
+
+
+@router.post(
+    "/{partner_id}/domains", response_model=PartnerDomainOut, status_code=status.HTTP_201_CREATED
+)
+async def add_partner_domain(
+    partner_id: int,
+    body: PartnerDomainCreate,
+    current_user: User = Depends(get_current_staff_user),
+    domains: PartnerDomainService = Depends(get_partner_domain_service),
+):
+    return await domains.add(partner_id, body.domain)
+
+
+@router.delete("/{partner_id}/domains/{domain_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_partner_domain(
+    partner_id: int,
+    domain_id: int,
+    current_user: User = Depends(get_current_staff_user),
+    domains: PartnerDomainService = Depends(get_partner_domain_service),
+):
+    await domains.remove(partner_id, domain_id)

@@ -3,15 +3,19 @@ from datetime import UTC, datetime
 
 from app.domain.models.item import Item
 from app.domain.models.partner import (
-    Partner,
     ProductData,
     ProductURL,
     URLMatch,
 )
 from app.infrastructure.unit_of_work import UnitOfWork
-from app.services.errors import AlreadyExistsError, ConflictError, NotFoundError
+from app.services.errors import (
+    AlreadyExistsError,
+    ConflictError,
+    NotFoundError,
+    UnprocessableError,
+)
+from app.services.partner_domain_service import PartnerDomainService
 from app.services.scrape_queue import ScrapeQueue
-from app.services.scraping.partner_detector import PartnerDetector
 
 
 @dataclass(frozen=True)
@@ -28,9 +32,12 @@ def article_from_url(url: str) -> str:
 
 
 class TrackingService:
-    def __init__(self, uow: UnitOfWork, queue: ScrapeQueue):
+    def __init__(
+        self, uow: UnitOfWork, queue: ScrapeQueue, domains: PartnerDomainService | None = None
+    ):
         self._uow = uow
         self._queue = queue
+        self._domains = domains or PartnerDomainService(uow)
 
     async def list(self, user_id: int) -> list[TrackedUrl]:
         rows = await self._uow.product_urls.list_for_user_with_details(user_id)
@@ -54,8 +61,9 @@ class TrackingService:
     async def add(self, user_id: int, url: str) -> TrackedUrl:
         if await self._uow.product_urls.find_for_user(user_id, url):
             raise AlreadyExistsError("URL is already being tracked")
+        _, partner = await self._domains.resolve(url)
         url_obj = self._uow.product_urls.add(
-            ProductURL(url=url, partner=PartnerDetector.detect_partner(url), user_id=user_id)
+            ProductURL(url=url, partner=partner.slug if partner else "unknown", user_id=user_id)
         )
         await self._uow.commit()
         await self._uow.refresh(url_obj)
@@ -95,7 +103,12 @@ class TrackingService:
         if not item:
             raise NotFoundError("Item not found")
 
-        partner = await self._partner_for(url_obj.partner)
+        _, partner = await self._domains.resolve(url_obj.url)
+        if not partner:
+            raise UnprocessableError(
+                "Магазин для цього посилання не знайдено. Додайте домен у налаштуваннях магазину"
+            )
+        await self._domains.ensure_link_allowed(partner, url_obj.url)
         article = data.article or article_from_url(url_obj.url)
         link_id = await self._uow.links.upsert_active(item_id, partner.id, article, url_obj.url)
         if data.price is not None:
@@ -106,16 +119,6 @@ class TrackingService:
 
         self._queue.link(link_id)
         return await self._tracked(url_obj)
-
-    async def _partner_for(self, slug: str) -> Partner:
-        partner = await self._uow.partners.get_by_slug(slug)
-        if partner:
-            return partner
-        partner = self._uow.partners.add(
-            Partner(name=slug.replace("-", " ").title(), slug=slug, web_site=None, is_active=True)
-        )
-        await self._uow.flush()
-        return partner
 
     async def _confirm_match(self, product_data_id: int, item: Item, user_id: int) -> None:
         now = datetime.now(UTC)

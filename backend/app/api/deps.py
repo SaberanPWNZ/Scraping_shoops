@@ -4,6 +4,7 @@ from app.infrastructure.unit_of_work import UnitOfWork, get_uow
 from app.services.audit_service import AuditService
 from app.services.ip_block_service import IPBlockService
 from app.services.item_service import ItemService
+from app.services.partner_domain_service import PartnerDomainService
 from app.services.partner_service import PartnerService
 from app.services.scrape_progress import ScrapeProgress
 from app.services.scrape_queue import ScrapeQueue
@@ -27,6 +28,10 @@ async def get_partner_service(
     uow: UnitOfWork = Depends(get_uow), queue: ScrapeQueue = Depends(get_scrape_queue)
 ) -> PartnerService:
     return PartnerService(uow, queue)
+
+
+async def get_partner_domain_service(uow: UnitOfWork = Depends(get_uow)) -> PartnerDomainService:
+    return PartnerDomainService(uow)
 
 
 async def get_item_service(

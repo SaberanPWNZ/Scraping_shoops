@@ -55,6 +55,17 @@ export interface LinkOut {
     is_active: boolean;
 }
 
+export interface PartnerDomain {
+    id: number;
+    partner_id: number;
+    domain: string;
+}
+
+export interface PartnerResolve {
+    domain: string;
+    partner: Partner | null;
+}
+
 export const partnersApi = {
     list: () => api.get<Partner[]>('/partners/'),
     get: (slug: string) => api.get<PartnerDetail>(`/partners/${slug}`),
@@ -68,5 +79,11 @@ export const partnersApi = {
     deleteLink: (linkId: number) => api.delete(`/partners/links/${linkId}`),
     problemLinks: () => api.get<LinkProblem[]>('/partners/links/problems'),
     scrapePartner: (partnerId: number) => api.post<{ queued: number }>(`/partners/${partnerId}/scrape`),
+    resolve: (url: string) => api.get<PartnerResolve>('/partners/resolve', { params: { url } }),
+    domains: (partnerId: number) => api.get<PartnerDomain[]>(`/partners/${partnerId}/domains`),
+    addDomain: (partnerId: number, domain: string) =>
+        api.post<PartnerDomain>(`/partners/${partnerId}/domains`, { domain }),
+    deleteDomain: (partnerId: number, domainId: number) =>
+        api.delete(`/partners/${partnerId}/domains/${domainId}`),
     exportCsv: (slug: string) => api.get<Blob>(`/partners/${slug}/csv`, { responseType: 'blob' }),
 };

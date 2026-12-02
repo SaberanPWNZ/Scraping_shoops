@@ -50,6 +50,7 @@ async def testUpdateLinkToFreeUrlRequeuesAndSameUrlSkipsLookup():
     uow = FakeUow()
     link = _link()
     uow.links.get_by_id = AsyncMock(return_value=link)
+    uow.partners.get_by_id = AsyncMock(return_value=SimpleNamespace(id=2, name="Shop", slug="shop"))
     queue = RecordingQueue()
     service = PartnerService(uow, queue)
 

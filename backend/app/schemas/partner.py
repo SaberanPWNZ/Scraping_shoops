@@ -38,6 +38,23 @@ class PartnerOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PartnerDomainOut(BaseModel):
+    id: int
+    partner_id: int
+    domain: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PartnerDomainCreate(BaseModel):
+    domain: str
+
+
+class PartnerResolveOut(BaseModel):
+    domain: str
+    partner: PartnerOut | None = None
+
+
 class PartnerCreate(BaseModel):
     name: str
     web_site: str | None = None

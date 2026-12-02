@@ -5,6 +5,7 @@ REPOS = (
     "prices",
     "links",
     "partners",
+    "partner_domains",
     "tasks",
     "item_history",
     "product_urls",
@@ -26,6 +27,7 @@ _DEFAULTS = {
     "url_matches": {"confirmed": [], "find": None},
     "blocked_ips": {"get_by_ip": None},
     "item_history": {"last_recorded_at": None},
+    "partner_domains": {"owner_of": None, "list_for_partner": []},
 }
 
 

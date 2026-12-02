@@ -8,6 +8,7 @@ from app.infrastructure.repositories.audit_repository import AuditLogRepository
 from app.infrastructure.repositories.blocked_ip_repository import BlockedIPRepository
 from app.infrastructure.repositories.item_price_repository import ItemPriceRepository
 from app.infrastructure.repositories.item_repository import ItemRepository
+from app.infrastructure.repositories.partner_domain_repository import PartnerDomainRepository
 from app.infrastructure.repositories.partner_link_repository import ItemPartnerLinkRepository
 from app.infrastructure.repositories.partner_repository import PartnerRepository
 from app.infrastructure.repositories.price_history_repository import ItemPriceHistoryRepository
@@ -30,6 +31,7 @@ class UnitOfWork:
         self.prices = ItemPriceRepository(self.session)
         self.links = ItemPartnerLinkRepository(self.session)
         self.partners = PartnerRepository(self.session)
+        self.partner_domains = PartnerDomainRepository(self.session)
         self.tasks = ScrapingTaskRepository(self.session)
         self.item_history = ItemPriceHistoryRepository(self.session)
         self.product_urls = ProductURLRepository(self.session)

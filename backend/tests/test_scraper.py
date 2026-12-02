@@ -8,7 +8,6 @@ from app.services.scraping.fetching.failures import FailureLog
 from app.services.scraping.fetching.http import HttpFetcher
 from app.services.scraping.models import FailureKind
 from app.services.scraping.normalize import clean_price, normalize_availability
-from app.services.scraping.partner_detector import PartnerDetector
 from app.services.scraping.scraper import ProductScraper
 from app.services.scraping.shops.canvas_shops import (
     ParserUaStrategy,
@@ -182,12 +181,6 @@ def testFromExeCanvasExtractsPrice():
     assert result.availability == "in_stock"
 
 
-def testPartnerDetectorRecognizesMainframe():
-    assert (
-        PartnerDetector.detect_partner("https://mainframe.com.ua/shop/misha-razer/") == "mainframe"
-    )
-
-
 def testMainframeExtractsAllFields(mainframeProductHtml):
     result = extract_jsonld(mainframeProductHtml)
     assert result is not None
@@ -205,10 +198,6 @@ def testMainframeOutOfStock(mainframeOutOfStockHtml):
     assert result.availability == "out_of_stock"
     assert result.price == 999.0
     assert result.article == "KB-100"
-
-
-def testPartnerDetectorRecognizesParserUa():
-    assert PartnerDetector.detect_partner("https://parser.ua/product/p993256/") == "parser"
 
 
 def testFromParserCanvasNoData():

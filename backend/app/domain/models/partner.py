@@ -38,6 +38,19 @@ class Partner(Base):
         return f"<Partner(id={self.id}, name='{self.name}')>"
 
 
+class PartnerDomain(Base):
+    __tablename__ = "checker_partner_domain"
+
+    id = Column(Integer, primary_key=True)
+    partner_id = Column(
+        Integer, ForeignKey("checker_partner.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    domain = Column(String(255), unique=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    partner = relationship("Partner")
+
+
 class ProductURL(Base):
     __tablename__ = "checker_producturl"
 
