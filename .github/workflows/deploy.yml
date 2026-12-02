@@ -59,8 +59,23 @@ jobs:
               docker rmi "$image" >/dev/null
             done
 
+            echo "=== Stopping services that use the database ==="
+            # Old code keeps locks on tables a migration may drop: running both deadlocks.
+            docker compose stop backend celery_worker celery_beat
+
+            restore_previous() {
+              echo "=== $1 failed: starting the previous version again ==="
+              docker compose start backend celery_worker celery_beat
+              exit 1
+            }
+
+            echo "=== Backing up the database ==="
+            docker compose run --rm --no-deps -T db_backup sh /backup/backup.sh once \
+              || restore_previous "Backup"
+
             echo "=== Running database migrations ==="
-            docker compose run --rm --no-deps -T backend alembic upgrade head
+            docker compose run --rm --no-deps -T backend alembic upgrade head \
+              || restore_previous "Migration"
 
             echo "=== Restarting services ==="
             docker compose up -d --no-build
