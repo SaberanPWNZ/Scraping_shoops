@@ -25,6 +25,7 @@ _DEFAULTS = {
     "product_data": {"get_by_url": None},
     "url_matches": {"confirmed": [], "find": None},
     "blocked_ips": {"get_by_ip": None},
+    "item_history": {"last_recorded_at": None},
 }
 
 

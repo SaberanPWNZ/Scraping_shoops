@@ -1,9 +1,11 @@
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.core.config import settings
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications import telegram
 from app.services.notifications.bus import EventBus
@@ -78,6 +80,44 @@ async def testScrapeLinkUpdatesExistingItemPrice():
     assert existing.is_available is True
     uow.commit.assert_awaited_once()
     assert uow.item_history.add.call_args.args[0].price == Decimal("900")
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkSkipsHistoryWhenNothingChangedRecently():
+    existing = SimpleNamespace(price=Decimal("900"), is_available=True, last_checked=None)
+    uow = _uowWith(_makeLink(), existing)
+    uow.item_history.last_recorded_at = AsyncMock(return_value=datetime.now(UTC))
+
+    await _run(uow, FakeScraper(_scraped(900.0)))
+
+    uow.item_history.add.assert_not_called()
+    uow.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkRecordsDailyHeartbeatForUnchangedPrice():
+    existing = SimpleNamespace(price=Decimal("900"), is_available=True, last_checked=None)
+    uow = _uowWith(_makeLink(), existing)
+    stale = datetime.now(UTC) - timedelta(hours=settings.PRICE_HISTORY_HEARTBEAT_HOURS + 1)
+    uow.item_history.last_recorded_at = AsyncMock(return_value=stale)
+
+    await _run(uow, FakeScraper(_scraped(900.0)))
+
+    assert uow.item_history.add.call_args.args[0].price == Decimal("900")
+
+
+@pytest.mark.asyncio
+async def testScrapeLinkRecordsHistoryWhenAvailabilityChanges():
+    link = _makeLink()
+    link.pending_available, link.pending_available_count = False, 1
+    existing = SimpleNamespace(price=Decimal("900"), is_available=True, last_checked=None)
+    uow = _uowWith(link, existing)
+    uow.item_history.last_recorded_at = AsyncMock(return_value=datetime.now(UTC))
+
+    with patch.object(settings, "AVAILABILITY_CONFIRM_SCRAPES", 2):
+        await _run(uow, FakeScraper(_scraped(900.0, availability="out_of_stock")))
+
+    assert uow.item_history.add.call_args.args[0].is_available is False
 
 
 @pytest.mark.asyncio

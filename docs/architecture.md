@@ -97,6 +97,8 @@ services/scraping/
 | `sync_sheets_from_env`: імпорт товарів із Google Sheets | кожні 10 хв |
 | `send_shop_health_report`: стан парсингу магазинів | 08:30 |
 | `send_dumping_report`: ціни нижче РРЦ | 09:00 |
+| `purge_price_history`: видаляє історію цін, старшу за `PRICE_HISTORY_RETENTION_DAYS` | 03:30 |
+| `compact_price_history`: прибирає повторні записи без змін (лишає зміни і один запис на добу) | вручну |
 
 Сервіси ставлять задачі не напряму, а через інтерфейс `ScrapeQueue` (`services/scrape_queue.py`), тому в тестах замість Celery підставляється фейк. Масове оновлення (`services/refresh_service.py`) розподіляє посилання по годині так, щоб посилання одного магазину не йшли одне за одним.
 
@@ -107,6 +109,7 @@ services/scraping/
 - `SCRAPE_DOMAIN_INTERVALS`, `SCRAPE_DOMAIN_MIN_INTERVAL`: як часто ходити на домен;
 - `LINK_FAILURE_ALERT_THRESHOLD`, `LINK_STALE_HOURS`: коли посилання вважається проблемним;
 - `AVAILABILITY_CONFIRM_SCRAPES`: скільки скрапінгів поспіль має підтвердити нову наявність;
+- `PRICE_HISTORY_HEARTBEAT_HOURS`, `PRICE_HISTORY_RETENTION_DAYS`: історія цін пишеться при зміні ціни чи наявності і не рідше ніж раз на вказану кількість годин; старіші записи видаляються (0 вимикає очищення);
 - `SCRAPE_QUALITY_*`: пороги щоденної перевірки якості розбору.
 
 ## Frontend

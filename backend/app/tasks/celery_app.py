@@ -41,6 +41,10 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.worker.send_shop_health_report",
         "schedule": crontab(hour=8, minute=30),
     },
+    "purge-price-history": {
+        "task": "app.tasks.worker.purge_price_history",
+        "schedule": crontab(hour=3, minute=30),
+    },
 }
 
 BEAT_LABELS = {
@@ -48,4 +52,5 @@ BEAT_LABELS = {
     "sync-sheets-from-env": "Синхронізація Google Sheets",
     "send-dumping-report": "Звіт демпінг",
     "send-shop-health-report": "Звіт про стан парсингу магазинів",
+    "purge-price-history": "Очищення старої історії цін",
 }

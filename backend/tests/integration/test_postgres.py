@@ -1,5 +1,6 @@
 import asyncio
 import os
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -7,14 +8,16 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from app.core.config import settings
 from app.core.security import create_access_token, get_password_hash
-from app.domain.models.item import Item, ItemPartnerLink, ItemPrice
+from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ItemPriceHistory
 from app.domain.models.partner import Partner
 from app.domain.models.user import User
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.google_sheets_service import GoogleSheetsService
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import EventBus
+from app.services.price_history_service import PriceHistoryMaintenance
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("INTEGRATION_DB") != "1",
@@ -164,3 +167,65 @@ async def testConcurrentCreatesKeepOneItemPerArticle(sessionFactory):
     assert len(errors) == 2
     assert all(isinstance(e, (ConflictError, IntegrityError)) for e in errors)
     assert await _count(sessionFactory, Item) == 1
+
+
+@pytest.mark.asyncio
+async def testCompactKeepsChangesAndOneRecordPerDay(sessionFactory):
+    seeded = await _seed(sessionFactory)
+    day = datetime(2026, 11, 1, 8, tzinfo=UTC)
+    rows = [
+        (day, "100", True),
+        (day + timedelta(hours=1), "100", True),
+        (day + timedelta(hours=2), "90", True),
+        (day + timedelta(hours=3), "90", True),
+        (day + timedelta(hours=4), "90", False),
+        (day + timedelta(days=1), "90", False),
+        (day + timedelta(days=1, hours=1), "90", False),
+    ]
+    async with sessionFactory() as s:
+        s.add_all(
+            ItemPriceHistory(
+                item_id=seeded.item.id,
+                partner_id=seeded.partner.id,
+                price=Decimal(price),
+                is_available=available,
+                recorded_at=at,
+            )
+            for at, price, available in rows
+        )
+        await s.commit()
+
+    assert await PriceHistoryMaintenance().compact() == 3
+
+    async with sessionFactory() as s:
+        kept = (
+            (
+                await s.execute(
+                    select(ItemPriceHistory.recorded_at).order_by(ItemPriceHistory.recorded_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert kept == [rows[0][0], rows[2][0], rows[4][0], rows[5][0]]
+
+
+@pytest.mark.asyncio
+async def testPurgeDropsOnlyExpiredHistory(sessionFactory, monkeypatch):
+    seeded = await _seed(sessionFactory)
+    now = datetime.now(UTC)
+    async with sessionFactory() as s:
+        s.add_all(
+            ItemPriceHistory(
+                item_id=seeded.item.id,
+                partner_id=seeded.partner.id,
+                price=Decimal("100"),
+                recorded_at=at,
+            )
+            for at in (now - timedelta(days=40), now - timedelta(days=5))
+        )
+        await s.commit()
+    monkeypatch.setattr(settings, "PRICE_HISTORY_RETENTION_DAYS", 30)
+
+    assert await PriceHistoryMaintenance().purge_expired() == 1
+    assert await _count(sessionFactory, ItemPriceHistory) == 1

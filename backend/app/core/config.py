@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     PRICE_SANITY_MAX_RATIO: float = 5.0
     PRICE_MAX_VALUE: float = 5_000_000
     PRICE_CONFIRM_TTL: int = 3 * 60 * 60
+    PRICE_HISTORY_HEARTBEAT_HOURS: int = 24
+    PRICE_HISTORY_RETENTION_DAYS: int = 400
 
     LINK_FAILURE_ALERT_THRESHOLD: int = 3
     LINK_STALE_HOURS: int = 6

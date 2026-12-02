@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from app.core.config import settings
@@ -147,6 +147,9 @@ class LinkScrapeService:
         link.last_error = None
         link.consecutive_failures = 0
 
+        changed = existing is None or (
+            (price is not None and price != existing.price) or is_available != existing.is_available
+        )
         if existing:
             if price is not None:
                 existing.price = price
@@ -154,7 +157,7 @@ class LinkScrapeService:
             existing.last_checked = now
         else:
             await uow.prices.upsert(link.item_id, link.partner_id, price, is_available)
-        if price is not None:
+        if price is not None and (changed or await self._history_due(uow, link, now)):
             uow.item_history.add(
                 ItemPriceHistory(
                     item_id=link.item_id,
@@ -170,6 +173,10 @@ class LinkScrapeService:
             price,
             is_available,
         )
+
+    async def _history_due(self, uow, link, now: datetime) -> bool:
+        last = await uow.item_history.last_recorded_at(link.item_id, link.partner_id)
+        return last is None or now - last >= timedelta(hours=settings.PRICE_HISTORY_HEARTBEAT_HOURS)
 
     async def _publish_changes(self, uow, link, old_price, price, old_available, is_available):
         context = await build_link_context(uow, link)

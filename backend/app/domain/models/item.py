@@ -113,7 +113,7 @@ class ItemPriceHistory(Base):
     partner = relationship("Partner")
 
     __table_args__ = (
-        Index("idx_iph_item_partner", "item_id", "partner_id"),
+        Index("idx_iph_item_partner_recorded", "item_id", "partner_id", "recorded_at"),
         Index("idx_iph_recorded_at", "recorded_at"),
     )
 

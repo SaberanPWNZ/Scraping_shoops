@@ -10,6 +10,7 @@ from app.core.redis import get_redis
 from app.services.google_sheets_service import sync_configured_sheets
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import get_event_bus
+from app.services.price_history_service import PriceHistoryMaintenance
 from app.services.refresh_service import RefreshAllService
 from app.services.reports import ReportService
 from app.services.scrape_progress import REFRESH_LOCK_KEY, ScrapeProgress
@@ -113,6 +114,16 @@ def sync_sheets_from_env():
 @celery_app.task(name="app.tasks.worker.send_shop_health_report")
 def send_shop_health_report():
     asyncio.run(ReportService().shop_health())
+
+
+@celery_app.task(name="app.tasks.worker.purge_price_history")
+def purge_price_history():
+    return asyncio.run(PriceHistoryMaintenance().purge_expired())
+
+
+@celery_app.task(name="app.tasks.worker.compact_price_history")
+def compact_price_history():
+    return asyncio.run(PriceHistoryMaintenance().compact())
 
 
 @celery_app.task(name="app.tasks.worker.send_dumping_report")
