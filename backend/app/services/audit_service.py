@@ -1,7 +1,9 @@
 import json
 import logging
 import re
+from datetime import UTC, datetime, timedelta
 
+from app.core.config import settings
 from app.domain.audit import AuditFilter
 from app.domain.models.audit_log import AuditLog
 from app.infrastructure.unit_of_work import UnitOfWork
@@ -83,6 +85,15 @@ class AuditService:
 
     async def search(self, f: AuditFilter, skip: int, limit: int) -> tuple[list[AuditLog], int]:
         return await self._uow.audit_logs.search(f, skip, limit)
+
+    async def purge_expired(self) -> int:
+        days = settings.AUDIT_LOG_RETENTION_DAYS
+        if days <= 0:
+            return 0
+        removed = await self._uow.audit_logs.purge_before(datetime.now(UTC) - timedelta(days=days))
+        await self._uow.commit()
+        logger.info("audit log purge: removed=%s older_than_days=%s", removed, days)
+        return removed
 
     async def user_email(self, user_id: int) -> str | None:
         user = await self._uow.users.get_by_id(user_id)

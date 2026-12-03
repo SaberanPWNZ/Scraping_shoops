@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.dialects import postgresql
 
+from app.core.config import settings
 from app.domain.audit import AuditFilter
 from app.infrastructure.repositories.audit_repository import AuditLogRepository
 from app.services.audit_service import AuditService
@@ -137,6 +138,30 @@ async def testAuditRecordTruncatesAndCommits():
     entry = uow.audit_logs.add.call_args.args[0]
     assert (entry.method, entry.action, entry.resource_id) == ("PUT", "items.update", 5)
     assert len(entry.query) == 500 and len(entry.user_agent) == 300
+    uow.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def testAuditPurgeIsOffUntilARetentionIsSet():
+    uow = FakeUow()
+
+    with patch.object(settings, "AUDIT_LOG_RETENTION_DAYS", 0):
+        assert await AuditService(uow).purge_expired() == 0
+
+    uow.audit_logs.purge_before.assert_not_called()
+    uow.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def testAuditPurgeRemovesEntriesOlderThanRetention():
+    uow = FakeUow()
+    uow.audit_logs.purge_before = AsyncMock(return_value=4)
+
+    with patch.object(settings, "AUDIT_LOG_RETENTION_DAYS", 90):
+        assert await AuditService(uow).purge_expired() == 4
+
+    cutoff = uow.audit_logs.purge_before.await_args.args[0]
+    assert abs(cutoff - (datetime.now(UTC) - timedelta(days=90))) < timedelta(minutes=1)
     uow.commit.assert_awaited_once()
 
 

@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.security import create_access_token, get_password_hash
+from app.domain.models.audit_log import AuditLog
 from app.domain.models.item import (
     Item,
     ItemPartnerLink,
@@ -22,6 +23,7 @@ from app.domain.models.item import (
 from app.domain.models.partner import Partner, PartnerDomain
 from app.domain.models.user import User
 from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.audit_service import AuditService
 from app.services.catalog_service import CatalogService, SourceDraft
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import EventBus
@@ -322,6 +324,26 @@ async def testOnlyLongRunningUnfinishedTasksAreClosed(sessionFactory, monkeypatc
         "done": "completed",
         "fresh": "running",
     }
+
+
+@pytest.mark.asyncio
+async def testAuditPurgeKeepsRecentEntries(sessionFactory, monkeypatch):
+    now = datetime.now(UTC)
+    async with sessionFactory() as s:
+        s.add_all(
+            AuditLog(
+                method="POST", path="/api/v1/items", status_code=201, action=action, created_at=at
+            )
+            for action, at in (("old", now - timedelta(days=100)), ("new", now - timedelta(days=1)))
+        )
+        await s.commit()
+    monkeypatch.setattr(settings, "AUDIT_LOG_RETENTION_DAYS", 90)
+
+    async with UnitOfWork() as uow:
+        assert await AuditService(uow).purge_expired() == 1
+
+    async with sessionFactory() as s:
+        assert (await s.execute(select(AuditLog.action))).scalars().all() == ["new"]
 
 
 async def _api(data):

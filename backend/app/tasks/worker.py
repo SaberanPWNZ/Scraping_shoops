@@ -8,6 +8,7 @@ from app.core.logging_config import setup_logging
 from app.core.monitoring import init_monitoring
 from app.core.redis import get_redis
 from app.infrastructure.unit_of_work import UnitOfWork
+from app.services.audit_service import AuditService
 from app.services.catalog_service import CatalogService
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications import telegram
@@ -108,6 +109,16 @@ def send_shop_health_report():
 @celery_app.task(name="app.tasks.worker.purge_price_history")
 def purge_price_history():
     return asyncio.run(PriceHistoryMaintenance().purge_expired())
+
+
+async def _purge_audit_log() -> int:
+    async with UnitOfWork() as uow:
+        return await AuditService(uow).purge_expired()
+
+
+@celery_app.task(name="app.tasks.worker.purge_audit_log")
+def purge_audit_log():
+    return asyncio.run(_purge_audit_log())
 
 
 @celery_app.task(name="app.tasks.worker.close_stale_tasks")

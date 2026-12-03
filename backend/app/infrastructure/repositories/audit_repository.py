@@ -1,4 +1,6 @@
-from sqlalchemy import func, or_, select
+from datetime import datetime
+
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.audit import AuditFilter
@@ -37,3 +39,7 @@ class AuditLogRepository(BaseRepository[AuditLog]):
             base.order_by(AuditLog.created_at.desc()).offset(skip).limit(limit)
         )
         return list(rows.scalars().all()), int(total.scalar() or 0)
+
+    async def purge_before(self, cutoff: datetime) -> int:
+        result = await self.db.execute(delete(AuditLog).where(AuditLog.created_at < cutoff))
+        return result.rowcount or 0
