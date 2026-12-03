@@ -337,6 +337,40 @@ async def testCatalogImportFailsTaskWhenEverySourceFails():
 
 
 @pytest.mark.asyncio
+async def testCatalogImportCrashClosesTheTask():
+    uow = FakeUow()
+    stored = SimpleNamespace(id=4, status="running", error_message=None, completed_at=None)
+    uow.tasks.get_by_id = AsyncMock(return_value=stored)
+
+    def crashing(uow):
+        return SimpleNamespace(import_all=AsyncMock(side_effect=RuntimeError("sheets timeout")))
+
+    with pytest.raises(RuntimeError):
+        await TaskService(uow, RecordingQueue(), catalog_factory=crashing).import_catalog(1)
+
+    uow.rollback.assert_awaited_once()
+    assert stored.status == "failed" and stored.completed_at is not None
+    assert stored.error_message == "Імпорт перервано через внутрішню помилку"
+
+
+@pytest.mark.asyncio
+async def testQueueRefreshAllClosesTheTaskWhenTheQueueIsDown():
+    from app.services.errors import ServiceUnavailableError
+
+    uow = FakeUow()
+    stored = SimpleNamespace(id=31, status="running", error_message=None, completed_at=None)
+    uow.tasks.get_by_id = AsyncMock(return_value=stored)
+    queue = SimpleNamespace(refresh_all=MagicMock(side_effect=ConnectionError("broker down")))
+    idle = SimpleNamespace(refresh_progress=lambda: RefreshState(0, 0, False))
+
+    with pytest.raises(ServiceUnavailableError) as raised:
+        await TaskService(uow, queue, refresh_monitor=idle).queue_refresh_all(user_id=1)
+
+    assert raised.value.status_code == 503
+    assert stored.status == "failed" and stored.error_message == "Черга задач недоступна"
+
+
+@pytest.mark.asyncio
 async def testCatalogImportAggregatesSourcesAndKeepsPartialFailures():
     from app.services.catalog_service import ImportOutcome
 

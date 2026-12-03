@@ -485,6 +485,43 @@ def testRefreshWorkerMarksTaskWhenAnotherRunHoldsTheLock():
     lock.release.assert_not_called()
 
 
+def testRefreshWorkerFailsTheTaskWhenQueueingCrashes():
+    from app.tasks import worker
+
+    lock = MagicMock(acquire=MagicMock(return_value=True))
+    redis = MagicMock(lock=MagicMock(return_value=lock))
+    with (
+        patch.object(worker, "get_redis", return_value=redis),
+        patch.object(worker.RefreshAllService, "run", side_effect=RuntimeError("redis down")),
+        patch.object(worker.RefreshAllService, "fail", new_callable=AsyncMock) as fail,
+    ):
+        worker.refresh_all_tracked_urls(task_id=8)
+
+    fail.assert_awaited_once_with(8, "Не вдалось поставити оновлення цін у чергу")
+    lock.release.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def testRefreshFailsTheTaskWhenLinksCannotBeLoaded():
+    from app.services.refresh_service import RefreshAllService
+
+    uow = FakeUow()
+    uow.links.active_ids_and_urls = AsyncMock(side_effect=RuntimeError("db down"))
+    task = SimpleNamespace(status="running", items_found=0, error_message=None, completed_at=None)
+    uow.tasks.get_by_id = AsyncMock(return_value=task)
+    progress = MagicMock(refresh_progress=MagicMock(return_value=RefreshState(0, 0, False)))
+    notify = AsyncMock()
+
+    await RefreshAllService(
+        MagicMock(), progress, uow_factory=uow.factory(), notify_admins=notify
+    ).run(task_id=5)
+
+    progress.start.assert_not_called()
+    assert task.status == "failed" and task.completed_at is not None
+    assert task.error_message == "Не вдалось отримати посилання з бази даних"
+    notify.assert_awaited_once()
+
+
 @pytest.mark.asyncio
 async def testShopHealthReportSilentWhenAllOk():
     from app.services.reports import ReportService

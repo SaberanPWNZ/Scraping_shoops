@@ -83,6 +83,7 @@ def refresh_all_tracked_urls(task_id: int = 0):
         asyncio.run(service.run(task_id))
     except Exception as exc:
         logger.error("refresh_all_tracked_urls failed: %s", exc)
+        asyncio.run(service.fail(task_id, "Не вдалось поставити оновлення цін у чергу"))
     finally:
         with contextlib.suppress(Exception):
             lock.release()

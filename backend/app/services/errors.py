@@ -24,3 +24,7 @@ class BusyError(ServiceError):
 
 class UnprocessableError(ServiceError):
     status_code = 422
+
+
+class ServiceUnavailableError(ServiceError):
+    status_code = 503

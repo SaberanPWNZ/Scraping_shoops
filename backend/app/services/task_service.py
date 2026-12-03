@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Protocol
@@ -5,10 +6,17 @@ from typing import Protocol
 from app.domain.models.item import ScrapingTask
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.catalog_service import CatalogService, ImportOutcome
-from app.services.errors import BusyError, ConflictError, NotFoundError
+from app.services.errors import (
+    BusyError,
+    ConflictError,
+    NotFoundError,
+    ServiceUnavailableError,
+)
 from app.services.refresh_history import reset_record
 from app.services.scrape_progress import RefreshState
 from app.services.scrape_queue import ScrapeQueue
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -114,6 +122,14 @@ class TaskService:
         await self._uow.commit()
         return state
 
+    async def _close_failed(self, task_id: int, error: str) -> None:
+        task = await self._uow.tasks.get_by_id(task_id)
+        if task:
+            task.status = "failed"
+            task.error_message = error
+            task.completed_at = datetime.now(UTC)
+            await self._uow.commit()
+
     def _require_monitor(self) -> RefreshMonitor:
         if not self._refresh_monitor:
             raise RuntimeError("TaskService needs a refresh monitor for this operation")
@@ -131,7 +147,14 @@ class TaskService:
         )
         await self._uow.commit()
         await self._uow.refresh(task)
-        self._queue.refresh_all(task.id)
+        try:
+            self._queue.refresh_all(task.id)
+        except Exception as exc:
+            logger.error("refresh all: could not reach the task queue: %s", exc)
+            await self._close_failed(task.id, "Черга задач недоступна")
+            raise ServiceUnavailableError(
+                "Не вдалось поставити оновлення цін у чергу, спробуйте пізніше"
+            ) from exc
         return task
 
     async def import_catalog(self, user_id: int) -> tuple[ScrapingTask, ImportSummary]:
@@ -146,7 +169,13 @@ class TaskService:
         await self._uow.commit()
         task_id = task.id
 
-        outcomes = await self._catalog_factory(self._uow).import_all()
+        try:
+            outcomes = await self._catalog_factory(self._uow).import_all()
+        except Exception:
+            logger.exception("catalog import crashed")
+            await self._uow.rollback()
+            await self._close_failed(task_id, "Імпорт перервано через внутрішню помилку")
+            raise
         summary = ImportSummary()
         for outcome in outcomes:
             summary.add(outcome)

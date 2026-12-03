@@ -71,6 +71,7 @@ class RefreshAllService:
             await self._notify_admins(
                 f"❌ <b>Не вдалось запустити масове оновлення</b>\nПомилка: {escape(str(exc))}"
             )
+            await self.fail(task_id, "Не вдалось отримати посилання з бази даних")
             return
 
         jobs = [(self._queue.link, link_id, url) for link_id, url in link_rows]
@@ -98,6 +99,10 @@ class RefreshAllService:
                 f"{escape(reason)}\n"
                 "Ймовірно, завис воркер Celery або втрачено задачі парсингу."
             )
+
+    async def fail(self, task_id: int, reason: str) -> None:
+        if task_id:
+            await self._finish_task(task_id, "failed", error=reason)
 
     async def _reset_overdue(self, previous: RefreshState) -> None:
         self._progress.abandon_refresh()
