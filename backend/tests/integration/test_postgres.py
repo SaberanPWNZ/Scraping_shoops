@@ -24,7 +24,8 @@ from app.domain.models.partner import Partner, PartnerDomain
 from app.domain.models.user import User
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.audit_service import AuditService
-from app.services.catalog_service import CatalogService, SourceDraft
+from app.services.catalog_drafts import SourceDraft
+from app.services.catalog_service import CatalogService
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import EventBus
 from app.services.price_history_service import PriceHistoryMaintenance

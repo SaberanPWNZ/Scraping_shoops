@@ -347,7 +347,7 @@ def _catalog(outcomes):
 
 @pytest.mark.asyncio
 async def testCatalogImportFailsTaskWhenEverySourceFails():
-    from app.services.catalog_service import ImportOutcome
+    from app.services.catalog_drafts import ImportOutcome
 
     uow = FakeUow()
     stored = SimpleNamespace(id=4, status="running", error_message=None)
@@ -397,7 +397,7 @@ async def testQueueRefreshAllClosesTheTaskWhenTheQueueIsDown():
 
 @pytest.mark.asyncio
 async def testCatalogImportAggregatesSourcesAndKeepsPartialFailures():
-    from app.services.catalog_service import ImportOutcome
+    from app.services.catalog_drafts import ImportOutcome
 
     uow = FakeUow()
     stored = SimpleNamespace(id=4, error_message=None)

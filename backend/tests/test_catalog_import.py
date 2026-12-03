@@ -22,7 +22,8 @@ from app.domain.catalog_import import (
 )
 from app.infrastructure.external.google_sheets import build_csv_url
 from app.infrastructure.repositories.item_repository import ItemRepository
-from app.services.catalog_service import CATALOG_IMPORT_LOCK, CatalogService, SourceDraft
+from app.services.catalog_drafts import SourceDraft
+from app.services.catalog_service import CATALOG_IMPORT_LOCK, CatalogService
 from app.services.errors import UnprocessableError
 from tests.fakes import FakeUow
 

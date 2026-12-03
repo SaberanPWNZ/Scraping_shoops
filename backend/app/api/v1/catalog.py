@@ -16,7 +16,8 @@ from app.schemas.catalog import (
     PreviewOut,
     catalog_fields,
 )
-from app.services.catalog_service import CatalogService, SourceDraft
+from app.services.catalog_drafts import SourceDraft
+from app.services.catalog_service import CatalogService
 
 router = APIRouter()
 

@@ -5,7 +5,8 @@ from typing import Protocol
 
 from app.domain.models.item import ScrapingTask
 from app.infrastructure.unit_of_work import UnitOfWork
-from app.services.catalog_service import CatalogService, ImportOutcome
+from app.services.catalog_drafts import ImportOutcome
+from app.services.catalog_service import CatalogService
 from app.services.errors import (
     BusyError,
     ConflictError,

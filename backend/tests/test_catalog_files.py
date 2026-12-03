@@ -7,7 +7,8 @@ import pytest
 
 from app.core.config import settings
 from app.infrastructure.external.table_files import TableFileError, cell_text, read_table_file
-from app.services.catalog_service import CatalogService, SourceDraft, clean_draft
+from app.services.catalog_drafts import SourceDraft, clean_draft
+from app.services.catalog_service import CatalogService
 from app.services.errors import UnprocessableError
 from tests.fakes import FakeUow
 from tests.test_catalog_import import WACOM_MAP, WACOM_TAB, _source
