@@ -12,10 +12,10 @@ async def read_upload(file: UploadFile) -> bytes:
         size += len(chunk)
         if size > limit:
             raise HTTPException(
-                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status.HTTP_413_CONTENT_TOO_LARGE,
                 f"Файл більший за {settings.CATALOG_UPLOAD_MAX_MB} МБ",
             )
         chunks.append(chunk)
     if not size:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Файл порожній")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Файл порожній")
     return b"".join(chunks)

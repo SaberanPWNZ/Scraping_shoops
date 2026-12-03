@@ -30,7 +30,7 @@ def _form_draft(raw: str) -> SourceDraft:
         return _draft(CatalogSourceIn.model_validate_json(raw))
     except ValidationError as exc:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "Некоректні налаштування джерела"
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Некоректні налаштування джерела"
         ) from exc
 
 

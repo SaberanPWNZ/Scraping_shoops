@@ -82,7 +82,8 @@ class ItemRepository(BaseRepository[Item]):
 
     async def device_types(self) -> list[str]:
         result = await self.db.execute(
-            select(distinct(Item.device_type))
+            select(Item.device_type)
+            .distinct()
             .where(Item.device_type.isnot(None))
             .order_by(Item.device_type)
         )

@@ -7,9 +7,9 @@ uvicorn[standard]==0.54.0
 python-multipart==0.0.34
 
 # Database
-sqlalchemy[asyncio]==2.0.25
-asyncpg==0.29.0
-alembic==1.13.1
+sqlalchemy[asyncio]==2.1.9
+asyncpg==0.32.0
+alembic==1.20.1
 
 # Validation
 pydantic==2.14.3

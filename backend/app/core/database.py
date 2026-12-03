@@ -2,7 +2,7 @@ import os
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import declarative_base
-from sqlalchemy.pool import NullPool, QueuePool
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 
@@ -21,7 +21,6 @@ else:
         settings.DATABASE_URL,
         echo=settings.DEBUG,
         future=True,
-        poolclass=QueuePool,
         pool_pre_ping=True,
         pool_size=10,
         max_overflow=20,

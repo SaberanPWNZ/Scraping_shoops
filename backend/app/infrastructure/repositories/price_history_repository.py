@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import and_, delete, distinct, func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.models.item import (
@@ -31,7 +32,7 @@ class ItemPriceHistoryRepository(BaseRepository[ItemPriceHistory]):
             select(ItemPriceHistory, Partner.name)
             .join(Partner, ItemPriceHistory.partner_id == Partner.id)
             .where(ItemPriceHistory.item_id == item_id, ItemPriceHistory.recorded_at < before)
-            .distinct(ItemPriceHistory.partner_id)
+            .ext(distinct_on(ItemPriceHistory.partner_id))
             .order_by(ItemPriceHistory.partner_id, ItemPriceHistory.recorded_at.desc())
         )
         return [tuple(row) for row in result.all()]
