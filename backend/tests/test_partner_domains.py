@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy.dialects import postgresql
@@ -82,6 +82,7 @@ def testNameMatchesDomain(domain, partner, matches):
 @pytest.mark.asyncio
 async def testOwnerQueryPrefersMostSpecificDomain():
     db = AsyncMock()
+    db.execute.return_value = MagicMock()
     await PartnerDomainRepository(db).owner_of(["m.shop.ua", "shop.ua"])
 
     sql = str(db.execute.await_args.args[0].compile(dialect=postgresql.dialect()))

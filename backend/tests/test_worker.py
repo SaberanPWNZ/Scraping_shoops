@@ -320,9 +320,13 @@ def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
     from app.services.scraping.rate_limiter import DomainRateLimitedError
     from app.tasks.worker import scrape_item_link
 
+    def rate_limited(coroutine):
+        coroutine.close()
+        raise DomainRateLimitedError("busy")
+
     with (
         patch("app.tasks.worker.ScrapeProgress") as progress,
-        patch("app.tasks.worker.asyncio.run", side_effect=DomainRateLimitedError("busy")),
+        patch("app.tasks.worker.asyncio.run", side_effect=rate_limited),
         patch.object(scrape_item_link, "apply_async") as mock_requeue,
         patch.object(scrape_item_link, "retry") as mock_retry,
     ):
