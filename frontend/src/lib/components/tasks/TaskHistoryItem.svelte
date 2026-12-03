@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Task } from '#lib/api/tasks.ts';
   import { formatDateTime } from '#lib/format.ts';
+  import { taskStatus } from '#lib/tasks.ts';
 
   interface Props {
     task: Task;
@@ -16,14 +17,7 @@
     onDelete
   }: Props = $props();
 
-  const STATUS: Record<string, { label: string; badge: string; ring: string }> = {
-    completed: { label: 'Завершено', badge: 'bg-emerald-900/60 text-emerald-300', ring: 'ring-2 ring-emerald-500' },
-    running: { label: 'Виконується', badge: 'bg-blue-900/60 text-blue-300', ring: 'ring-2 ring-blue-400' },
-    failed: { label: 'Помилка', badge: 'bg-red-900/60 text-red-300', ring: 'ring-2 ring-red-400' },
-    pending: { label: 'Очікує', badge: 'bg-yellow-900/60 text-yellow-300', ring: 'ring-2 ring-yellow-400' },
-  };
-
-  let s = $derived(STATUS[task.status] ?? STATUS.pending);
+  let s = $derived(taskStatus(task.status));
 </script>
 
 <div class="rounded-lg border border-slate-700 overflow-hidden {s.ring}">
@@ -32,7 +26,7 @@
       <p class="font-medium text-slate-100 text-sm truncate">{task.name}</p>
       <p class="text-xs text-slate-500 mt-0.5">{formatDateTime(task.created_at)} → {formatDateTime(task.completed_at)}</p>
       {#if task.error_message}
-        <p class="text-xs text-red-400 mt-0.5 truncate">{task.error_message}</p>
+        <p class="text-xs mt-0.5 truncate {s.note}">{task.error_message}</p>
       {/if}
     </div>
     <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {s.badge}">

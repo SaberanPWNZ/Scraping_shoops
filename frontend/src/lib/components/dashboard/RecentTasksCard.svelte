@@ -2,6 +2,7 @@
   import { tasksStore } from '#lib/stores/tasks.ts';
   import Card from '#lib/components/ui/Card.svelte';
   import Skeleton from '#lib/components/ui/Skeleton.svelte';
+  import { taskStatus } from '#lib/tasks.ts';
 </script>
 
 <Card title="Останні завдання">
@@ -21,8 +22,8 @@
             <p class="text-sm text-slate-200 font-medium">{task.name ?? 'Завдання'}</p>
             <p class="text-xs text-slate-500 mt-0.5">{new Date(task.created_at).toLocaleDateString('uk-UA')}</p>
           </div>
-          <span class="text-xs px-2 py-0.5 rounded-full font-medium {task.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-400' : task.status === 'FAILURE' ? 'bg-red-500/10 text-red-400' : 'bg-violet-500/10 text-violet-400'}">
-            {task.status}
+          <span class="text-xs px-2 py-0.5 rounded-full font-medium {taskStatus(task.status).badge}">
+            {taskStatus(task.status).label}
           </span>
         </div>
       {/each}

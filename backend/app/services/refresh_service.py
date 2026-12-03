@@ -90,7 +90,7 @@ class RefreshAllService:
     async def skip(self, task_id: int, reason: str) -> None:
         logger.info("refresh all: skipped — %s", reason)
         if task_id:
-            await self._finish_task(task_id, "failed", error=reason)
+            await self._finish_task(task_id, "skipped", error=reason)
         skips = self._progress.record_refresh_skip()
         if skips == settings.REFRESH_SKIP_ALERT_AFTER:
             await self._notify_admins(

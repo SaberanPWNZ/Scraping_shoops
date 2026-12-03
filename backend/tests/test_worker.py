@@ -392,7 +392,7 @@ async def testRefreshAllSkipsWhileThePreviousRunIsUnfinished():
 
     progress.start.assert_not_called()
     queue.link.assert_not_called()
-    assert task.status == "failed" and task.completed_at is not None
+    assert task.status == "skipped" and task.completed_at is not None
     assert task.error_message == "Попереднє оновлення цін ще триває: 4 / 10"
 
 

@@ -91,3 +91,37 @@ test('admin can ask to reset a stuck price refresh and sees why it was refused',
 	expect((await reset).status()).toBe(400);
 	await expect(page.getByText('Немає незавершеного планового оновлення цін')).toBeVisible();
 });
+
+test('a reset refresh shows up in the task history right away', async ({ page }) => {
+	let progress = { total: 10, done: 4, active: true, started_at: null, auto_reset_at: null };
+	let history: object[] = [];
+	await page.route('**/api/v1/tasks/scrape-progress', (route) => route.fulfill({ json: progress }));
+	await page.route(/\/api\/v1\/tasks\/?(\?.*)?$/, (route) => route.fulfill({ json: history }));
+	await page.route('**/api/v1/tasks/refresh/reset', (route) => {
+		const now = new Date().toISOString();
+		progress = { ...progress, active: false };
+		history = [
+			{
+				id: 1,
+				name: 'Скидання завислого оновлення цін',
+				url: 'refresh-reset',
+				status: 'reset',
+				items_found: 4,
+				error_message: `Скинуто вручну (${ADMIN}): тривав 40 хв, оброблено 4 / 10`,
+				details_json: null,
+				created_at: now,
+				completed_at: now,
+			},
+		];
+		return route.fulfill({ json: { total: 10, done: 4, active: false, started_at: null, auto_reset_at: null } });
+	});
+
+	await page.goto('/tasks');
+	page.once('dialog', (dialog) => void dialog.accept());
+	await page.getByRole('button', { name: 'Скинути завислий запуск' }).click();
+
+	await expect(page.getByText('Скидання завислого оновлення цін')).toBeVisible();
+	await expect(page.getByText('тривав 40 хв, оброблено 4 / 10')).toBeVisible();
+	await expect(page.getByText('Скинуто', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Скинути завислий запуск' })).toHaveCount(0);
+});

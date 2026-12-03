@@ -179,7 +179,7 @@ class ScrapingTask(Base):
     url = Column(String(500), nullable=False)
     status = Column(
         String(20), default="pending", nullable=False
-    )  # pending, running, completed, failed, reset
+    )  # pending, running, completed, failed, skipped, reset
     created_by_id = Column(Integer, ForeignKey("users_user.id", ondelete="CASCADE"), nullable=True)
     items_found = Column(Integer, default=0, nullable=False)
     error_message = Column(Text, nullable=True)
