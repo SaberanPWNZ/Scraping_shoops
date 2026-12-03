@@ -26,6 +26,11 @@ class PricePoint(NamedTuple):
     recorded_at: datetime
 
 
+class QueuedRun(NamedTuple):
+    queued: int
+    run_id: str
+
+
 class ProgressCounter(Protocol):
     def start(self, total: int) -> str: ...
 
@@ -206,17 +211,19 @@ class ItemService:
         await self._uow.commit()
         return len(link_ids)
 
-    async def queue_all(self, user_id: int) -> int:
+    async def queue_all(self, user_id: int) -> QueuedRun:
         link_ids = await self._uow.links.active_ids()
         run_id = self._progress.start(len(link_ids))
         name = "Оновити всі ціни партнерів"
-        return await self._queue_links(link_ids, name, "all-links", user_id, run_id)
+        queued = await self._queue_links(link_ids, name, "all-links", user_id, run_id)
+        return QueuedRun(queued, run_id)
 
-    async def queue_items(self, item_ids: builtins.list[int], user_id: int) -> int:
+    async def queue_items(self, item_ids: builtins.list[int], user_id: int) -> QueuedRun:
         link_ids = await self._uow.links.active_ids(item_ids)
         run_id = self._progress.start(len(link_ids))
         name = f"Bulk: оновити ціни {len(item_ids)} товарів"
-        return await self._queue_links(link_ids, name, "bulk-scrape", user_id, run_id)
+        queued = await self._queue_links(link_ids, name, "bulk-scrape", user_id, run_id)
+        return QueuedRun(queued, run_id)
 
     async def queue_item(self, item_id: int, user_id: int) -> int:
         item = await self.get(item_id)

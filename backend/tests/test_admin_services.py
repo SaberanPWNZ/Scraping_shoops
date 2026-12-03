@@ -11,8 +11,9 @@ from sqlalchemy.dialects import postgresql
 from app.domain.audit import AuditFilter
 from app.infrastructure.repositories.audit_repository import AuditLogRepository
 from app.services.audit_service import AuditService
-from app.services.errors import ConflictError, NotFoundError
+from app.services.errors import BusyError, ConflictError, NotFoundError
 from app.services.ip_block_service import IPBlockService
+from app.services.scrape_progress import RefreshState
 from app.services.task_service import TaskService
 from app.services.webhook_service import WebhookService
 from tests.fakes import FakeUow
@@ -251,9 +252,53 @@ async def testQueueRefreshAllCommitsTaskBeforeQueueing():
     uow.refresh = AsyncMock(side_effect=assignId)
     queue = RecordingQueue()
 
-    task = await TaskService(uow, queue).queue_refresh_all(user_id=1)
+    idle = SimpleNamespace(refresh_progress=lambda: RefreshState(3, 3, False))
+    task = await TaskService(uow, queue, refresh_monitor=idle).queue_refresh_all(user_id=1)
 
     assert task.status == "running" and queue.refreshes == [31]
+
+
+class _Monitor:
+    def __init__(self, state):
+        self.state, self.abandoned = state, False
+
+    def refresh_progress(self):
+        return self.state
+
+    def abandon_refresh(self):
+        self.abandoned = True
+
+
+def testStuckRefreshIsReset():
+    monitor = _Monitor(RefreshState(10, 4, False))
+
+    state = TaskService(FakeUow(), RecordingQueue(), refresh_monitor=monitor).reset_stuck_refresh()
+
+    assert monitor.abandoned and (state.total, state.done) == (10, 4)
+
+
+@pytest.mark.parametrize(
+    ("state", "error"),
+    [(RefreshState(10, 4, True), BusyError), (RefreshState(10, 10, False), ConflictError)],
+)
+def testRefreshIsNotResetWhileQueueingOrWhenNothingIsStuck(state, error):
+    monitor = _Monitor(state)
+
+    with pytest.raises(error):
+        TaskService(FakeUow(), RecordingQueue(), refresh_monitor=monitor).reset_stuck_refresh()
+
+    assert not monitor.abandoned
+
+
+@pytest.mark.asyncio
+async def testQueueRefreshAllIsRefusedWhileARefreshIsRunning():
+    uow, queue = FakeUow(), RecordingQueue()
+    busy = SimpleNamespace(refresh_progress=lambda: RefreshState(10, 4, False))
+
+    with pytest.raises(BusyError, match="4 / 10"):
+        await TaskService(uow, queue, refresh_monitor=busy).queue_refresh_all(user_id=1)
+
+    assert queue.refreshes == [] and uow.commit.await_count == 0
 
 
 def _catalog(outcomes):

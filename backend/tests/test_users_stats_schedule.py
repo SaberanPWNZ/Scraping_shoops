@@ -5,10 +5,12 @@ import pytest
 from celery.schedules import crontab
 from sqlalchemy.dialects import postgresql
 
+from app.core.config import settings
 from app.infrastructure.repositories.item_price_repository import ItemPriceRepository
 from app.infrastructure.repositories.item_repository import ItemRepository
 from app.schemas.user import UserCreate, UserUpdate
 from app.services.errors import ConflictError, NotFoundError
+from app.services.scrape_progress import RefreshState
 from app.services.stats_service import StatsService
 from app.services.user_service import UserService
 from app.tasks.schedule import beat_overview, describe
@@ -236,3 +238,83 @@ async def testBotExcelHasAllThreeSheets():
     assert wb.sheetnames == ["Демпінг", "Вище РРЦ", "Некоректна наявність"]
     assert [c.value for c in wb["Демпінг"][2]] == ["Shop", "A1", "Wacom", 90, 100, -10]
     assert [c.value for c in wb["Некоректна наявність"][2]] == ["Shop", "A1", "Wacom", "ні"]
+
+
+def testScheduleReportsARunningRefreshAndSkippedRuns():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.current_user import get_current_user
+    from app.api.deps import get_task_service
+    from app.api.v1 import tasks
+    from app.services.scrape_progress import RefreshState
+    from app.services.task_service import PriceCheckStatus
+
+    app = FastAPI()
+    app.include_router(tasks.router, prefix="/tasks")
+    app.dependency_overrides[get_current_user] = lambda: object()
+    status = PriceCheckStatus(5, None, None, None)
+    app.dependency_overrides[get_task_service] = lambda: SimpleNamespace(
+        price_check_status=AsyncMock(return_value=status)
+    )
+    progress = SimpleNamespace(
+        refresh_progress=lambda: RefreshState(10, 4, queueing=False), refresh_skips=lambda: 2
+    )
+
+    with patch.object(tasks, "RedisScrapeProgress", return_value=progress):
+        body = TestClient(app).get("/tasks/schedule").json()
+
+    assert body["beat_active"] is False
+    assert body["refresh_skips"] == 2
+    assert body["total_links"] == 5
+
+
+def testOnlyASuperuserMayResetAStuckRefresh():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.current_user import get_current_user
+    from app.api.deps import get_task_service
+    from app.api.v1 import tasks
+
+    app = FastAPI()
+    app.include_router(tasks.router, prefix="/tasks")
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        is_superuser=False, is_staff=True
+    )
+    service = SimpleNamespace(reset_stuck_refresh=MagicMock())
+    app.dependency_overrides[get_task_service] = lambda: service
+
+    assert TestClient(app).post("/tasks/refresh/reset").status_code == 403
+    service.reset_stuck_refresh.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("state", "started", "reset"),
+    [
+        (RefreshState(10, 4, False, started_at=0.0), None, None),
+        (RefreshState(10, 10, False, started_at=1800.0), None, None),
+        (
+            RefreshState(10, 4, False, started_at=1800.0),
+            "1970-01-01T00:30:00Z",
+            "1970-01-01T02:00:00Z",
+        ),
+    ],
+)
+def testRefreshProgressShowsWhenAStuckRunWillBeReset(monkeypatch, state, started, reset):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.current_user import get_current_user
+    from app.api.v1 import tasks
+
+    monkeypatch.setattr(settings, "REFRESH_MAX_RUN_SECONDS", 5400)
+    app = FastAPI()
+    app.include_router(tasks.router, prefix="/tasks")
+    app.dependency_overrides[get_current_user] = lambda: object()
+    progress = SimpleNamespace(refresh_progress=lambda: state)
+
+    with patch.object(tasks, "RedisScrapeProgress", return_value=progress):
+        body = TestClient(app).get("/tasks/scrape-progress").json()
+
+    assert (body["started_at"], body["auto_reset_at"]) == (started, reset)

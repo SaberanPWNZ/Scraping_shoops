@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications import telegram
 from app.services.notifications.bus import EventBus
+from app.services.scrape_progress import RefreshState
 from app.services.scraping.models import FailureKind, FetchFailure, ScrapedProduct
 from app.tasks.worker import ScrapeEmptyError
 from tests.fakes import FakeScraper, FakeUow
@@ -320,16 +321,34 @@ def testScrapeLinkRateLimitedIsRequeuedWithoutFailure():
     from app.tasks.worker import scrape_item_link
 
     with (
+        patch("app.tasks.worker.ScrapeProgress") as progress,
         patch("app.tasks.worker.asyncio.run", side_effect=DomainRateLimitedError("busy")),
         patch.object(scrape_item_link, "apply_async") as mock_requeue,
         patch.object(scrape_item_link, "retry") as mock_retry,
     ):
+        progress.return_value.is_abandoned.return_value = False
         scrape_item_link.run(7, run_id="run-1")
 
     mock_requeue.assert_called_once()
     assert mock_requeue.call_args.kwargs["args"] == [7]
     assert mock_requeue.call_args.kwargs["kwargs"] == {"run_id": "run-1"}
     mock_retry.assert_not_called()
+    progress.return_value.increment.assert_not_called()
+
+
+def testScrapeLinkOfAResetRunIsDropped():
+    from app.tasks.worker import scrape_item_link
+
+    with (
+        patch("app.tasks.worker.ScrapeProgress") as progress,
+        patch("app.tasks.worker.asyncio.run") as mock_run,
+    ):
+        progress.return_value.is_abandoned.return_value = True
+        scrape_item_link.run(7, run_id="run-1")
+
+    progress.return_value.is_abandoned.assert_called_once_with("run-1")
+    mock_run.assert_not_called()
+    progress.return_value.increment.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -341,14 +360,125 @@ async def testRefreshAllQueuesEveryActiveLinkInOneRun():
         return_value=[(10, "https://shop.com/a"), (11, "https://other.ua/b")]
     )
     queue = MagicMock()
-    progress = MagicMock(start=MagicMock(return_value="run-9"))
+    progress = MagicMock(
+        start=MagicMock(return_value="run-9"),
+        refresh_progress=MagicMock(return_value=RefreshState(5, 5, queueing=True)),
+    )
 
     await RefreshAllService(queue, progress, uow_factory=uow.factory()).run()
 
     assert sorted(c.args for c in queue.link.call_args_list) == [(10,), (11,)]
-    progress.start.assert_called_once_with(2)
+    progress.start.assert_called_once_with(2, scheduled_refresh=True)
     for call in queue.link.call_args_list:
         assert call.kwargs["run_id"] == "run-9"
+
+
+@pytest.mark.asyncio
+async def testRefreshAllSkipsWhileThePreviousRunIsUnfinished():
+    from app.services.refresh_service import RefreshAllService
+
+    uow = FakeUow()
+    task = SimpleNamespace(status="running", items_found=0, error_message=None, completed_at=None)
+    uow.tasks.get_by_id = AsyncMock(return_value=task)
+    queue = MagicMock()
+    progress = MagicMock(
+        refresh_progress=MagicMock(return_value=RefreshState(10, 4, True)),
+        record_refresh_skip=MagicMock(return_value=1),
+    )
+
+    await RefreshAllService(
+        queue, progress, uow_factory=uow.factory(), notify_admins=AsyncMock()
+    ).run(task_id=5)
+
+    progress.start.assert_not_called()
+    queue.link.assert_not_called()
+    assert task.status == "failed" and task.completed_at is not None
+    assert task.error_message == "Попереднє оновлення цін ще триває: 4 / 10"
+
+
+@pytest.mark.asyncio
+async def testOverdueRefreshIsResetAndANewOneStarts(monkeypatch):
+    from app.services.refresh_service import RefreshAllService
+
+    monkeypatch.setattr(settings, "REFRESH_MAX_RUN_SECONDS", 5400)
+    uow = FakeUow()
+    uow.links.active_ids_and_urls = AsyncMock(return_value=[(10, "https://shop.com/a")])
+    queue = MagicMock()
+    progress = MagicMock(
+        start=MagicMock(return_value="run-2"),
+        refresh_progress=MagicMock(return_value=RefreshState(10, 4, False, started_at=1000.0)),
+    )
+    notify = AsyncMock()
+
+    await RefreshAllService(
+        queue,
+        progress,
+        uow_factory=uow.factory(),
+        notify_admins=notify,
+        clock=lambda: 1000.0 + 5460,
+    ).run()
+
+    progress.abandon_refresh.assert_called_once()
+    progress.record_refresh_skip.assert_not_called()
+    progress.start.assert_called_once_with(1, scheduled_refresh=True)
+    message = notify.await_args.args[0]
+    assert "скинуто автоматично" in message and "91 хв" in message and "4 / 10" in message
+
+
+@pytest.mark.asyncio
+async def testRefreshWithinTheTimeLimitIsNotReset(monkeypatch):
+    from app.services.refresh_service import RefreshAllService
+
+    monkeypatch.setattr(settings, "REFRESH_MAX_RUN_SECONDS", 5400)
+    progress = MagicMock(
+        refresh_progress=MagicMock(return_value=RefreshState(10, 4, False, started_at=1000.0)),
+        record_refresh_skip=MagicMock(return_value=1),
+    )
+
+    await RefreshAllService(
+        MagicMock(), progress, notify_admins=AsyncMock(), clock=lambda: 1000.0 + 3600
+    ).run()
+
+    progress.abandon_refresh.assert_not_called()
+    progress.start.assert_not_called()
+    progress.record_refresh_skip.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def testAdminsAreAlertedOnceWhenRefreshesKeepBeingSkipped(monkeypatch):
+    from app.services.refresh_service import RefreshAllService
+
+    monkeypatch.setattr(settings, "REFRESH_SKIP_ALERT_AFTER", 3)
+    progress = MagicMock(
+        refresh_progress=MagicMock(return_value=RefreshState(10, 4, True)),
+        record_refresh_skip=MagicMock(side_effect=[1, 2, 3, 4, 5]),
+    )
+    notify = AsyncMock()
+    service = RefreshAllService(MagicMock(), progress, notify_admins=notify)
+
+    for _ in range(5):
+        await service.run()
+
+    notify.assert_awaited_once()
+    message = notify.await_args.args[0]
+    assert "пропущено поспіль: 3" in message and "4 / 10" in message
+
+
+def testRefreshWorkerMarksTaskWhenAnotherRunHoldsTheLock():
+    from app.tasks import worker
+
+    lock = MagicMock(acquire=MagicMock(return_value=False))
+    redis = MagicMock(lock=MagicMock(return_value=lock))
+    with (
+        patch.object(worker, "get_redis", return_value=redis),
+        patch.object(worker.RefreshAllService, "skip", new_callable=AsyncMock) as skip,
+        patch.object(worker.RefreshAllService, "run", new_callable=AsyncMock) as run,
+    ):
+        worker.refresh_all_tracked_urls(task_id=8)
+
+    skip.assert_awaited_once_with(8, "Попереднє оновлення цін ще ставиться в чергу")
+    run.assert_not_called()
+    lock.release.assert_not_called()
 
 
 @pytest.mark.asyncio

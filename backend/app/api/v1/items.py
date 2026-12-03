@@ -1,14 +1,14 @@
 import asyncio
-import json
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import StreamingResponse
 
-from app.api.current_user import get_current_staff_user, get_current_user
+from app.api.current_user import get_current_staff_user, get_current_user, get_current_user_id
 from app.api.deps import get_item_service
 from app.api.responses import csv_download
-from app.core.security import decode_token, verify_token_type
+from app.core.config import settings
 from app.domain.models.user import User
+from app.schemas.common import QueuedOut, QueuedRunOut
 from app.schemas.item import (
     BulkScrapeIn,
     DumpingRowOut,
@@ -24,7 +24,12 @@ from app.schemas.item import (
 from app.services import exports
 from app.services.errors import ConflictError
 from app.services.item_service import ItemService
-from app.services.scrape_progress import ScrapeProgress
+from app.services.scrape_progress import (
+    RUN_ID_PATTERN,
+    ScrapeProgress,
+    StreamLimits,
+    progress_events,
+)
 
 router = APIRouter()
 
@@ -74,7 +79,7 @@ async def dumping_csv(
     return csv_download(exports.dumping_csv(await service.dumping()), "dumping")
 
 
-@router.get("/dumping-report")
+@router.get("/dumping-report", response_model=list[DumpingRowOut])
 async def dumping_report(
     current_user: User = Depends(get_current_user),
     service: ItemService = Depends(get_item_service),
@@ -82,15 +87,15 @@ async def dumping_report(
     return [DumpingRowOut.from_row(row) for row in await service.dumping()]
 
 
-@router.post("/scrape-all", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/scrape-all", response_model=QueuedRunOut, status_code=status.HTTP_202_ACCEPTED)
 async def scrape_all_items(
     current_user: User = Depends(get_current_user),
     service: ItemService = Depends(get_item_service),
 ):
-    return {"queued": await service.queue_all(current_user.id)}
+    return (await service.queue_all(current_user.id))._asdict()
 
 
-@router.post("/scrape-bulk", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/scrape-bulk", response_model=QueuedRunOut, status_code=status.HTTP_202_ACCEPTED)
 async def scrape_bulk_items(
     payload: BulkScrapeIn,
     current_user: User = Depends(get_current_user),
@@ -98,31 +103,21 @@ async def scrape_bulk_items(
 ):
     if not payload.item_ids:
         raise ConflictError("item_ids required")
-    return {"queued": await service.queue_items(payload.item_ids, current_user.id)}
+    return (await service.queue_items(payload.item_ids, current_user.id))._asdict()
 
 
-@router.get("/scrape-progress")
-async def scrape_progress_sse(token: str = Query(...)):
-    try:
-        verify_token_type(decode_token(token), "access")
-    except Exception as exc:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token") from exc
-
+@router.get("/scrape-progress", dependencies=[Depends(get_current_user_id)])
+async def scrape_progress_sse(run_id: str | None = Query(None, pattern=RUN_ID_PATTERN)):
     progress = ScrapeProgress()
-
-    async def event_stream():
-        prev_done = -1
-        while True:
-            total, done = progress.read()
-            if done != prev_done:
-                prev_done = done
-                yield f"data: {json.dumps({'total': total, 'done': done})}\n\n"
-            if total > 0 and done >= total:
-                break
-            await asyncio.sleep(2)
+    limits = StreamLimits(
+        poll_seconds=settings.SCRAPE_PROGRESS_POLL_SECONDS,
+        keepalive_seconds=settings.SCRAPE_PROGRESS_KEEPALIVE_SECONDS,
+        idle_seconds=settings.SCRAPE_PROGRESS_IDLE_SECONDS,
+        stall_seconds=settings.SCRAPE_PROGRESS_STALL_SECONDS,
+    )
 
     return StreamingResponse(
-        event_stream(),
+        progress_events(lambda: asyncio.to_thread(progress.read, run_id), limits),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -180,7 +175,7 @@ async def get_price_insights(
     return PriceInsightsOut(partners=[PartnerInsight(**i) for i in insights])
 
 
-@router.post("/{item_id}/scrape", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/{item_id}/scrape", response_model=QueuedOut, status_code=status.HTTP_202_ACCEPTED)
 async def scrape_item_links(
     item_id: int,
     current_user: User = Depends(get_current_user),

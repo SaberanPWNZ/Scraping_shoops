@@ -35,6 +35,9 @@ def _run_scrape(
     run_id: str | None,
     scrape: Callable[[bool], Awaitable[None]],
 ) -> None:
+    if ScrapeProgress().is_abandoned(run_id):
+        logger.info("%s id=%s skipped: run %s was reset", task.name, obj_id, run_id)
+        return
     final_attempt = task.request.retries >= task.max_retries
     try:
         asyncio.run(scrape(final_attempt))
@@ -72,11 +75,12 @@ def scrape_item_link(self, link_id: int, run_id=None):
 @celery_app.task(name="app.tasks.worker.refresh_all_tracked_urls")
 def refresh_all_tracked_urls(task_id: int = 0):
     lock = get_redis().lock(REFRESH_LOCK_KEY, timeout=3600, blocking=False)
+    service = RefreshAllService(CeleryScrapeQueue())
     if not lock.acquire(blocking=False):
-        logger.info("refresh_all_tracked_urls: skipped — previous run still active")
+        asyncio.run(service.skip(task_id, "Попереднє оновлення цін ще ставиться в чергу"))
         return
     try:
-        asyncio.run(RefreshAllService(CeleryScrapeQueue()).run(task_id))
+        asyncio.run(service.run(task_id))
     except Exception as exc:
         logger.error("refresh_all_tracked_urls failed: %s", exc)
     finally:

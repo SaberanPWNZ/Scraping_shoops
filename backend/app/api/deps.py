@@ -57,7 +57,7 @@ async def get_item_service(
 async def get_task_service(
     uow: UnitOfWork = Depends(get_uow), queue: ScrapeQueue = Depends(get_scrape_queue)
 ) -> TaskService:
-    return TaskService(uow, queue)
+    return TaskService(uow, queue, refresh_monitor=ScrapeProgress())
 
 
 async def get_webhook_service(uow: UnitOfWork = Depends(get_uow)) -> WebhookService:

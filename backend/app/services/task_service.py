@@ -1,10 +1,12 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Protocol
 
 from app.domain.models.item import ScrapingTask
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.catalog_service import CatalogService, ImportOutcome
-from app.services.errors import ConflictError, NotFoundError
+from app.services.errors import BusyError, ConflictError, NotFoundError
+from app.services.scrape_progress import RefreshState
 from app.services.scrape_queue import ScrapeQueue
 
 
@@ -48,11 +50,24 @@ class ImportSummary:
         self.items_skipped.extend(outcome.items_skipped)
 
 
+class RefreshMonitor(Protocol):
+    def refresh_progress(self) -> RefreshState: ...
+
+    def abandon_refresh(self) -> None: ...
+
+
 class TaskService:
-    def __init__(self, uow: UnitOfWork, queue: ScrapeQueue, catalog_factory=CatalogService):
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        queue: ScrapeQueue,
+        catalog_factory=CatalogService,
+        refresh_monitor: RefreshMonitor | None = None,
+    ):
         self._uow = uow
         self._queue = queue
         self._catalog_factory = catalog_factory
+        self._refresh_monitor = refresh_monitor
 
     async def list(self, skip: int, limit: int) -> list[ScrapingTask]:
         return await self._uow.tasks.recent(skip, limit)
@@ -84,7 +99,26 @@ class TaskService:
                 oldest_link = OldestLink(item_name, partner_name, url or "", oldest)
         return PriceCheckStatus(total_links, latest, oldest, oldest_link)
 
+    def reset_stuck_refresh(self) -> RefreshState:
+        monitor = self._require_monitor()
+        state = monitor.refresh_progress()
+        if state.queueing:
+            raise BusyError("Оновлення цін саме ставиться в чергу, спробуйте за хвилину")
+        if not state.unfinished:
+            raise ConflictError("Немає незавершеного планового оновлення цін")
+        monitor.abandon_refresh()
+        return state
+
+    def _require_monitor(self) -> RefreshMonitor:
+        if not self._refresh_monitor:
+            raise RuntimeError("TaskService needs a refresh monitor for this operation")
+        return self._refresh_monitor
+
     async def queue_refresh_all(self, user_id: int) -> ScrapingTask:
+        if self._refresh_monitor:
+            state = self._refresh_monitor.refresh_progress()
+            if state.active:
+                raise BusyError(state.describe())
         task = self._uow.tasks.add(
             ScrapingTask(
                 name="Scrape all tracked URLs", url="all", status="running", created_by_id=user_id

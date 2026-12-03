@@ -93,7 +93,7 @@ async def testQueueAllStartsProgressQueuesAndLogsTask():
     uow.links.active_ids = AsyncMock(return_value=[3, 4, 5])
     queue, progress = RecordingQueue(), RecordingProgress()
 
-    assert await ItemService(uow, queue, progress).queue_all(user_id=7) == 3
+    assert await ItemService(uow, queue, progress).queue_all(user_id=7) == (3, "run-1")
 
     assert progress.started == [3]
     assert queue.links == [3, 4, 5]
@@ -156,9 +156,29 @@ def testItemsStaticRoutesAreNotShadowedByItemId():
     app = FastAPI()
     app.include_router(items.router, prefix="/items")
 
-    response = TestClient(app).get("/items/scrape-progress?token=bad")
+    client = TestClient(app)
+    bad_header = {"Authorization": "Bearer bad"}
 
-    assert response.status_code == 401
+    assert client.get("/items/scrape-progress", headers=bad_header).status_code == 401
+    assert client.get("/items/scrape-progress?token=bad").status_code == 401
+
+
+def testProgressRejectsMalformedRunId():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.current_user import get_current_user, get_current_user_id
+    from app.api.v1 import items, tasks
+
+    app = FastAPI()
+    app.include_router(items.router, prefix="/items")
+    app.include_router(tasks.router, prefix="/tasks")
+    app.dependency_overrides[get_current_user_id] = lambda: 1
+    app.dependency_overrides[get_current_user] = lambda: object()
+    client = TestClient(app)
+
+    for path in ("/items/scrape-progress", "/tasks/scrape-progress"):
+        assert client.get(f"{path}?run_id=scrape_progress:current").status_code == 422
 
 
 class _FakeRedis:
@@ -176,6 +196,11 @@ class _FakeRedis:
 
     def incr(self, key):
         self.store[key] = str(int(self.store.get(key, 0)) + 1)
+        return int(self.store[key])
+
+    def delete(self, *keys):
+        for key in keys:
+            self.store.pop(key, None)
 
     def expire(self, key, seconds):
         self.ttl[key] = seconds
@@ -185,6 +210,9 @@ class _FakeRedis:
 
     def mget(self, *keys):
         return [self.store.get(k) for k in keys]
+
+    def exists(self, key):
+        return int(key in self.store)
 
     def close(self):
         pass
@@ -203,7 +231,90 @@ def testScrapeProgressCountsOnlyTasksOfTheCurrentRun():
 
     assert first != second
     assert progress.read() == (3, 1)
+    assert progress.read(first) == (5, 2)
+    assert progress.read(second) == (3, 1)
+    assert progress.read("f" * 32) == (0, 0)
     assert all(ttl == 7200 for ttl in redis.ttl.values())
+
+
+def testRefreshProgressIgnoresManualRunsAndStaysActiveUntilDone():
+    redis = _FakeRedis()
+    progress = ScrapeProgress(lambda: redis)
+    assert not progress.refresh_progress().active
+
+    refresh = progress.start(2, scheduled_refresh=True)
+    manual = progress.start(7)
+    progress.increment(manual)
+    progress.increment(refresh)
+
+    assert progress.read() == (7, 1)
+    state = progress.refresh_progress()
+    assert (state.total, state.done, state.unfinished, state.active) == (2, 1, True, True)
+
+    progress.increment(refresh)
+    assert not progress.refresh_progress().active
+
+
+def testRefreshSkipsAreCountedUntilTheNextScheduledRunStarts():
+    redis = _FakeRedis()
+    progress = ScrapeProgress(lambda: redis)
+
+    assert [progress.record_refresh_skip() for _ in range(2)] == [1, 2]
+    assert redis.ttl["scrape_progress:refresh_skips"] == 24 * 3600
+
+    progress.start(3)
+    assert progress.record_refresh_skip() == 3
+
+    assert progress.refresh_skips() == 3
+    progress.start(3, scheduled_refresh=True)
+    assert progress.refresh_skips() == 0
+    assert progress.record_refresh_skip() == 1
+
+
+def testAbandonedRefreshNoLongerBlocksTheNextOne():
+    redis = _FakeRedis()
+    progress = ScrapeProgress(lambda: redis)
+    run_id = progress.start(4, scheduled_refresh=True)
+    other = progress.start(2)
+    progress.record_refresh_skip()
+
+    progress.abandon_refresh()
+
+    assert not progress.refresh_progress().active
+    assert progress.refresh_skips() == 0
+    assert progress.is_abandoned(run_id)
+    assert not progress.is_abandoned(other)
+    assert not progress.is_abandoned(None)
+    assert redis.ttl[f"scrape_progress:{run_id}:abandoned"] == 7200
+
+
+def testRefreshRunRemembersWhenItStarted():
+    redis = _FakeRedis()
+    progress = ScrapeProgress(lambda: redis, clock=lambda: 1234.5)
+    progress.start(4, scheduled_refresh=True)
+
+    state = progress.refresh_progress()
+    assert state.started_at == 1234.5
+    assert state.overdue(1234.5 + 60, 60)
+    assert not state.overdue(1234.5 + 59, 60)
+
+    progress.abandon_refresh()
+    assert progress.refresh_progress().started_at == 0
+
+
+def testRunWithUnknownStartIsNeverOverdue():
+    from app.services.scrape_progress import RefreshState
+
+    assert not RefreshState(10, 4, False).overdue(10**10, 60)
+    assert not RefreshState(10, 10, False, started_at=1.0).overdue(10**10, 60)
+
+
+def testRefreshIsActiveWhileItsLinksAreBeingQueued():
+    redis = _FakeRedis()
+    redis.store["refresh_all_lock"] = "token"
+
+    state = ScrapeProgress(lambda: redis).refresh_progress()
+    assert state.active and not state.unfinished
 
 
 def testIncrementAfterExpiryKeepsTtl():
@@ -222,6 +333,10 @@ def testScrapeProgressReadsZerosWithoutRedis():
         raise ConnectionError("down")
 
     assert ScrapeProgress(broken).read() == (0, 0)
+    assert not ScrapeProgress(broken).refresh_progress().active
+    assert ScrapeProgress(broken).record_refresh_skip() == 0
+    assert ScrapeProgress(broken).refresh_skips() == 0
+    assert not ScrapeProgress(broken).is_abandoned("run")
     ScrapeProgress(broken).increment("run")
 
 

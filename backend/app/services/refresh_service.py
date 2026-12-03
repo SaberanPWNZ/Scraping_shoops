@@ -1,5 +1,6 @@
 import logging
 import random
+import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -8,7 +9,7 @@ from html import escape
 from app.core.config import settings
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.notifications.telegram import send_admins
-from app.services.scrape_progress import ScrapeProgress
+from app.services.scrape_progress import RefreshState, ScrapeProgress
 from app.services.scrape_queue import ScrapeQueue
 from app.services.scraping.rate_limiter import domain_of
 
@@ -46,13 +47,21 @@ class RefreshAllService:
         progress: ScrapeProgress | None = None,
         uow_factory: Callable[[], UnitOfWork] = UnitOfWork,
         notify_admins: Callable[[str], Awaitable[None]] = send_admins,
+        clock: Callable[[], float] = time.time,
     ):
         self._queue = queue
         self._progress = progress or ScrapeProgress()
         self._uow_factory = uow_factory
         self._notify_admins = notify_admins
+        self._clock = clock
 
     async def run(self, task_id: int = 0) -> None:
+        previous = self._progress.refresh_progress()
+        if previous.overdue(self._clock(), settings.REFRESH_MAX_RUN_SECONDS):
+            await self._reset_overdue(previous)
+        elif previous.unfinished:
+            await self.skip(task_id, previous.describe())
+            return
         try:
             async with self._uow_factory() as uow:
                 link_rows = await uow.links.active_ids_and_urls()
@@ -65,7 +74,7 @@ class RefreshAllService:
 
         jobs = [(self._queue.link, link_id, url) for link_id, url in link_rows]
 
-        run_id = self._progress.start(len(jobs))
+        run_id = self._progress.start(len(jobs), scheduled_refresh=True)
         for enqueue, obj_id, countdown in spread_schedule(jobs, settings.SCRAPE_SPREAD_SECONDS):
             enqueue(obj_id, run_id=run_id, countdown=countdown)
 
@@ -75,15 +84,45 @@ class RefreshAllService:
             settings.SCRAPE_SPREAD_SECONDS,
         )
         if task_id:
-            await self._complete_task(task_id, len(jobs))
+            await self._finish_task(task_id, "completed", queued=len(jobs))
 
-    async def _complete_task(self, task_id: int, queued: int) -> None:
+    async def skip(self, task_id: int, reason: str) -> None:
+        logger.info("refresh all: skipped — %s", reason)
+        if task_id:
+            await self._finish_task(task_id, "failed", error=reason)
+        skips = self._progress.record_refresh_skip()
+        if skips == settings.REFRESH_SKIP_ALERT_AFTER:
+            await self._notify_admins(
+                f"⚠️ <b>Планове оновлення цін пропущено поспіль: {skips}</b>\n"
+                f"{escape(reason)}\n"
+                "Ймовірно, завис воркер Celery або втрачено задачі парсингу."
+            )
+
+    async def _reset_overdue(self, previous: RefreshState) -> None:
+        self._progress.abandon_refresh()
+        minutes = int(self._clock() - previous.started_at) // 60
+        logger.warning(
+            "refresh all: reset a run stuck for %s min at %s/%s",
+            minutes,
+            previous.done,
+            previous.total,
+        )
+        await self._notify_admins(
+            f"⚠️ <b>Завислий запуск оновлення цін скинуто автоматично</b>\n"
+            f"Тривав {minutes} хв, оброблено {previous.done} / {previous.total}.\n"
+            "Ймовірно, завис воркер Celery або втрачено задачі парсингу."
+        )
+
+    async def _finish_task(
+        self, task_id: int, status: str, queued: int = 0, error: str | None = None
+    ) -> None:
         try:
             async with self._uow_factory() as uow:
                 task = await uow.tasks.get_by_id(task_id)
                 if task:
-                    task.status = "completed"
+                    task.status = status
                     task.items_found = queued
+                    task.error_message = error
                     task.completed_at = datetime.now(UTC)
                     await uow.commit()
         except Exception as exc:
