@@ -44,7 +44,7 @@
     <span class="inline-block w-2 h-2 rounded-full {style.dot}" title={`${style.label}\n${tooltip}`}></span>
   {:else}
     <span
-      class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11px] font-medium whitespace-nowrap {style.badge}"
+      class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border text-[11px] font-medium whitespace-nowrap {style.badge}"
       title={tooltip}
     >
       <span class="w-1.5 h-1.5 rounded-full {style.dot}"></span>

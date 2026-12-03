@@ -22,8 +22,8 @@
 </script>
 
 {#if navigating.to}
-  <div class="fixed top-0 left-0 right-0 z-[100] h-[2px] overflow-hidden">
-    <div class="h-full bg-gradient-to-r from-violet-600 via-violet-400 to-violet-600 animate-progress-indeterminate" style="width: 60%;"></div>
+  <div class="fixed top-0 left-0 right-0 z-100 h-[2px] overflow-hidden">
+    <div class="h-full bg-linear-to-r from-violet-600 via-violet-400 to-violet-600 animate-progress-indeterminate" style="width: 60%;"></div>
   </div>
 {/if}
 

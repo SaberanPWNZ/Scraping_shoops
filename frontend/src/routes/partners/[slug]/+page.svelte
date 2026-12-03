@@ -86,7 +86,7 @@
     <div class="flex items-center justify-between mb-6">
       <div class="flex items-center gap-3 min-w-0">
         {#if p.logo_url}
-          <img src={p.logo_url} alt={p.name} class="w-8 h-8 rounded-md flex-shrink-0" />
+          <img src={p.logo_url} alt={p.name} class="w-8 h-8 rounded-md shrink-0" />
         {/if}
         <div class="min-w-0">
           <h1 class="text-3xl font-bold text-slate-100">{p.name}</h1>
@@ -97,7 +97,7 @@
           {/if}
         </div>
       </div>
-      <div class="flex items-center gap-2 flex-shrink-0 ml-4">
+      <div class="flex items-center gap-2 shrink-0 ml-4">
         <span
           class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {p.is_active ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-700 text-slate-400'}"
         >

@@ -62,18 +62,18 @@
       type="text"
       bind:value={newType}
       placeholder="Введіть новий тип..."
-      class="flex-1 px-2 py-1 rounded border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+      class="flex-1 px-2 py-1 rounded-sm border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-hidden focus:ring-1 focus:ring-violet-500"
     />
     <button
       onclick={save}
       disabled={saving || !newType.trim()}
-      class="px-3 py-1 rounded text-xs font-medium {saveClass} disabled:opacity-50 transition-colors"
+      class="px-3 py-1 rounded-sm text-xs font-medium {saveClass} disabled:opacity-50 transition-colors"
     >
       {saving ? '...' : 'Зберегти'}
     </button>
     <button
       onclick={cancelNew}
-      class="px-3 py-1 rounded text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
+      class="px-3 py-1 rounded-sm text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
     >
       Скасувати
     </button>
@@ -82,7 +82,7 @@
   <div class="flex items-center gap-2">
     <select
       bind:value={selected}
-      class="flex-1 px-2 py-1 rounded border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
+      class="flex-1 px-2 py-1 rounded-sm border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-hidden focus:ring-1 focus:ring-violet-500"
     >
       <option value="">— не вказано —</option>
       {#each deviceTypes as type (type)}
@@ -92,13 +92,13 @@
     <button
       onclick={save}
       disabled={saving}
-      class="px-3 py-1 rounded text-xs font-medium {saveClass} disabled:opacity-50 transition-colors"
+      class="px-3 py-1 rounded-sm text-xs font-medium {saveClass} disabled:opacity-50 transition-colors"
     >
       {saving ? '...' : saved ? '✓ Збережено' : 'Зберегти'}
     </button>
     <button
       onclick={() => (addingNew = true)}
-      class="px-3 py-1 rounded text-xs font-medium border border-slate-700 text-slate-400 hover:bg-slate-800 transition-colors"
+      class="px-3 py-1 rounded-sm text-xs font-medium border border-slate-700 text-slate-400 hover:bg-slate-800 transition-colors"
     >
       + Новий
     </button>

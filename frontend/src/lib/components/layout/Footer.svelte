@@ -5,7 +5,7 @@
         <div class="flex flex-col sm:flex-row items-center justify-between gap-6">
 
             <div class="flex items-center gap-3">
-                <div class="flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-violet-800" style="box-shadow: 0 0 12px rgba(124,58,237,0.4);">
+                <div class="flex items-center justify-center w-8 h-8 rounded-lg bg-linear-to-br from-violet-500 to-violet-800" style="box-shadow: 0 0 12px rgba(124,58,237,0.4);">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M2 12h3.5l2-5.5 3.5 11 2.5-8.5 2 5.5 1.5-2.5H22" />
                     </svg>

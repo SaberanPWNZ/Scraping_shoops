@@ -50,7 +50,7 @@
 
   <div class="w-full max-w-sm relative z-10" in:fly={{ y: 30, duration: 500, opacity: 0 }}>
     <div class="text-center mb-8">
-      <a href="/" aria-label="На головну" class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-violet-700 shadow-glow mb-5">
+      <a href="/" aria-label="На головну" class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-linear-to-br from-violet-500 to-violet-700 shadow-glow mb-5">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M2 12h3.5l2-5.5 3.5 11 2.5-8.5 2 5.5 1.5-2.5H22" />
         </svg>

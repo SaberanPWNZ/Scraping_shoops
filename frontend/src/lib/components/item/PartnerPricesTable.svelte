@@ -26,7 +26,7 @@
   }: Props = $props();
 
   const INPUT_CLASS =
-    'w-full px-2 py-1 rounded border border-slate-600 text-xs text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500';
+    'w-full px-2 py-1 rounded-sm border border-slate-600 text-xs text-slate-200 bg-slate-800 focus:outline-hidden focus:ring-1 focus:ring-violet-500';
 
   let editingLinkId = $state<number | null>(null);
   let editUrl = $state('');
@@ -115,7 +115,7 @@
           <td class="px-4 py-3">
             <a href="/partners/{pp.partner_slug}" class="flex items-center gap-2 font-medium text-violet-400 hover:underline">
               {#if logo}
-                <img src={logo} alt="" class="w-4 h-4 rounded-sm object-contain" />
+                <img src={logo} alt="" class="w-4 h-4 rounded-xs object-contain" />
               {/if}
               {pp.partner_name}
             </a>
@@ -132,7 +132,7 @@
               <span class="inline-flex items-center gap-1">
                 {formatPrice(pp.price)}
                 {#if isBest}
-                  <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MIN</span>
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">MIN</span>
                 {/if}
               </span>
             {:else}

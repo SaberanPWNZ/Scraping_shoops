@@ -70,7 +70,7 @@
         <div class="flex justify-between items-center h-[60px]">
 
             <a href="/" class="flex items-center gap-3 group">
-                <div class="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-violet-800 transition-all duration-300 group-hover:scale-105" style="box-shadow: 0 0 16px rgba(124,58,237,0.5);">
+                <div class="relative flex items-center justify-center w-9 h-9 rounded-xl bg-linear-to-br from-violet-500 to-violet-800 transition-all duration-300 group-hover:scale-105" style="box-shadow: 0 0 16px rgba(124,58,237,0.5);">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M2 12h3.5l2-5.5 3.5 11 2.5-8.5 2 5.5 1.5-2.5H22" />
                     </svg>
@@ -82,7 +82,7 @@
             </a>
 
             <nav class="hidden md:flex items-center">
-                <div class="flex items-center gap-0.5 bg-white/[0.04] border border-white/[0.07] rounded-xl px-1 py-1 mr-3">
+                <div class="flex items-center gap-0.5 bg-white/4 border border-white/[0.07] rounded-xl px-1 py-1 mr-3">
                     {#each navLinks as link (link.href)}
                         <a
                             href={link.href}

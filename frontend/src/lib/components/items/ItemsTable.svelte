@@ -30,7 +30,7 @@
     { key: 'status', label: 'Статус', width: 136 },
   ];
   const CHECKBOX_CLASS =
-    'w-3.5 h-3.5 rounded border-slate-600 bg-slate-800 text-violet-500 focus:ring-violet-500 focus:ring-offset-0 cursor-pointer';
+    'w-3.5 h-3.5 rounded-sm border-slate-600 bg-slate-800 text-violet-500 focus:ring-violet-500 focus:ring-offset-0 cursor-pointer';
   const CELL_CLASS = 'px-2 py-1 overflow-hidden text-ellipsis whitespace-nowrap';
 
   let widths = $state<Record<string, number>>(Object.fromEntries(COLUMNS.map((c) => [c.key, c.width])));
@@ -113,7 +113,7 @@
         {@const inStock = sheetSaysInStock(item)}
         <tr
           class="hover:bg-slate-800 transition-colors cursor-pointer border-l-2
-            {inStock ? 'border-green-400' : item.status ? 'border-red-400' : 'border-transparent'}"
+            {inStock ? 'border-l-green-400' : item.status ? 'border-l-red-400' : 'border-l-transparent'}"
           onclick={() => goto(`/items/${item.id}`)}
         >
           <td class="px-2 py-1 text-center" onclick={(e) => e.stopPropagation()}>
@@ -123,7 +123,7 @@
           <td class="{CELL_CLASS} text-xs font-medium text-slate-100">
             {item.name}
             {#if item.missing_from_source_at}
-              <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-900/50 text-amber-300" title="Товар зник із таблиці каталогу">немає в прайсі</span>
+              <span class="ml-1 px-1.5 py-0.5 rounded-sm text-[10px] font-semibold bg-amber-900/50 text-amber-300" title="Товар зник із таблиці каталогу">немає в прайсі</span>
             {/if}
           </td>
           <td class="{CELL_CLASS} text-xs text-slate-400">{item.brand ?? '—'}</td>

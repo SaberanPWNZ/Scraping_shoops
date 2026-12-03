@@ -9,7 +9,7 @@
 
   let { filters = $bindable(), partners, brands }: Props = $props();
 
-  const field = 'bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-violet-500';
+  const field = 'bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 focus:outline-hidden focus:border-violet-500';
 </script>
 
 <div class="flex flex-wrap gap-3 mb-5">

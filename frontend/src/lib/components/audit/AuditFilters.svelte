@@ -9,12 +9,12 @@
 
   let { form = $bindable(), onApply, onReset }: Props = $props();
 
-  const FIELD = 'bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-violet-500/50';
+  const FIELD = 'bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-hidden focus:border-violet-500/50';
 </script>
 
 <form
   onsubmit={(e) => { e.preventDefault(); onApply(); }}
-  class="bg-white/[0.04] border border-white/[0.07] rounded-xl p-4 mb-6 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3"
+  class="bg-white/4 border border-white/[0.07] rounded-xl p-4 mb-6 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3"
 >
   <input bind:value={form.userId} type="number" placeholder="User ID" aria-label="User ID" class={FIELD} />
   <input bind:value={form.action} type="text" placeholder="Дія (item.create)" aria-label="Дія" class={FIELD} />

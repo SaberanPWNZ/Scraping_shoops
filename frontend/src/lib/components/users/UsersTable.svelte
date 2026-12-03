@@ -36,7 +36,7 @@
         <tr class="border-t border-slate-800/50 hover:bg-slate-800/30 transition-colors">
           <td class="px-4 py-3">
             <div class="flex items-center gap-2.5">
-              <div class="w-7 h-7 rounded-full bg-gradient-to-br from-slate-700 to-slate-800 border border-slate-600 flex items-center justify-center text-xs font-bold text-slate-300 shrink-0">
+              <div class="w-7 h-7 rounded-full bg-linear-to-br from-slate-700 to-slate-800 border border-slate-600 flex items-center justify-center text-xs font-bold text-slate-300 shrink-0">
                 {initial(u)}
               </div>
               <span class="font-medium text-slate-200">{displayName(u)}</span>

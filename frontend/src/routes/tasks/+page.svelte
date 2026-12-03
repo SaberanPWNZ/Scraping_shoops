@@ -87,7 +87,7 @@
         {$tasksStore.importing ? 'Імпортується...' : 'Імпортувати каталог'}
       </Button>
       {#if $tasksStore.importResult}
-        <div class="mt-3 text-sm text-emerald-300 bg-emerald-900/40 rounded p-3">
+        <div class="mt-3 text-sm text-emerald-300 bg-emerald-900/40 rounded-sm p-3">
           Створено: {$tasksStore.importResult.created} &nbsp;·&nbsp;
           Оновлено: {$tasksStore.importResult.updated} &nbsp;·&nbsp;
           Пропущено: {$tasksStore.importResult.skipped}

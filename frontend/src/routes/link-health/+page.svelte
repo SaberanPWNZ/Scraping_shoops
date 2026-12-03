@@ -77,10 +77,10 @@
     {/each}
   </div>
 
-  <div class="bg-white/[0.03] border border-white/[0.07] rounded-xl overflow-hidden">
+  <div class="bg-white/3 border border-white/[0.07] rounded-xl overflow-hidden">
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
-        <thead class="bg-white/[0.04] border-b border-white/[0.06]">
+        <thead class="bg-white/4 border-b border-white/6">
           <tr class="text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">
             <th class="px-4 py-3">Стан</th>
             <th class="px-4 py-3">Товар</th>
@@ -91,14 +91,14 @@
             <th class="px-4 py-3"></th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-white/[0.04]">
+        <tbody class="divide-y divide-white/4">
           {#if loading}
             <tr><td colspan="7" class="px-4 py-12 text-center text-slate-500">Завантаження…</td></tr>
           {:else if visible.length === 0}
             <tr><td colspan="7" class="px-4 py-12 text-center text-slate-500">Проблемних прив'язок немає 🎉</td></tr>
           {:else}
             {#each visible as l (l.link_id)}
-              <tr class="hover:bg-white/[0.02]">
+              <tr class="hover:bg-white/2">
                 <td class="px-4 py-3">
                   <LinkHealthBadge
                     health={l.health}

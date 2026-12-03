@@ -7,7 +7,7 @@
   let { tabs, active = $bindable() }: Props = $props();
 </script>
 
-<div role="tablist" class="flex gap-1 bg-white/[0.04] border border-white/[0.07] rounded-xl px-1 py-1 w-fit mb-7">
+<div role="tablist" class="flex gap-1 bg-white/4 border border-white/[0.07] rounded-xl px-1 py-1 w-fit mb-7">
   {#each tabs as tab (tab.id)}
     <button
       role="tab"

@@ -19,7 +19,7 @@
   }: Props = $props();
 
   const SELECT_CLASS =
-    'px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500';
+    'px-3 py-2 rounded-md border border-slate-700 text-sm text-slate-300 bg-slate-800 focus:outline-hidden focus:ring-1 focus:ring-violet-500';
 </script>
 
 <div class="flex flex-wrap gap-3 mb-4">

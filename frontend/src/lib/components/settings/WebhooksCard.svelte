@@ -102,7 +102,7 @@
             <div class="flex items-center gap-2 shrink-0">
               <button
                 onclick={() => toggle(webhook)}
-                class="text-xs px-2 py-1 rounded {webhook.is_active ? 'bg-emerald-600/20 text-emerald-400' : 'bg-slate-700 text-slate-500'}"
+                class="text-xs px-2 py-1 rounded-sm {webhook.is_active ? 'bg-emerald-600/20 text-emerald-400' : 'bg-slate-700 text-slate-500'}"
               >
                 {webhook.is_active ? 'Активний' : 'Вимкнений'}
               </button>

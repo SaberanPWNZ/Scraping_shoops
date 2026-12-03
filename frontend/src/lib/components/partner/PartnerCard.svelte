@@ -15,9 +15,9 @@
     <a href="/partners/{partner.slug}" class="flex-1 min-w-0">
       <div class="flex items-center gap-3">
         {#if partner.logo_url}
-          <img src={partner.logo_url} alt={partner.name} class="w-9 h-9 rounded-lg object-contain flex-shrink-0 bg-white/5 p-1" />
+          <img src={partner.logo_url} alt={partner.name} class="w-9 h-9 rounded-lg object-contain shrink-0 bg-white/5 p-1" />
         {:else}
-          <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-violet-700 to-violet-900 flex items-center justify-center flex-shrink-0 text-violet-200 text-sm font-bold">
+          <div class="w-9 h-9 rounded-lg bg-linear-to-br from-violet-700 to-violet-900 flex items-center justify-center shrink-0 text-violet-200 text-sm font-bold">
             {partner.name.charAt(0).toUpperCase()}
           </div>
         {/if}
@@ -30,7 +30,7 @@
     {#if canDelete}
       <button
         onclick={() => onDelete(partner)}
-        class="ml-2 w-7 h-7 flex items-center justify-center text-slate-600 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-all flex-shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100"
+        class="ml-2 w-7 h-7 flex items-center justify-center text-slate-600 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-all shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100"
         title="Видалити"
         aria-label="Видалити партнера {partner.name}"
       >

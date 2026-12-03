@@ -16,7 +16,7 @@
         $props();
 
     const variants = {
-        primary: 'bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white shadow-glow-sm hover:shadow-glow',
+        primary: 'bg-linear-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white shadow-glow-sm hover:shadow-glow',
         secondary: 'bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-slate-200',
         danger: 'bg-red-700/80 hover:bg-red-600 border border-red-600/40 text-white'
     };

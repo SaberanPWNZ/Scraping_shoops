@@ -29,7 +29,7 @@
         <p class="text-xs mt-0.5 truncate {s.note}">{task.error_message}</p>
       {/if}
     </div>
-    <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {s.badge}">
+    <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-sm text-xs font-medium {s.badge}">
       {s.label}
     </span>
     <span class="shrink-0 text-sm font-semibold text-slate-300 w-10 text-right">{task.items_found}</span>

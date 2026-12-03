@@ -17,14 +17,14 @@
     if (!expanded.delete(id)) expanded.add(id);
   }
 
-  const BADGE = 'inline-flex px-2 py-0.5 rounded text-[11px] font-bold border';
+  const BADGE = 'inline-flex px-2 py-0.5 rounded-sm text-[11px] font-bold border';
   const LABEL = 'text-slate-500 text-[10px] uppercase tracking-wider font-bold';
 </script>
 
-<div class="bg-white/[0.03] border border-white/[0.07] rounded-xl overflow-hidden">
+<div class="bg-white/3 border border-white/[0.07] rounded-xl overflow-hidden">
   <div class="overflow-x-auto">
     <table class="w-full text-sm">
-      <thead class="bg-white/[0.04] border-b border-white/[0.06]">
+      <thead class="bg-white/4 border-b border-white/6">
         <tr class="text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">
           <th class="px-4 py-3">Час</th>
           <th class="px-4 py-3">Користувач</th>
@@ -43,7 +43,7 @@
           <tr><td colspan="8" class="px-4 py-12 text-center text-slate-500">Записів немає</td></tr>
         {:else}
           {#each entries as e (e.id)}
-            <tr class="border-b border-white/[0.04] hover:bg-white/[0.02] transition">
+            <tr class="border-b border-white/4 hover:bg-white/2 transition">
               <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDateTime(e.created_at, SHORT_DATE_LONG_TIME)}</td>
               <td class="px-4 py-3 text-slate-200">
                 {#if e.user_email}

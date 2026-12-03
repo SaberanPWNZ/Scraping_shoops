@@ -21,7 +21,7 @@
 <div class="bg-slate-900/60 border border-slate-700/50 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
   <div class="flex-1 min-w-0">
     <div class="flex items-center gap-3 mb-1.5 flex-wrap">
-      <div class="w-9 h-9 rounded-full bg-gradient-to-br from-slate-700 to-slate-800 border border-slate-600 flex items-center justify-center text-sm font-bold text-slate-300 shrink-0">
+      <div class="w-9 h-9 rounded-full bg-linear-to-br from-slate-700 to-slate-800 border border-slate-600 flex items-center justify-center text-sm font-bold text-slate-300 shrink-0">
         {initial(u)}
       </div>
       <div>

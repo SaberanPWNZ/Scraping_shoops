@@ -28,13 +28,13 @@
 </script>
 
 {#if samples.length || error}
-  <div class="mb-6 bg-white/[0.03] border border-amber-500/20 rounded-xl p-4" data-testid="scrape-samples">
+  <div class="mb-6 bg-white/3 border border-amber-500/20 rounded-xl p-4" data-testid="scrape-samples">
     <h2 class="text-sm font-semibold text-slate-200">Сторінки, які не вдалося розібрати</h2>
     <p class="text-xs text-slate-500 mt-1">Останні приклади по кожному магазину. Відкрийте файл, щоб побачити, як змінилась верстка.</p>
     {#if error}
       <p class="mt-2 text-sm text-red-400">{error}</p>
     {/if}
-    <ul class="mt-3 divide-y divide-white/[0.05]">
+    <ul class="mt-3 divide-y divide-white/5">
       {#each samples as sample (sample.id)}
         <li class="py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <a href="/partners/{sample.partner_slug}" class="font-medium text-slate-200 hover:text-violet-400">{sample.partner_name}</a>

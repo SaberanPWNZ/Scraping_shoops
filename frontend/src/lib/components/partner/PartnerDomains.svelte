@@ -75,7 +75,7 @@
             <button
               type="button"
               onclick={() => remove(domain)}
-              class="w-5 h-5 rounded text-slate-500 hover:text-red-400 hover:bg-slate-700"
+              class="w-5 h-5 rounded-sm text-slate-500 hover:text-red-400 hover:bg-slate-700"
               title="Видалити домен"
               aria-label="Видалити домен {domain.domain}"
             >×</button>
@@ -91,7 +91,7 @@
       <input
         bind:value={newDomain}
         placeholder="example.com.ua"
-        class="flex-1 min-w-0 border border-slate-700 rounded-md px-3 py-1.5 text-sm bg-slate-800 text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500"
+        class="flex-1 min-w-0 border border-slate-700 rounded-md px-3 py-1.5 text-sm bg-slate-800 text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-violet-500"
       />
       <button
         type="submit"

@@ -67,7 +67,7 @@
   {:else if error}
     <div class="flex flex-col items-center justify-center gap-2 h-[340px] text-sm">
       <span class="text-red-400">{error}</span>
-      <button onclick={load} class="px-3 py-1 rounded text-xs bg-slate-700 hover:bg-slate-600 text-slate-200">Спробувати ще</button>
+      <button onclick={load} class="px-3 py-1 rounded-sm text-xs bg-slate-700 hover:bg-slate-600 text-slate-200">Спробувати ще</button>
     </div>
   {:else}
     <PriceHistoryChart data={history} {rrpPrice} />
@@ -83,7 +83,7 @@
               {formatPrice(insight.current_price)}
             </span>
             {#if insight.below_avg_90d}
-              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">НИЖЧЕ СЕРЕДНЬОЇ</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-sm bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">НИЖЧЕ СЕРЕДНЬОЇ</span>
             {/if}
           </div>
           <div class="flex gap-4 text-xs text-slate-400">

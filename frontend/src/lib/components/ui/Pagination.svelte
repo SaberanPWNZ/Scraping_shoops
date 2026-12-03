@@ -8,7 +8,7 @@
   let { page = $bindable(), total, pageSize }: Props = $props();
 
   const VISIBLE_AROUND = 2;
-  const NAV_CLASS = 'px-2 py-1 rounded text-xs text-slate-400 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-default transition-colors';
+  const NAV_CLASS = 'px-2 py-1 rounded-sm text-xs text-slate-400 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-default transition-colors';
 
   let totalPages = $derived(Math.ceil(total / pageSize));
   let pages = $derived(Array.from({ length: totalPages }, (_, i) => i + 1).filter((p) => Math.abs(p - page) <= VISIBLE_AROUND));

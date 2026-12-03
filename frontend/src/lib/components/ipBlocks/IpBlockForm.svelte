@@ -23,10 +23,10 @@
     }
   }
 
-  const FIELD = 'bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-violet-500/50';
+  const FIELD = 'bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-hidden focus:border-violet-500/50';
 </script>
 
-<form onsubmit={(e) => { e.preventDefault(); submit(); }} class="bg-white/[0.04] border border-white/[0.07] rounded-xl p-4 mb-6 grid grid-cols-1 md:grid-cols-4 gap-3">
+<form onsubmit={(e) => { e.preventDefault(); submit(); }} class="bg-white/4 border border-white/[0.07] rounded-xl p-4 mb-6 grid grid-cols-1 md:grid-cols-4 gap-3">
   <input bind:value={ip} type="text" placeholder="IP-адреса (напр. 93.72.10.5)" aria-label="IP-адреса" class={FIELD} />
   <input bind:value={reason} type="text" placeholder="Причина (необов'язково)" aria-label="Причина" class={FIELD} />
   <select bind:value={duration} aria-label="Строк" class={FIELD}>
