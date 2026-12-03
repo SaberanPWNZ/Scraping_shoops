@@ -47,6 +47,17 @@ jobs:
             git fetch origin
             git reset --hard "$SHA"
 
+            echo "=== Keeping the running images for rollback ==="
+            for name in backend frontend nginx; do
+              docker tag "price_pulse-$name:latest" "price_pulse-$name:previous" 2>/dev/null || true
+            done
+
+            restore_images() {
+              for name in backend frontend nginx; do
+                docker tag "price_pulse-$name:previous" "price_pulse-$name:latest" 2>/dev/null || true
+              done
+            }
+
             echo "=== Pulling images built by CI ==="
             docker builder prune -af
             echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
@@ -65,6 +76,7 @@ jobs:
 
             restore_previous() {
               echo "=== $1 failed: starting the previous version again ==="
+              restore_images
               docker compose start backend celery_worker celery_beat
               exit 1
             }
@@ -80,10 +92,19 @@ jobs:
             echo "=== Restarting services ==="
             docker compose up -d --no-build
 
+            echo "=== Checking service health ==="
+            if ! sh deploy/wait_healthy.sh; then
+              docker compose ps
+              docker compose logs --tail=60 backend celery_worker frontend || true
+              echo "=== New version is unhealthy: rolling back to the previous images ==="
+              # The database keeps the new migration; the dump taken above restores the old schema if needed.
+              restore_images
+              docker compose up -d --no-build
+              sh deploy/wait_healthy.sh || echo "Previous version is unhealthy too"
+              exit 1
+            fi
+            docker compose ps
+
             echo "=== Cleaning up old images ==="
             docker image prune -f
-
-            echo "=== Checking service health ==="
-            sleep 10
-            docker compose ps
             echo "Deploy completed successfully"
