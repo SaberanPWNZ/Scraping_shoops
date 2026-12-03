@@ -1,15 +1,11 @@
-from typing import Generic, TypeVar
-
 from pydantic import BaseModel, ConfigDict
-
-T = TypeVar("T")
 
 
 class Schema(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
 
-class Page(Schema, Generic[T]):
+class Page[T](Schema):
     total: int
     skip: int
     limit: int
