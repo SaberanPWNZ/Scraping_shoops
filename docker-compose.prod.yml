@@ -125,6 +125,7 @@ services:
     build:
       args:
         - VITE_API_URL=${VITE_API_URL:-/api/v1}
+        - CSP_CONNECT_SRC=${CSP_CONNECT_SRC:-https://*.sentry.io}
     environment:
       - VITE_API_URL=${VITE_API_URL:-/api/v1}
       - PUBLIC_SENTRY_DSN=${PUBLIC_SENTRY_DSN:-}

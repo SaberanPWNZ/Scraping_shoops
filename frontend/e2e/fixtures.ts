@@ -22,6 +22,11 @@ export const test = base.extend<{ pageErrors: string[] }>({
 		async ({ page }, use) => {
 			const errors: string[] = [];
 			page.on('pageerror', (error) => errors.push(error.message));
+			page.on('console', (message) => {
+				if (message.type() === 'error' && message.text().includes('Content Security Policy')) {
+					errors.push(message.text());
+				}
+			});
 			await use(errors);
 			expect(errors, 'uncaught errors in the page').toEqual([]);
 		},

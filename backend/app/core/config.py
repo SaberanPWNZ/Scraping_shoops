@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     SECRET_KEY_MIN_LENGTH: int = 32
     SECRET_KEY_DENYLIST: str = "REPLACE_WITH_STRONG_KEY_run_openssl_rand_hex_32"
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     API_V1_PREFIX: str = "/api/v1"
 
