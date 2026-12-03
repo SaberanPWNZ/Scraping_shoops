@@ -185,7 +185,9 @@ class ScrapingTask(Base):
     error_message = Column(Text, nullable=True)
     details_json = Column(JSON, nullable=True)
 
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
     completed_at = Column(DateTime(timezone=True), nullable=True)
 
     created_by_user = relationship("User", back_populates="scraping_tasks")
