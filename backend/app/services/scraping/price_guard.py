@@ -1,13 +1,13 @@
 import logging
 from decimal import Decimal
-from enum import Enum
+from enum import StrEnum
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
 
-class PriceVerdict(str, Enum):
+class PriceVerdict(StrEnum):
     OK = "ok"
     INVALID = "invalid"
     SUSPICIOUS = "suspicious"

@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 
 FALLBACK_EXTRACTORS = frozenset({"css", "og_meta"})
 
@@ -17,7 +17,7 @@ class ScrapedProduct:
     raw_data: dict = field(default_factory=dict)
 
 
-class FailureKind(str, Enum):
+class FailureKind(StrEnum):
     TRANSIENT = "transient"
     BLOCKED = "blocked"
     NOT_FOUND = "not_found"
