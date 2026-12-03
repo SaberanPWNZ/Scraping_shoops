@@ -1,9 +1,11 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
+
+from app.schemas.common import Schema
 
 
-class TaskOut(BaseModel):
+class TaskOut(Schema):
     id: int
     name: str
     url: str
@@ -17,7 +19,7 @@ class TaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ImportResult(BaseModel):
+class ImportResult(Schema):
     task_id: int
     total_rows: int
     created: int
@@ -26,21 +28,22 @@ class ImportResult(BaseModel):
     errors: list[str]
 
 
-class ScheduleItemOut(BaseModel):
+class ScheduleItemOut(Schema):
     name: str
     task: str
     schedule: str
 
 
-class OldestLinkInfo(BaseModel):
+class OldestLinkInfo(Schema):
     item_name: str
     partner_name: str
     url: str
     last_checked: datetime | None = None
 
 
-class ScheduleOut(BaseModel):
+class ScheduleOut(Schema):
     beat_active: bool
+    refresh_skips: int = 0
     schedules: list[ScheduleItemOut]
     total_links: int
     last_price_check: datetime | None = None
@@ -48,7 +51,9 @@ class ScheduleOut(BaseModel):
     oldest_link: OldestLinkInfo | None = None
 
 
-class ScrapeProgress(BaseModel):
+class ScrapeProgress(Schema):
     total: int
     done: int
     active: bool
+    started_at: datetime | None = None
+    auto_reset_at: datetime | None = None

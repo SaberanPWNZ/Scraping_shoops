@@ -1,16 +1,17 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
-from app.domain.link_health import link_health_fields
+from app.domain.link_health import LinkHealth, link_health_fields
+from app.schemas.common import Schema
 
 
 def _money(value) -> float | None:
     return float(value) if value else None
 
 
-class ItemBase(BaseModel):
+class ItemBase(Schema):
     name: str = Field(..., max_length=255)
     description: str | None = None
     original_url: str | None = None
@@ -31,7 +32,7 @@ class ItemCreate(ItemBase):
     pass
 
 
-class ItemUpdate(BaseModel):
+class ItemUpdate(Schema):
     name: str | None = None
     description: str | None = None
     original_url: str | None = None
@@ -61,7 +62,7 @@ class ItemResponse(ItemInDB):
     pass
 
 
-class ItemListOut(BaseModel):
+class ItemListOut(Schema):
     id: int
     name: str
     article: str | None = None
@@ -95,7 +96,7 @@ class ItemListOut(BaseModel):
         )
 
 
-class PartnerPriceOut(BaseModel):
+class PartnerPriceOut(Schema):
     link_id: int | None = None
     partner_id: int
     partner_name: str
@@ -105,7 +106,7 @@ class PartnerPriceOut(BaseModel):
     partner_url: str | None = None
     partner_article: str | None = None
     last_checked: datetime | None = None
-    health: str | None = None
+    health: LinkHealth | None = None
     last_attempt_at: datetime | None = None
     last_success_at: datetime | None = None
     last_error: str | None = None
@@ -133,7 +134,7 @@ class PartnerPriceOut(BaseModel):
         )
 
 
-class ItemDetailOut(BaseModel):
+class ItemDetailOut(Schema):
     id: int
     name: str
     description: str | None = None
@@ -177,7 +178,7 @@ class ItemDetailOut(BaseModel):
         )
 
 
-class PriceHistoryPointOut(BaseModel):
+class PriceHistoryPointOut(Schema):
     partner_id: int
     partner_name: str
     price: float
@@ -195,7 +196,7 @@ class PriceHistoryPointOut(BaseModel):
         )
 
 
-class PartnerInsight(BaseModel):
+class PartnerInsight(Schema):
     partner_id: int
     partner_name: str
     min_30d: float | None = None
@@ -204,15 +205,15 @@ class PartnerInsight(BaseModel):
     below_avg_90d: bool = False
 
 
-class PriceInsightsOut(BaseModel):
+class PriceInsightsOut(Schema):
     partners: list[PartnerInsight]
 
 
-class BulkScrapeIn(BaseModel):
+class BulkScrapeIn(Schema):
     item_ids: list[int] = []
 
 
-class DumpingRowOut(BaseModel):
+class DumpingRowOut(Schema):
     item_id: int
     article: str | None = None
     name: str

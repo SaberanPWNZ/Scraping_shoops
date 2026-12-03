@@ -25,7 +25,7 @@ async def list_blocked_ips(
     )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=BlockedIPOut, status_code=status.HTTP_201_CREATED)
 async def create_blocked_ip(
     payload: BlockedIPCreate,
     service: IPBlockService = Depends(get_ip_block_service),

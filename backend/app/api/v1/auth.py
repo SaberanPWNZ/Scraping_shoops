@@ -2,8 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import get_user_service
-from app.core.security import create_access_token, create_refresh_token
-from app.schemas.user import Token, UserCreate, UserResponse
+from app.core.security import (
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    verify_token_type,
+)
+from app.schemas.user import RefreshIn, Token, UserCreate, UserResponse
 from app.services import login_throttle
 from app.services.notifications.bus import get_event_bus
 from app.services.notifications.events import UserRegistered
@@ -69,31 +74,23 @@ async def login(
 
 
 @router.post("/refresh", response_model=Token)
-async def refresh_token(refresh_token: str, user_service: UserService = Depends(get_user_service)):
-    from app.core.security import decode_token, verify_token_type
-
+async def refresh_token(body: RefreshIn, user_service: UserService = Depends(get_user_service)):
+    invalid = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
+    )
     try:
-        payload = decode_token(refresh_token)
+        payload = decode_token(body.refresh_token)
         verify_token_type(payload, "refresh")
-
         user_id = int(payload.get("sub"))
-        user = await user_service.get_user(user_id)
+    except (HTTPException, TypeError, ValueError) as exc:
+        raise invalid from exc
 
-        if not user or not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
-            )
+    user = await user_service.get_user(user_id)
+    if not user or not user.is_active:
+        raise invalid
 
-        access_token = create_access_token(data={"sub": str(user.id)})
-        new_refresh_token = create_refresh_token(data={"sub": str(user.id)})
-
-        return {
-            "access_token": access_token,
-            "refresh_token": new_refresh_token,
-            "token_type": "bearer",
-        }
-
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token"
-        ) from exc
+    return {
+        "access_token": create_access_token(data={"sub": str(user.id)}),
+        "refresh_token": create_refresh_token(data={"sub": str(user.id)}),
+        "token_type": "bearer",
+    }

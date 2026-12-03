@@ -1,10 +1,12 @@
 import ipaddress
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import ConfigDict, field_validator
+
+from app.schemas.common import Schema
 
 
-class BlockedIPCreate(BaseModel):
+class BlockedIPCreate(Schema):
     ip_address: str
     reason: str | None = None
     expires_at: datetime | None = None
@@ -19,7 +21,7 @@ class BlockedIPCreate(BaseModel):
         return v
 
 
-class BlockedIPOut(BaseModel):
+class BlockedIPOut(Schema):
     id: int
     ip_address: str
     reason: str | None = None

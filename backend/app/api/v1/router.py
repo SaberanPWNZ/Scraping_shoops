@@ -18,6 +18,7 @@ from app.api.v1 import (
 )
 from app.core.redis import get_redis
 from app.infrastructure.unit_of_work import UnitOfWork, get_uow
+from app.schemas.common import HealthOut, StatsOut
 from app.services.stats_service import StatsService
 from app.tasks.celery_app import celery_app
 
@@ -34,7 +35,7 @@ api_router.include_router(audit.router, prefix="/admin/audit-logs", tags=["Admin
 api_router.include_router(ip_blocks.router, prefix="/admin/ip-blocks", tags=["Admin"])
 
 
-@api_router.get("/health")
+@api_router.get("/health", response_model=HealthOut)
 async def health_check(uow: UnitOfWork = Depends(get_uow)):
     status_map: dict = {"api": True}
 
@@ -74,7 +75,7 @@ async def health_check(uow: UnitOfWork = Depends(get_uow)):
     return status_map
 
 
-@api_router.get("/stats")
+@api_router.get("/stats", response_model=StatsOut)
 async def get_stats(
     service: StatsService = Depends(get_stats_service),
     current_user=Depends(get_current_user),

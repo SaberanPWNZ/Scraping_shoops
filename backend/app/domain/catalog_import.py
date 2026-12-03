@@ -28,7 +28,9 @@ CATALOG_FIELDS: tuple[CatalogField, ...] = (
         "rrp_price", "РРЦ", ("rrp", "rrp(грн)", "ррц", "роздріб", "роздрібна ціна", "price")
     ),
     CatalogField(
-        "wholesale_price", "Оптова ціна", ("партнер", "опт", "оптова", "оптова ціна", "wholesale")
+        "wholesale_price",
+        "Партнерська ціна",
+        ("партнер", "партнерська ціна", "опт", "оптова", "оптова ціна", "wholesale"),
     ),
     CatalogField("warranty", "Гарантія", ("гарантія", "гар, місяців", "warranty")),
     CatalogField("ean", "EAN", ("ean", "ean продукту", "штрихкод", "barcode")),

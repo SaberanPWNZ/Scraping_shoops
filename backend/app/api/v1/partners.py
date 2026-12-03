@@ -9,6 +9,7 @@ from app.api.deps import (
 )
 from app.api.responses import csv_download, file_download
 from app.domain.models.user import User
+from app.schemas.common import QueuedOut
 from app.schemas.partner import (
     LinkCreate,
     LinkOut,
@@ -108,13 +109,8 @@ async def resolve_partner(
 @router.get("/{slug}", response_model=PartnerDetailOut)
 async def get_partner(slug: str, service: PartnerService = Depends(get_partner_service)):
     partner, rows = await service.detail(slug)
-    return PartnerDetailOut(
-        id=partner.id,
-        name=partner.name,
-        slug=partner.slug,
-        web_site=partner.web_site,
-        is_active=partner.is_active,
-        items=[PartnerItemOut.from_row(row) for row in rows],
+    return PartnerDetailOut.from_orm_with_logo(
+        partner, items=[PartnerItemOut.from_row(row) for row in rows]
     )
 
 
@@ -182,7 +178,7 @@ async def create_link(
     )
 
 
-@router.post("/{partner_id}/scrape", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/{partner_id}/scrape", response_model=QueuedOut, status_code=status.HTTP_202_ACCEPTED)
 async def scrape_partner_links(
     partner_id: int,
     current_user: User = Depends(get_current_user),

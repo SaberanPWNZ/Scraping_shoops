@@ -99,13 +99,13 @@ class ReportService:
                 lines.append(
                     f"  {'⛔ ' if below else ''}{_esc(str(row.article))} — "
                     f"<b>{_esc(row.partner_name)}</b>: {row.price} ₴ (РРЦ {row.rrp_price} ₴"
-                    + (f", опт {row.wholesale_price} ₴" if below else "")
+                    + (f", партнерська {row.wholesale_price} ₴" if below else "")
                     + ")"
                 )
             if any(
                 r.wholesale_price is not None and r.price < r.wholesale_price for r in dumping_rows
             ):
-                lines.append("  ⛔ — ціна нижча за оптову")
+                lines.append("  ⛔ — ціна нижча за партнерську")
 
         if avail_rows:
             if lines:

@@ -1,14 +1,15 @@
 import re
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 
 from app.core.url_safety import PublicURL
-from app.domain.link_health import link_health_fields
+from app.domain.link_health import LinkHealth, link_health_fields
 from app.domain.models.partner import Partner
+from app.schemas.common import Schema
 
 
-class PartnerOut(BaseModel):
+class PartnerOut(Schema):
     id: int
     name: str
     slug: str
@@ -17,7 +18,7 @@ class PartnerOut(BaseModel):
     logo_url: str | None = None
 
     @classmethod
-    def from_orm_with_logo(cls, partner: "Partner") -> "PartnerOut":
+    def from_orm_with_logo(cls, partner: "Partner", **extra) -> "PartnerOut":
         if partner.logo and partner.logo.startswith("http"):
             logo = partner.logo
         elif partner.web_site:
@@ -33,12 +34,13 @@ class PartnerOut(BaseModel):
             web_site=partner.web_site,
             is_active=partner.is_active,
             logo_url=logo,
+            **extra,
         )
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class PartnerDomainOut(BaseModel):
+class PartnerDomainOut(Schema):
     id: int
     partner_id: int
     domain: str
@@ -46,28 +48,28 @@ class PartnerDomainOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class PartnerDomainCreate(BaseModel):
+class PartnerDomainCreate(Schema):
     domain: str
 
 
-class PartnerResolveOut(BaseModel):
+class PartnerResolveOut(Schema):
     domain: str
     partner: PartnerOut | None = None
 
 
-class PartnerCreate(BaseModel):
+class PartnerCreate(Schema):
     name: str
     web_site: str | None = None
 
 
-class PartnerUpdate(BaseModel):
+class PartnerUpdate(Schema):
     name: str | None = None
     web_site: str | None = None
     is_active: bool | None = None
     logo_url: str | None = None
 
 
-class PartnerItemOut(BaseModel):
+class PartnerItemOut(Schema):
     id: int
     article: str | None = None
     partner_url: str
@@ -76,7 +78,7 @@ class PartnerItemOut(BaseModel):
     item_id: int
     item_name: str
     item_rrp_price: float | None = None
-    health: str | None = None
+    health: LinkHealth | None = None
     last_attempt_at: datetime | None = None
     last_success_at: datetime | None = None
     last_error: str | None = None
@@ -102,27 +104,22 @@ class PartnerItemOut(BaseModel):
         )
 
 
-class PartnerDetailOut(BaseModel):
-    id: int
-    name: str
-    slug: str
-    web_site: str | None = None
-    is_active: bool
+class PartnerDetailOut(PartnerOut):
     items: list[PartnerItemOut]
 
 
-class LinkCreate(BaseModel):
+class LinkCreate(Schema):
     item_id: int
     partner_url: PublicURL
     partner_article: str | None = None
 
 
-class LinkUpdate(BaseModel):
+class LinkUpdate(Schema):
     partner_url: PublicURL | None = None
     partner_article: str | None = None
 
 
-class LinkOut(BaseModel):
+class LinkOut(Schema):
     id: int
     item_id: int
     partner_id: int
@@ -133,7 +130,7 @@ class LinkOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class LinkProblemOut(BaseModel):
+class LinkProblemOut(Schema):
     link_id: int
     item_id: int
     item_name: str
@@ -141,7 +138,7 @@ class LinkProblemOut(BaseModel):
     partner_name: str
     partner_slug: str
     partner_url: str
-    health: str
+    health: LinkHealth
     last_attempt_at: datetime | None = None
     last_success_at: datetime | None = None
     last_error: str | None = None
@@ -162,7 +159,7 @@ class LinkProblemOut(BaseModel):
         )
 
 
-class ScrapeSampleOut(BaseModel):
+class ScrapeSampleOut(Schema):
     id: int
     partner_id: int
     partner_name: str
@@ -187,7 +184,7 @@ class ScrapeSampleOut(BaseModel):
         )
 
 
-class DumpingItemOut(BaseModel):
+class DumpingItemOut(Schema):
     model_config = ConfigDict(from_attributes=True)
 
     item_id: int
@@ -201,7 +198,7 @@ class DumpingItemOut(BaseModel):
     url: str
 
 
-class WeekStatOut(BaseModel):
+class WeekStatOut(Schema):
     model_config = ConfigDict(from_attributes=True)
 
     week_start: date
@@ -209,7 +206,7 @@ class WeekStatOut(BaseModel):
     below_rrp: int
 
 
-class PartnerReportOut(BaseModel):
+class PartnerReportOut(Schema):
     model_config = ConfigDict(from_attributes=True)
 
     partner_id: int

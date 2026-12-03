@@ -6,7 +6,8 @@ PROD_COMPOSE = APP_ENV_FILE=$(PROD_ENV_FILE) docker compose -f docker-compose.ym
         prod prod-build prod-down prod-logs prod-ps \
         migrate migrate-create db-shell \
         prod-backup prod-backups prod-restore prod-backup-verify \
-        prod-offsite-config prod-offsite-sync prod-offsite-list prod-offsite-fetch
+        prod-offsite-config prod-offsite-sync prod-offsite-list prod-offsite-fetch \
+        api-types
 
 dev:
 	$(DEV_COMPOSE) up
@@ -76,3 +77,9 @@ prod-offsite-list:
 prod-offsite-fetch:
 	@test -n "$(FILE)" || (echo "usage: make prod-offsite-fetch FILE=<name>.dump" && exit 1)
 	$(OFFSITE) fetch $(notdir $(FILE))
+
+OPENAPI_JSON ?= /tmp/pricepulse-openapi.json
+
+api-types:
+	cd backend && LOG_FILE=/tmp/pricepulse-openapi.log python -m scripts.export_openapi > $(OPENAPI_JSON)
+	cd frontend && npx openapi-typescript $(OPENAPI_JSON) -o src/lib/api/schema.d.ts

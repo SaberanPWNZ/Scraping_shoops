@@ -1,10 +1,12 @@
 import re
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import ConfigDict, EmailStr, Field, field_validator
+
+from app.schemas.common import Schema
 
 
-class UserBase(BaseModel):
+class UserBase(Schema):
     email: EmailStr
     username: str | None = None
     first_name: str | None = None
@@ -35,7 +37,7 @@ class UserCreate(UserBase):
         return v
 
 
-class UserUpdate(BaseModel):
+class UserUpdate(Schema):
     email: EmailStr | None = None
     username: str | None = None
     first_name: str | None = None
@@ -62,11 +64,15 @@ class UserResponse(UserInDB):
     pass
 
 
-class Token(BaseModel):
+class Token(Schema):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
 
 
-class StaffUpdate(BaseModel):
+class RefreshIn(Schema):
+    refresh_token: str
+
+
+class StaffUpdate(Schema):
     is_staff: bool

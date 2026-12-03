@@ -3,19 +3,22 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.domain.catalog_import import CATALOG_FIELDS
+from app.schemas.common import Schema
+
+SourceKind = Literal["google_sheet", "file"]
 
 
-class CatalogFieldOut(BaseModel):
+class CatalogFieldOut(Schema):
     key: str
     label: str
     required: bool
 
 
-class CatalogSourceIn(BaseModel):
-    kind: Literal["google_sheet", "file"] = "google_sheet"
+class CatalogSourceIn(Schema):
+    kind: SourceKind = "google_sheet"
     sheet_id: str = Field("", max_length=500)
     gid: str = Field("", max_length=50)
     sheet_name: str = Field("", max_length=100)
@@ -29,31 +32,13 @@ class CatalogSourceSave(CatalogSourceIn):
     is_active: bool = True
 
 
-class CatalogSourceOut(BaseModel):
-    id: int
-    name: str
-    kind: str
-    sheet_id: str
-    gid: str
-    sheet_name: str
-    file_name: str | None
-    brand: str | None
-    column_map: dict[str, str]
-    sections_as_category: bool
-    is_active: bool
-    last_import_at: datetime | None
-    last_result: dict | None
-
-    model_config = {"from_attributes": True}
-
-
-class InspectIn(BaseModel):
+class InspectIn(Schema):
     url: str = Field(..., max_length=500)
     gid: str = Field("", max_length=50)
     sheet_name: str = Field("", max_length=100)
 
 
-class InspectOut(BaseModel):
+class InspectOut(Schema):
     sheet_id: str
     gid: str
     rows: list[list[str]]
@@ -77,7 +62,7 @@ class InspectOut(BaseModel):
         )
 
 
-class PreviewRowOut(BaseModel):
+class PreviewRowOut(Schema):
     line: int
     article: str
     name: str
@@ -90,22 +75,45 @@ class PreviewRowOut(BaseModel):
     brand: str | None = None
 
 
-class ImportOutcomeOut(BaseModel):
+class SkippedRowOut(Schema):
+    row: int
+    error: str
+
+
+class ImportOutcomeOut(Schema):
     source_id: int | None
     source_name: str
-    total_rows: int
-    created: int
-    updated: int
-    unchanged: int
-    skipped: int
-    missing: int
-    sections: int
-    error: str | None
-    warnings: list[str]
-    items_skipped: list[dict]
+    total_rows: int = 0
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    skipped: int = 0
+    missing: int = 0
+    sections: int = 0
+    error: str | None = None
+    warnings: list[str] = []
+    items_skipped: list[SkippedRowOut] = []
 
 
-class PreviewOut(BaseModel):
+class CatalogSourceOut(Schema):
+    id: int
+    name: str
+    kind: SourceKind
+    sheet_id: str
+    gid: str
+    sheet_name: str
+    file_name: str | None
+    brand: str | None
+    column_map: dict[str, str]
+    sections_as_category: bool
+    is_active: bool
+    last_import_at: datetime | None
+    last_result: ImportOutcomeOut | None
+
+    model_config = {"from_attributes": True}
+
+
+class PreviewOut(Schema):
     header_line: int
     headers: list[str]
     rows: list[PreviewRowOut]

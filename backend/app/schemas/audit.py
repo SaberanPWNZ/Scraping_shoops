@@ -1,10 +1,12 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
+
+from app.schemas.common import Schema
 
 
-class AuditLogOut(BaseModel):
+class AuditLogOut(Schema):
     id: int
     user_id: int | None = None
     user_email: str | None = None

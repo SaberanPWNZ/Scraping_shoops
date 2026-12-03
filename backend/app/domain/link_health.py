@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from app.core.config import settings
 
@@ -8,10 +9,12 @@ LINK_HEALTH_STALE = "stale"
 LINK_HEALTH_FAILING = "failing"
 LINK_HEALTH_PENDING = "pending"
 
+LinkHealth = Literal["ok", "warning", "stale", "failing", "pending"]
+
 PARSE_FAILURE = "parse"
 
 
-def link_health(link, now: datetime | None = None) -> str:
+def link_health(link, now: datetime | None = None) -> LinkHealth:
     now = now or datetime.now(UTC)
     failures = link.consecutive_failures or 0
 
