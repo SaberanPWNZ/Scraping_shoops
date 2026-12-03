@@ -18,3 +18,11 @@ known-first-party = ["app", "tests"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = false
+
+[tool.coverage.report]
+skip_covered = true
+sort = "Cover"
