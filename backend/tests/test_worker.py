@@ -423,6 +423,10 @@ async def testOverdueRefreshIsResetAndANewOneStarts(monkeypatch):
     progress.start.assert_called_once_with(1, scheduled_refresh=True)
     message = notify.await_args.args[0]
     assert "скинуто автоматично" in message and "91 хв" in message and "4 / 10" in message
+    record = uow.tasks.add.call_args.args[0]
+    assert record.created_by_id is None and record.items_found == 4
+    assert record.error_message == "Скинуто автоматично: тривав 91 хв, оброблено 4 / 10"
+    assert record.created_at == datetime.fromtimestamp(1000.0 + 5460, UTC)
 
 
 @pytest.mark.asyncio

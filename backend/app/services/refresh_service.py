@@ -9,6 +9,7 @@ from html import escape
 from app.core.config import settings
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.notifications.telegram import send_admins
+from app.services.refresh_history import reset_record
 from app.services.scrape_progress import RefreshState, ScrapeProgress
 from app.services.scrape_queue import ScrapeQueue
 from app.services.scraping.rate_limiter import domain_of
@@ -112,6 +113,16 @@ class RefreshAllService:
             f"Тривав {minutes} хв, оброблено {previous.done} / {previous.total}.\n"
             "Ймовірно, завис воркер Celery або втрачено задачі парсингу."
         )
+        try:
+            async with self._uow_factory() as uow:
+                uow.tasks.add(
+                    reset_record(
+                        previous, "Скинуто автоматично", datetime.fromtimestamp(self._clock(), UTC)
+                    )
+                )
+                await uow.commit()
+        except Exception as exc:
+            logger.warning("refresh all: failed to record the reset: %s", exc)
 
     async def _finish_task(
         self, task_id: int, status: str, queued: int = 0, error: str | None = None

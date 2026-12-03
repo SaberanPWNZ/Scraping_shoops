@@ -5,6 +5,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import NamedTuple
 
 from app.core import redis as redis_client
@@ -50,6 +51,9 @@ class RefreshState(NamedTuple):
     @property
     def active(self) -> bool:
         return self.queueing or self.unfinished
+
+    def started(self) -> datetime | None:
+        return datetime.fromtimestamp(self.started_at, UTC) if self.started_at else None
 
     def overdue(self, now: float, max_seconds: float) -> bool:
         return self.unfinished and self.started_at > 0 and now - self.started_at >= max_seconds

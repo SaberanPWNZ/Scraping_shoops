@@ -32,30 +32,32 @@ function createTasksStore() {
         }
     }
 
+    async function load() {
+        update(s => ({ ...s, loading: true, error: null }));
+        try {
+            const [tasksRes, scheduleRes] = await Promise.all([
+                tasksApi.list(),
+                tasksApi.getSchedule(),
+            ]);
+            update(s => ({ ...s, tasks: tasksRes.data, schedule: scheduleRes.data, loading: false }));
+        } catch (e) {
+            update(s => ({
+                ...s,
+                loading: false,
+                error: apiErrorMessage(e, 'Не вдалось завантажити завдання'),
+            }));
+        }
+    }
+
     return {
         subscribe,
-        async load() {
-            update(s => ({ ...s, loading: true, error: null }));
-            try {
-                const [tasksRes, scheduleRes] = await Promise.all([
-                    tasksApi.list(),
-                    tasksApi.getSchedule(),
-                ]);
-                update(s => ({ ...s, tasks: tasksRes.data, schedule: scheduleRes.data, loading: false }));
-            } catch (e) {
-                update(s => ({
-                    ...s,
-                    loading: false,
-                    error: apiErrorMessage(e, 'Не вдалось завантажити завдання'),
-                }));
-            }
-        },
+        load,
         async importSheets() {
             update(s => ({ ...s, importing: true, error: null, importResult: null }));
             try {
                 const res = await tasksApi.importSheets();
                 update(s => ({ ...s, importing: false, importResult: res.data }));
-                await this.load();
+                await load();
                 return res.data;
             } catch (e) {
                 update(s => ({
@@ -90,11 +92,12 @@ function createTasksStore() {
         async resetStuckRefresh() {
             try {
                 await tasksApi.resetStuckRefresh();
-                update(s => ({ ...s, error: null }));
             } catch (e) {
                 update(s => ({ ...s, error: apiErrorMessage(e, 'Не вдалось скинути оновлення') }));
+                await loadProgress();
+                return;
             }
-            await loadProgress();
+            await Promise.all([load(), loadProgress()]);
         },
         loadProgress,
     };

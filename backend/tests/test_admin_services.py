@@ -269,25 +269,40 @@ class _Monitor:
         self.abandoned = True
 
 
-def testStuckRefreshIsReset():
-    monitor = _Monitor(RefreshState(10, 4, False))
+@pytest.mark.asyncio
+async def testStuckRefreshIsResetAndRecordedInTaskHistory():
+    uow = FakeUow()
+    monitor = _Monitor(RefreshState(10, 4, False, started_at=1800.0))
+    admin = SimpleNamespace(id=7, email="admin@example.com")
 
-    state = TaskService(FakeUow(), RecordingQueue(), refresh_monitor=monitor).reset_stuck_refresh()
+    state = await TaskService(uow, RecordingQueue(), refresh_monitor=monitor).reset_stuck_refresh(
+        admin
+    )
 
     assert monitor.abandoned and (state.total, state.done) == (10, 4)
+    record = uow.tasks.add.call_args.args[0]
+    assert record.created_by_id == 7 and record.status == "reset" and record.items_found == 4
+    assert record.error_message.startswith("Скинуто вручну (admin@example.com): тривав ")
+    assert record.error_message.endswith(" хв, оброблено 4 / 10")
+    assert record.created_at == record.completed_at
+    uow.commit.assert_awaited_once()
 
 
 @pytest.mark.parametrize(
     ("state", "error"),
     [(RefreshState(10, 4, True), BusyError), (RefreshState(10, 10, False), ConflictError)],
 )
-def testRefreshIsNotResetWhileQueueingOrWhenNothingIsStuck(state, error):
-    monitor = _Monitor(state)
+@pytest.mark.asyncio
+async def testRefreshIsNotResetWhileQueueingOrWhenNothingIsStuck(state, error):
+    uow, monitor = FakeUow(), _Monitor(state)
 
     with pytest.raises(error):
-        TaskService(FakeUow(), RecordingQueue(), refresh_monitor=monitor).reset_stuck_refresh()
+        await TaskService(uow, RecordingQueue(), refresh_monitor=monitor).reset_stuck_refresh(
+            SimpleNamespace(id=7, email="admin@example.com")
+        )
 
     assert not monitor.abandoned
+    uow.tasks.add.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -386,3 +401,13 @@ def testWebhookOutAcceptsModelTimestamps():
     dumped = WebhookOut.model_validate(hook).model_dump(mode="json")
 
     assert dumped["created_at"] == "2026-11-26T09:00:00Z"
+
+
+def testResetRecordWithoutKnownStartOmitsTheDuration():
+    from app.services.refresh_history import reset_record
+
+    now = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+    record = reset_record(RefreshState(10, 4, False), "Скинуто вручну (a@b.c)", now, 7)
+
+    assert record.error_message == "Скинуто вручну (a@b.c): оброблено 4 / 10"
+    assert record.created_at == record.completed_at == now

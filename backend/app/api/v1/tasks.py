@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query, status
 
@@ -92,11 +92,7 @@ async def get_scrape_progress(
         total, done = progress.read(run_id)
         return ScrapeProgress(total=total, done=done, active=total > done)
     state = progress.refresh_progress()
-    started = (
-        datetime.fromtimestamp(state.started_at, UTC)
-        if state.unfinished and state.started_at
-        else None
-    )
+    started = state.started() if state.unfinished else None
     return ScrapeProgress(
         total=state.total,
         done=state.done,
@@ -113,7 +109,7 @@ async def reset_stuck_refresh(
     current_user: User = Depends(get_current_active_superuser),
     service: TaskService = Depends(get_task_service),
 ):
-    abandoned = service.reset_stuck_refresh()
+    abandoned = await service.reset_stuck_refresh(current_user)
     return ScrapeProgress(total=abandoned.total, done=abandoned.done, active=False)
 
 

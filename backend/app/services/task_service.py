@@ -6,6 +6,7 @@ from app.domain.models.item import ScrapingTask
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.catalog_service import CatalogService, ImportOutcome
 from app.services.errors import BusyError, ConflictError, NotFoundError
+from app.services.refresh_history import reset_record
 from app.services.scrape_progress import RefreshState
 from app.services.scrape_queue import ScrapeQueue
 
@@ -99,7 +100,7 @@ class TaskService:
                 oldest_link = OldestLink(item_name, partner_name, url or "", oldest)
         return PriceCheckStatus(total_links, latest, oldest, oldest_link)
 
-    def reset_stuck_refresh(self) -> RefreshState:
+    async def reset_stuck_refresh(self, user) -> RefreshState:
         monitor = self._require_monitor()
         state = monitor.refresh_progress()
         if state.queueing:
@@ -107,6 +108,10 @@ class TaskService:
         if not state.unfinished:
             raise ConflictError("Немає незавершеного планового оновлення цін")
         monitor.abandon_refresh()
+        self._uow.tasks.add(
+            reset_record(state, f"Скинуто вручну ({user.email})", datetime.now(UTC), user.id)
+        )
+        await self._uow.commit()
         return state
 
     def _require_monitor(self) -> RefreshMonitor:
