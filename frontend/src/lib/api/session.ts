@@ -45,12 +45,7 @@ export function createUnauthorizedHandler<R extends RetryableRequest>(deps: Unau
     return async (request: R | undefined, error: unknown): Promise<unknown> => {
         if (request && !request._retried && tokens.refresh()) {
             request._retried = true;
-            let access: string | null = null;
-            try {
-                access = await refreshOnce();
-            } catch {
-                access = null;
-            }
+            const access = await refreshOnce().catch(() => null);
             if (access) {
                 request.headers.Authorization = `Bearer ${access}`;
                 return deps.retry(request);
