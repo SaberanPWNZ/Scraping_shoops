@@ -1,13 +1,23 @@
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
-  import type { Item } from '$lib/api/items';
-  import { formatPrice } from '$lib/format';
-  import { sheetSaysInStock, type SortDir, type SortField } from '$lib/items/listing';
+  import type { Item } from '#lib/api/items.ts';
+  import { formatPrice } from '#lib/format.ts';
+  import { sheetSaysInStock, type SortDir, type SortField } from '#lib/items/listing.ts';
 
-  export let items: Item[];
-  export let selectedIds: Set<number>;
-  export let sortField: SortField;
-  export let sortDir: SortDir;
+  interface Props {
+    items: Item[];
+    selectedIds: SvelteSet<number>;
+    sortField: SortField;
+    sortDir: SortDir;
+  }
+
+  let {
+    items,
+    selectedIds,
+    sortField = $bindable(),
+    sortDir = $bindable()
+  }: Props = $props();
 
   const MIN_COLUMN_WIDTH = 50;
   const COLUMNS: { key: string; label: string; width: number; minWidth?: string; sort?: SortField; cellClass?: string; colClass?: string }[] = [
@@ -23,8 +33,8 @@
     'w-3.5 h-3.5 rounded border-slate-600 bg-slate-800 text-violet-500 focus:ring-violet-500 focus:ring-offset-0 cursor-pointer';
   const CELL_CLASS = 'px-2 py-1 overflow-hidden text-ellipsis whitespace-nowrap';
 
-  let widths: Record<string, number> = Object.fromEntries(COLUMNS.map((c) => [c.key, c.width]));
-  let resizing: { key: string; startX: number; startWidth: number } | null = null;
+  let widths = $state<Record<string, number>>(Object.fromEntries(COLUMNS.map((c) => [c.key, c.width])));
+  let resizing = $state<{ key: string; startX: number; startWidth: number } | null>(null);
 
   function resizeHandle(node: HTMLElement, key: string) {
     function onMouseDown(event: MouseEvent) {
@@ -48,13 +58,13 @@
   }
 
   function toggleSelect(id: number) {
-    const next = new Set(selectedIds);
-    if (!next.delete(id)) next.add(id);
-    selectedIds = next;
+    if (!selectedIds.delete(id)) selectedIds.add(id);
   }
 
   function toggleSelectAll() {
-    selectedIds = selectedIds.size === items.length ? new Set() : new Set(items.map((i) => i.id));
+    const all = selectedIds.size === items.length;
+    selectedIds.clear();
+    if (!all) items.forEach((i) => selectedIds.add(i.id));
   }
 
   function arrow(field: SortField | undefined): string {
@@ -62,7 +72,7 @@
   }
 </script>
 
-<svelte:window on:mousemove={onMouseMove} on:mouseup={() => (resizing = null)} />
+<svelte:window onmousemove={onMouseMove} onmouseup={() => (resizing = null)} />
 
 <div class="bg-slate-900 rounded-lg border border-slate-700 overflow-x-auto">
   <table class="w-full divide-y divide-slate-800" style="table-layout: fixed;">
@@ -79,8 +89,8 @@
           <input
             type="checkbox"
             checked={items.length > 0 && selectedIds.size === items.length}
-            on:change={toggleSelectAll}
-            on:click|stopPropagation
+            onchange={toggleSelectAll}
+            onclick={(e) => e.stopPropagation()}
             class={CHECKBOX_CLASS}
           />
         </th>
@@ -89,7 +99,7 @@
           <th
             class="{column.cellClass ?? ''} {column.key === 'rrp' ? 'text-right' : 'text-left'} px-2 py-1.5 text-xs font-medium text-slate-400 uppercase tracking-wider relative group overflow-hidden whitespace-nowrap
               {sort ? 'cursor-pointer hover:text-slate-200 select-none' : ''}"
-            on:click={() => sort && toggleSort(sort)}
+            onclick={() => sort && toggleSort(sort)}
           >
             {column.label} {arrow(sort)}
             <span use:resizeHandle={column.key} class="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize group-hover:bg-slate-600"></span>
@@ -104,10 +114,10 @@
         <tr
           class="hover:bg-slate-800 transition-colors cursor-pointer border-l-2
             {inStock ? 'border-green-400' : item.status ? 'border-red-400' : 'border-transparent'}"
-          on:click={() => goto(`/items/${item.id}`)}
+          onclick={() => goto(`/items/${item.id}`)}
         >
-          <td class="px-2 py-1 text-center" on:click|stopPropagation>
-            <input type="checkbox" checked={selectedIds.has(item.id)} on:change={() => toggleSelect(item.id)} class={CHECKBOX_CLASS} />
+          <td class="px-2 py-1 text-center" onclick={(e) => e.stopPropagation()}>
+            <input type="checkbox" checked={selectedIds.has(item.id)} onchange={() => toggleSelect(item.id)} class={CHECKBOX_CLASS} />
           </td>
           <td class="{CELL_CLASS} font-mono text-xs text-slate-400">{item.article ?? '—'}</td>
           <td class="{CELL_CLASS} text-xs font-medium text-slate-100">

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { itemsStore } from '$lib/stores/items';
-  import Card from '$lib/components/ui/Card.svelte';
-  import Skeleton from '$lib/components/ui/Skeleton.svelte';
+  import { itemsStore } from '#lib/stores/items.ts';
+  import Card from '#lib/components/ui/Card.svelte';
+  import Skeleton from '#lib/components/ui/Skeleton.svelte';
 </script>
 
 <Card title="Останні товари">

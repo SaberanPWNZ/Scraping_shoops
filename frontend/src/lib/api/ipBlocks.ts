@@ -1,26 +1,11 @@
 import { api } from './client';
+import type { Schemas } from './types';
 
-export interface BlockedIP {
-    id: number;
-    ip_address: string;
-    reason: string | null;
-    blocked_by_id: number | null;
-    expires_at: string | null;
-    created_at: string | null;
-}
+export type BlockedIP = Schemas['BlockedIPOut'];
 
-export interface BlockedIPList {
-    total: number;
-    skip: number;
-    limit: number;
-    items: BlockedIP[];
-}
+export type BlockedIPList = Schemas['Page_BlockedIPOut_'];
 
-export interface BlockedIPCreate {
-    ip_address: string;
-    reason?: string;
-    expires_at?: string;
-}
+export type BlockedIPCreate = Schemas['BlockedIPCreate'];
 
 export const ipBlocksApi = {
     list: (params: { skip?: number; limit?: number } = {}) =>

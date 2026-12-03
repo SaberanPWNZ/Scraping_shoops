@@ -1,11 +1,21 @@
 <script lang="ts">
-  import Skeleton from '$lib/components/ui/Skeleton.svelte';
+  import Skeleton from '#lib/components/ui/Skeleton.svelte';
 
-  export let href: string;
-  export let label: string;
-  export let value: number;
-  export let loading = false;
-  export let valueClass = 'text-white';
+  interface Props {
+    href: string;
+    label: string;
+    value: number;
+    loading?: boolean;
+    valueClass?: string;
+  }
+
+  let {
+    href,
+    label,
+    value,
+    loading = false,
+    valueClass = 'text-white'
+  }: Props = $props();
 </script>
 
 <a {href} class="group block col-span-1">

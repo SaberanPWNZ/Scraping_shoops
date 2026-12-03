@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Partner } from '$lib/api/partners';
+import type { Partner } from '#lib/api/partners.ts';
 import { linkHint } from './partnerDomains';
 
 const rozetka: Partner = { id: 1, name: 'Rozetka', slug: 'rozetka', web_site: null, is_active: true, logo_url: null };

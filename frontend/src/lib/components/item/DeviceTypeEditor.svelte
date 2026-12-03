@@ -1,18 +1,28 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
-  import { itemsApi } from '$lib/api/items';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { itemsApi } from '#lib/api/items.ts';
 
-  export let itemId: number;
-  export let value: string | null;
-  export let deviceTypes: string[];
-  export let readonly = false;
-  export let onError: (message: string) => void;
+  interface Props {
+    itemId: number;
+    value: string | null;
+    deviceTypes: string[];
+    readonly?: boolean;
+    onError: (message: string) => void;
+  }
 
-  let selected = value ?? '';
-  let newType = '';
-  let addingNew = false;
-  let saving = false;
-  let saved = false;
+  let {
+    itemId,
+    value = $bindable(),
+    deviceTypes = $bindable(),
+    readonly = false,
+    onError
+  }: Props = $props();
+
+  let selected = $state(value ?? '');
+  let newType = $state('');
+  let addingNew = $state(false);
+  let saving = $state(false);
+  let saved = $state(false);
 
   async function save() {
     const next = addingNew ? newType.trim() : selected;
@@ -40,7 +50,7 @@
     newType = '';
   }
 
-  $: saveClass = saved ? 'bg-emerald-900/60 text-emerald-300' : 'bg-violet-600 hover:bg-violet-700 text-white';
+  let saveClass = $derived(saved ? 'bg-emerald-900/60 text-emerald-300' : 'bg-violet-600 hover:bg-violet-700 text-white');
 </script>
 
 <span class="text-slate-400 block mb-1">Тип пристрою:</span>
@@ -55,14 +65,14 @@
       class="flex-1 px-2 py-1 rounded border border-slate-700 text-sm text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500"
     />
     <button
-      on:click={save}
+      onclick={save}
       disabled={saving || !newType.trim()}
       class="px-3 py-1 rounded text-xs font-medium {saveClass} disabled:opacity-50 transition-colors"
     >
       {saving ? '...' : 'Зберегти'}
     </button>
     <button
-      on:click={cancelNew}
+      onclick={cancelNew}
       class="px-3 py-1 rounded text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
     >
       Скасувати
@@ -80,14 +90,14 @@
       {/each}
     </select>
     <button
-      on:click={save}
+      onclick={save}
       disabled={saving}
       class="px-3 py-1 rounded text-xs font-medium {saveClass} disabled:opacity-50 transition-colors"
     >
       {saving ? '...' : saved ? '✓ Збережено' : 'Зберегти'}
     </button>
     <button
-      on:click={() => (addingNew = true)}
+      onclick={() => (addingNew = true)}
       class="px-3 py-1 rounded text-xs font-medium border border-slate-700 text-slate-400 hover:bg-slate-800 transition-colors"
     >
       + Новий

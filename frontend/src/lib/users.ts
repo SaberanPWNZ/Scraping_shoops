@@ -1,4 +1,4 @@
-import type { UserProfile } from '$lib/api/users';
+import type { UserProfile } from '#lib/api/users.ts';
 
 export function displayName(u: UserProfile): string {
     const parts = [u.first_name, u.last_name].filter(Boolean);

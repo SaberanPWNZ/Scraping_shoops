@@ -1,24 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { Item } from '$lib/api/items';
+import type { Item } from '#lib/api/items.ts';
 import { filterItems, itemsCsv, sheetSaysInStock, sortItems, uniqueSorted, type ItemFilters } from './listing';
 
 function item(overrides: Partial<Item>): Item {
     return {
         id: 1,
         name: 'Item',
-        description: null,
-        original_url: null,
-        image_url: null,
-        category: null,
         brand: null,
-        model: null,
         article: null,
         rrp_price: null,
         wholesale_price: null,
         missing_from_source_at: null,
         status: null,
         ean: null,
-        warranty: null,
         any_available: null,
         partner_link_count: 0,
         device_type: null,

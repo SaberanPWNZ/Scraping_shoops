@@ -1,5 +1,6 @@
-import axios from 'axios';
-import { browser } from '$app/environment';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
+import { browser } from '$app/env';
+import { createUnauthorizedHandler, tokens, type TokenPair } from './session';
 
 const API_URL = browser
     ? (import.meta.env.VITE_API_URL || '/api/v1')
@@ -14,7 +15,7 @@ export const api = axios.create({
 
 api.interceptors.request.use(config => {
     if (browser) {
-        const token = localStorage.getItem('token');
+        const token = tokens.access();
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
@@ -22,12 +23,27 @@ api.interceptors.request.use(config => {
     return config;
 });
 
+type RetryableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+
+const handleUnauthorized = createUnauthorizedHandler<RetryableConfig>({
+    async refresh() {
+        const { data } = await axios.post<TokenPair>(`${API_URL}/auth/refresh`, {
+            refresh_token: tokens.refresh(),
+        });
+        tokens.save(data);
+        return data.access_token;
+    },
+    retry: (config) => api(config),
+    signOut: () => {
+        window.location.href = '/login';
+    },
+});
+
 api.interceptors.response.use(
     response => response,
     error => {
         if (error.response?.status === 401 && browser) {
-            localStorage.removeItem('token');
-            window.location.href = '/login';
+            return handleUnauthorized(error.config as RetryableConfig | undefined, error);
         }
         return Promise.reject(error);
     }

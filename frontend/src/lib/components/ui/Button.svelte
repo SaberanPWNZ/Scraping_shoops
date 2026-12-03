@@ -1,9 +1,19 @@
 <script lang="ts">
-    export let type: 'button' | 'submit' | 'reset' = 'button';
-    export let variant: 'primary' | 'secondary' | 'danger' = 'primary';
-    export let size: 'sm' | 'md' | 'lg' = 'md';
-    export let fullWidth: boolean = false;
-    export let disabled: boolean = false;
+    import type { Snippet } from 'svelte';
+    import type { MouseEventHandler } from 'svelte/elements';
+
+    interface Props {
+        type?: 'button' | 'submit' | 'reset';
+        variant?: 'primary' | 'secondary' | 'danger';
+        size?: 'sm' | 'md' | 'lg';
+        fullWidth?: boolean;
+        disabled?: boolean;
+        onclick?: MouseEventHandler<HTMLButtonElement>;
+        children?: Snippet;
+    }
+
+    let { type = 'button', variant = 'primary', size = 'md', fullWidth = false, disabled = false, onclick, children }: Props =
+        $props();
 
     const variants = {
         primary: 'bg-gradient-to-r from-violet-600 to-violet-500 hover:from-violet-500 hover:to-violet-400 text-white shadow-glow-sm hover:shadow-glow',
@@ -21,8 +31,8 @@
 <button
     {type}
     {disabled}
+    {onclick}
     class="font-medium transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none {sizes[size]} {variants[variant]} {fullWidth ? 'w-full' : ''}"
-    on:click
 >
-    <slot />
+    {@render children?.()}
 </button>

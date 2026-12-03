@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { apiErrorMessage } from '$lib/api/client';
-  import { partnersApi, type ScrapeSample } from '$lib/api/partners';
-  import { downloadBlob } from '$lib/download';
-  import { formatSize, timeAgo } from '$lib/format';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { partnersApi, type ScrapeSample } from '#lib/api/partners.ts';
+  import { downloadBlob } from '#lib/download.ts';
+  import { formatSize, timeAgo } from '#lib/format.ts';
 
-  let samples: ScrapeSample[] = [];
-  let error = '';
+  let samples = $state<ScrapeSample[]>([]);
+  let error = $state('');
 
   onMount(async () => {
     try {
@@ -41,7 +41,7 @@
           <span class="text-slate-400 flex-1 min-w-0 truncate" title={sample.url}>{sample.reason}</span>
           <span class="text-xs text-slate-500 whitespace-nowrap">{timeAgo(sample.created_at)} · {formatSize(sample.page_size)}</span>
           <a href={sample.url} target="_blank" rel="noopener noreferrer" class="text-xs text-slate-500 hover:text-violet-400">Сторінка →</a>
-          <button on:click={() => download(sample)} class="text-xs font-medium text-violet-400 hover:text-violet-300">Завантажити HTML</button>
+          <button onclick={() => download(sample)} class="text-xs font-medium text-violet-400 hover:text-violet-300">Завантажити HTML</button>
         </li>
       {/each}
     </ul>

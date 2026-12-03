@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { Schemas } from './types';
 
 export interface TaskDetail {
     article: string;
@@ -29,42 +30,15 @@ export interface Task {
     completed_at: string | null;
 }
 
-export interface ImportResult {
-    task_id: number;
-    total_rows: number;
-    created: number;
-    updated: number;
-    skipped: number;
-    errors: string[];
-}
+export type ImportResult = Schemas['ImportResult'];
 
-export interface ScheduleItem {
-    name: string;
-    task: string;
-    schedule: string;
-}
+export type ScheduleItem = Schemas['ScheduleItemOut'];
 
-export interface OldestLinkInfo {
-    item_name: string;
-    partner_name: string;
-    url: string;
-    last_checked: string | null;
-}
+export type OldestLinkInfo = Schemas['OldestLinkInfo'];
 
-export interface Schedule {
-    beat_active: boolean;
-    schedules: ScheduleItem[];
-    total_links: number;
-    last_price_check: string | null;
-    oldest_price_check: string | null;
-    oldest_link: OldestLinkInfo | null;
-}
+export type Schedule = Schemas['ScheduleOut'];
 
-export interface ScrapeProgress {
-    total: number;
-    done: number;
-    active: boolean;
-}
+export type ScrapeProgress = Schemas['ScrapeProgress'];
 
 export const tasksApi = {
     list: (skip = 0, limit = 50) =>
@@ -79,6 +53,8 @@ export const tasksApi = {
         api.delete(`/tasks/${id}`),
     getSchedule: () =>
         api.get<Schedule>('/tasks/schedule'),
-    getScrapeProgress: () =>
-        api.get<ScrapeProgress>('/tasks/scrape-progress'),
+    resetStuckRefresh: () =>
+        api.post<ScrapeProgress>('/tasks/refresh/reset'),
+    getScrapeProgress: (runId?: string | null) =>
+        api.get<ScrapeProgress>('/tasks/scrape-progress', { params: runId ? { run_id: runId } : undefined }),
 };

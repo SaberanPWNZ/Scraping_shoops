@@ -1,21 +1,9 @@
 import { api } from './client';
+import type { Schemas } from './types';
 
-export interface Health {
-    api: boolean;
-    database: boolean;
-    redis: boolean;
-    celery: boolean;
-    healthy: boolean;
-}
+export type Health = Schemas['HealthOut'];
 
-export interface Stats {
-    total_items: number;
-    active_partners: number;
-    completed_tasks: number;
-    total_links: number;
-    available_items: number;
-    dumping_count: number;
-}
+export type Stats = Schemas['StatsOut'];
 
 export const systemApi = {
     health: () => api.get<Health>('/health'),

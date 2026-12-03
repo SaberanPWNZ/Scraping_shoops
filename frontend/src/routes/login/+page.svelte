@@ -1,16 +1,16 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { authStore } from '$lib/stores/auth';
+  import { authStore } from '#lib/stores/auth.ts';
   import { fly } from 'svelte/transition';
-  import Input from '$lib/components/ui/Input.svelte';
-  import Button from '$lib/components/ui/Button.svelte';
+  import Input from '#lib/components/ui/Input.svelte';
+  import Button from '#lib/components/ui/Button.svelte';
 
-  let username = '';
-  let password = '';
-  let shaking = false;
+  let username = $state('');
+  let password = $state('');
+  let shaking = $state(false);
 
-  $: validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username);
-  $: canSubmit = validEmail && password.length >= 1 && !$authStore.loading;
+  let validEmail = $derived(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username));
+  let canSubmit = $derived(validEmail && password.length >= 1 && !$authStore.loading);
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
@@ -47,7 +47,7 @@
     </div>
 
     <div class="glass-card rounded-2xl p-8 {shaking ? 'animate-shake' : ''}">
-      <form on:submit={handleSubmit} class="space-y-4">
+      <form onsubmit={handleSubmit} class="space-y-4">
         <Input
           bind:value={username}
           placeholder="Електронна пошта"

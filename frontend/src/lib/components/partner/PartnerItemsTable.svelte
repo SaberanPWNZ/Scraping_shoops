@@ -1,10 +1,14 @@
 <script lang="ts">
-  import type { PartnerItem } from '$lib/api/partners';
-  import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
-  import { priceVsRrpClass } from '$lib/format';
+  import type { PartnerItem } from '#lib/api/partners.ts';
+  import LinkHealthBadge from '#lib/components/LinkHealthBadge.svelte';
+  import { priceVsRrpClass } from '#lib/format.ts';
 
-  export let items: PartnerItem[];
-  export let polling = false;
+  interface Props {
+    items: PartnerItem[];
+    polling?: boolean;
+  }
+
+  let { items, polling = false }: Props = $props();
 
   function priceIcon(price: number | null, rrp: number | null): string {
     if (price === null || rrp === null) return '';

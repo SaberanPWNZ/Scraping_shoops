@@ -1,8 +1,12 @@
 <script lang="ts">
-  import type { CatalogPreview } from '$lib/api/catalog';
+  import type { CatalogPreview } from '#lib/api/catalog.ts';
   import OutcomeSummary from './OutcomeSummary.svelte';
 
-  export let preview: CatalogPreview;
+  interface Props {
+    preview: CatalogPreview;
+  }
+
+  let { preview }: Props = $props();
 
   function price(value: string | null): string {
     return value === null ? '—' : Number(value).toLocaleString('uk-UA');
@@ -24,7 +28,7 @@
           <th class="px-2 py-1.5 text-left">Категорія</th>
           <th class="px-2 py-1.5 text-left">Наявність</th>
           <th class="px-2 py-1.5 text-right">РРЦ</th>
-          <th class="px-2 py-1.5 text-right">Опт</th>
+          <th class="px-2 py-1.5 text-right">Партнерська</th>
         </tr>
       </thead>
       <tbody>

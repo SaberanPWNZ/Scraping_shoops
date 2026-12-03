@@ -1,7 +1,11 @@
 <script lang="ts">
-	export let height: string = 'h-4';
-	export let width: string = 'w-full';
-	export let rounded: string = 'rounded-md';
+	interface Props {
+		height?: string;
+		width?: string;
+		rounded?: string;
+	}
+
+	let { height = 'h-4', width = 'w-full', rounded = 'rounded-md' }: Props = $props();
 </script>
 
 <div

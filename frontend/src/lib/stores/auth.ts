@@ -1,7 +1,8 @@
-import { apiErrorMessage } from '$lib/api/client';
+import { apiErrorMessage } from '#lib/api/client.ts';
 import { writable, derived } from 'svelte/store';
-import { browser } from '$app/environment';
-import { authApi, type RegisterPayload } from '$lib/api/auth';
+import { browser } from '$app/env';
+import { authApi, type RegisterPayload } from '#lib/api/auth.ts';
+import { tokens } from '#lib/api/session.ts';
 
 interface AuthState {
     token: string | null;
@@ -11,7 +12,7 @@ interface AuthState {
 
 function createAuthStore() {
     const { subscribe, set, update } = writable<AuthState>({
-        token: browser ? localStorage.getItem('token') : null,
+        token: browser ? tokens.access() : null,
         loading: false,
         error: null,
     });
@@ -23,10 +24,10 @@ function createAuthStore() {
             try {
                 const res = await authApi.login(username, password);
                 const token = res.data.access_token;
-                if (browser) localStorage.setItem('token', token);
+                if (browser) tokens.save(res.data);
                 set({ token, loading: false, error: null });
                 try {
-                    const { currentUser } = await import('$lib/stores/currentUser');
+                    const { currentUser } = await import('#lib/stores/currentUser.ts');
                     await currentUser.load();
                 } catch {}
                 return true;
@@ -37,7 +38,7 @@ function createAuthStore() {
             }
         },
         logout() {
-            if (browser) localStorage.removeItem('token');
+            if (browser) tokens.clear();
             set({ token: null, loading: false, error: null });
         },
         async register(data: RegisterPayload): Promise<{ ok: boolean; error?: string }> {

@@ -1,12 +1,16 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { apiErrorMessage } from '$lib/api/client';
-  import { itemsApi } from '$lib/api/items';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { itemsApi } from '#lib/api/items.ts';
 
-  export let itemId: number;
-  export let onError: (message: string) => void;
+  interface Props {
+    itemId: number;
+    onError: (message: string) => void;
+  }
 
-  let deleting = false;
+  let { itemId, onError }: Props = $props();
+
+  let deleting = $state(false);
 
   async function remove() {
     if (!confirm('Видалити цей товар? Всі посилання та ціни також будуть видалені.')) return;
@@ -22,7 +26,7 @@
 </script>
 
 <button
-  on:click={remove}
+  onclick={remove}
   disabled={deleting}
   class="shrink-0 px-3 py-1.5 rounded-md text-xs font-medium bg-red-900/40 text-red-400 hover:bg-red-900/60 border border-red-800 transition-colors disabled:opacity-50"
 >

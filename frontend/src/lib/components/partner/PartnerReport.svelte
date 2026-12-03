@@ -1,26 +1,30 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { partnersApi, type PartnerReport } from '$lib/api/partners';
-  import Card from '$lib/components/ui/Card.svelte';
-  import WeeklyBreachesChart from '$lib/components/partner/WeeklyBreachesChart.svelte';
-  import { downloadBlob } from '$lib/download';
-  import { formatPrice } from '$lib/format';
+  import { partnersApi, type PartnerReport } from '#lib/api/partners.ts';
+  import Card from '#lib/components/ui/Card.svelte';
+  import WeeklyBreachesChart from '#lib/components/partner/WeeklyBreachesChart.svelte';
+  import { downloadBlob } from '#lib/download.ts';
+  import { formatPrice } from '#lib/format.ts';
   import {
     DUMPING_PREVIEW,
     REPORT_PERIODS,
     deviationClass,
     formatDeviation,
     periodLabel,
-  } from '$lib/partnerReport';
+  } from '#lib/partnerReport.ts';
 
-  export let slug: string;
+  interface Props {
+    slug: string;
+  }
 
-  let weeks = 12;
-  let report: PartnerReport | null = null;
-  let loading = false;
-  let error = '';
-  let exporting = false;
-  let showAll = false;
+  let { slug }: Props = $props();
+
+  let weeks = $state(12);
+  let report = $state<PartnerReport | null>(null);
+  let loading = $state(false);
+  let error = $state('');
+  let exporting = $state(false);
+  let showAll = $state(false);
   let request = 0;
 
   async function load() {
@@ -56,7 +60,7 @@
 
   onMount(load);
 
-  $: rows = report ? (showAll ? report.dumping : report.dumping.slice(0, DUMPING_PREVIEW)) : [];
+  let rows = $derived(report ? (showAll ? report.dumping : report.dumping.slice(0, DUMPING_PREVIEW)) : []);
 </script>
 
 <Card>
@@ -65,13 +69,13 @@
     <div class="flex items-center gap-2">
       {#each REPORT_PERIODS as period (period)}
         <button
-          on:click={() => choose(period)}
+          onclick={() => choose(period)}
           class="px-2.5 py-1 rounded text-xs font-medium transition-colors
             {weeks === period ? 'bg-violet-600 text-white' : 'text-slate-400 hover:bg-slate-700'}"
         >{periodLabel(period)}</button>
       {/each}
       <button
-        on:click={exportXlsx}
+        onclick={exportXlsx}
         disabled={!report || exporting}
         class="ml-2 px-3 py-1 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 disabled:opacity-40"
       >{exporting ? 'Готую…' : 'XLSX'}</button>
@@ -97,9 +101,9 @@
         <p class="text-xs text-slate-500">від РРЦ, товари в наявності</p>
       </div>
       <div class="bg-slate-800 rounded-lg border border-slate-700 p-3">
-        <p class="text-xs text-slate-400">Нижче опту</p>
+        <p class="text-xs text-slate-400">Нижче партнерської ціни</p>
         <p class="text-xl font-bold {report.below_wholesale ? 'text-red-400' : 'text-slate-100'}">{report.below_wholesale}</p>
-        <p class="text-xs text-slate-500">ціна нижча за оптову</p>
+        <p class="text-xs text-slate-500">ціна нижча за партнерську</p>
       </div>
       <div class="bg-slate-800 rounded-lg border border-slate-700 p-3">
         <p class="text-xs text-slate-400">В наявності</p>
@@ -130,7 +134,7 @@
               <th class="py-2 pr-3 font-medium text-right">Ціна</th>
               <th class="py-2 pr-3 font-medium text-right">РРЦ</th>
               <th class="py-2 pr-3 font-medium text-right">Відхилення</th>
-              <th class="py-2 font-medium text-right">Опт</th>
+              <th class="py-2 font-medium text-right">Партнерська</th>
             </tr>
           </thead>
           <tbody>
@@ -150,7 +154,7 @@
         </table>
       </div>
       {#if report.dumping.length > DUMPING_PREVIEW}
-        <button on:click={() => (showAll = !showAll)} class="mt-3 text-xs text-violet-400 hover:underline">
+        <button onclick={() => (showAll = !showAll)} class="mt-3 text-xs text-violet-400 hover:underline">
           {showAll ? 'Згорнути' : `Показати всі ${report.dumping.length}`}
         </button>
       {/if}

@@ -1,19 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { itemsApi, type PartnerInsight, type PriceHistoryPoint } from '$lib/api/items';
-  import PriceHistoryChart from '$lib/components/PriceHistoryChart.svelte';
-  import { formatPrice } from '$lib/format';
+  import { itemsApi, type PartnerInsight, type PriceHistoryPoint } from '#lib/api/items.ts';
+  import PriceHistoryChart from '#lib/components/PriceHistoryChart.svelte';
+  import { formatPrice } from '#lib/format.ts';
 
-  export let itemId: number;
-  export let rrpPrice: number | null;
+  interface Props {
+    itemId: number;
+    rrpPrice: number | null;
+  }
+
+  let { itemId, rrpPrice }: Props = $props();
 
   const PERIODS = [30, 90, 180, 365];
 
-  let days = 90;
-  let loading = false;
-  let error = '';
-  let history: PriceHistoryPoint[] = [];
-  let insights: PartnerInsight[] = [];
+  let days = $state(90);
+  let loading = $state(false);
+  let error = $state('');
+  let history = $state<PriceHistoryPoint[]>([]);
+  let insights = $state<PartnerInsight[]>([]);
   let request = 0;
 
   async function load() {
@@ -42,7 +46,7 @@
 
   onMount(load);
 
-  $: gridCols = insights.length === 1 ? 'grid-cols-1' : insights.length === 2 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3';
+  let gridCols = $derived(insights.length === 1 ? 'grid-cols-1' : insights.length === 2 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3');
 </script>
 
 <div class="mb-6 bg-slate-900 rounded-lg border border-slate-700 p-4">
@@ -51,7 +55,7 @@
     <div class="flex items-center gap-2">
       {#each PERIODS as period (period)}
         <button
-          on:click={() => choose(period)}
+          onclick={() => choose(period)}
           class="px-2.5 py-1 rounded text-xs font-medium transition-colors
             {days === period ? 'bg-violet-600 text-white' : 'text-slate-400 hover:bg-slate-700'}"
         >{period === 365 ? '1р' : `${period}д`}</button>
@@ -63,7 +67,7 @@
   {:else if error}
     <div class="flex flex-col items-center justify-center gap-2 h-[340px] text-sm">
       <span class="text-red-400">{error}</span>
-      <button on:click={load} class="px-3 py-1 rounded text-xs bg-slate-700 hover:bg-slate-600 text-slate-200">Спробувати ще</button>
+      <button onclick={load} class="px-3 py-1 rounded text-xs bg-slate-700 hover:bg-slate-600 text-slate-200">Спробувати ще</button>
     </div>
   {:else}
     <PriceHistoryChart data={history} {rrpPrice} />

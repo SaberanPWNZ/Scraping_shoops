@@ -1,13 +1,24 @@
 <script lang="ts">
-  import { formatDateTime } from '$lib/format';
-  import type { LinkHealth } from '$lib/api/partners';
+  import { formatDateTime } from '#lib/format.ts';
+  import type { LinkHealth } from '#lib/api/partners.ts';
 
-  export let health: LinkHealth | null = null;
-  export let lastError: string | null = null;
-  export let lastSuccessAt: string | null = null;
-  export let lastAttemptAt: string | null = null;
-  export let consecutiveFailures = 0;
-  export let compact = false;
+  interface Props {
+    health?: LinkHealth | null;
+    lastError?: string | null;
+    lastSuccessAt?: string | null;
+    lastAttemptAt?: string | null;
+    consecutiveFailures?: number;
+    compact?: boolean;
+  }
+
+  let {
+    health = null,
+    lastError = null,
+    lastSuccessAt = null,
+    lastAttemptAt = null,
+    consecutiveFailures = 0,
+    compact = false
+  }: Props = $props();
 
   const STYLES: Record<LinkHealth, { label: string; dot: string; badge: string }> = {
     ok: { label: 'Працює', dot: 'bg-emerald-400', badge: 'bg-emerald-900/40 text-emerald-300 border-emerald-500/30' },
@@ -17,15 +28,15 @@
     pending: { label: 'Очікує', dot: 'bg-slate-500', badge: 'bg-slate-800 text-slate-400 border-slate-600' },
   };
 
-  $: style = health ? STYLES[health] : null;
-  $: tooltip = [
+  let style = $derived(health ? STYLES[health] : null);
+  let tooltip = $derived([
     `Останнє успішне оновлення: ${formatDateTime(lastSuccessAt)}`,
     `Остання спроба: ${formatDateTime(lastAttemptAt)}`,
     consecutiveFailures > 0 ? `Невдач поспіль: ${consecutiveFailures}` : null,
     lastError ? `Помилка: ${lastError}` : null,
   ]
     .filter(Boolean)
-    .join('\n');
+    .join('\n'));
 </script>
 
 {#if style}

@@ -1,7 +1,11 @@
 <script lang="ts">
-  import type { Health } from '$lib/api/system';
+  import type { Health } from '#lib/api/system.ts';
 
-  export let health: Health;
+  interface Props {
+    health: Health;
+  }
+
+  let { health }: Props = $props();
 
   const SERVICES: { key: keyof Omit<Health, 'healthy'>; label: string }[] = [
     { key: 'api', label: 'API' },

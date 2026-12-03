@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { authStore, isAuthenticated } from '$lib/stores/auth';
-  import { currentUser, isAdmin, isStaff } from '$lib/stores/currentUser';
+  import { authStore, isAuthenticated } from '#lib/stores/auth.ts';
+  import { currentUser, isAdmin, isStaff } from '#lib/stores/currentUser.ts';
   import { goto } from '$app/navigation';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { onMount } from 'svelte';
-  import { linkProblems, failingLinkCount } from '$lib/stores/linkProblems';
+  import { linkProblems, failingLinkCount } from '#lib/stores/linkProblems.ts';
 
   const LINK_PROBLEMS_REFRESH_MS = 5 * 60 * 1000;
 
-  let scrolled = false;
-  let mobileOpen = false;
+  let scrolled = $state(false);
+  let mobileOpen = $state(false);
 
   onMount(() => {
     const handleScroll = () => { scrolled = window.scrollY > 20; };
@@ -27,8 +27,12 @@
     };
   });
 
-  $: if ($page.url.pathname) mobileOpen = false;
-  $: currentPath = $page.url.pathname;
+  let currentPath = $derived(page.url.pathname);
+
+  $effect(() => {
+    void currentPath;
+    mobileOpen = false;
+  });
 
   function handleLogout() {
     authStore.logout();
@@ -49,13 +53,13 @@
     { href: '/settings', label: 'Налаштування' },
   ];
 
-  $: staffNavLinks = $isStaff
+  let staffNavLinks = $derived($isStaff
     ? [...baseNavLinks.slice(0, 2), { href: '/catalog', label: 'Каталог' }, ...baseNavLinks.slice(2)]
-    : baseNavLinks;
+    : baseNavLinks);
 
-  $: navLinks = $isAdmin
+  let navLinks = $derived($isAdmin
     ? [...staffNavLinks, { href: '/users', label: 'Користувачі' }, { href: '/admin/audit-logs', label: 'Журнал дій' }, { href: '/admin/ip-blocks', label: 'Заблоковані IP' }]
-    : staffNavLinks;
+    : staffNavLinks);
 </script>
 
 <header
@@ -104,7 +108,7 @@
                 {/if}
 
                 <button
-                    on:click={handleLogout}
+                    onclick={handleLogout}
                     class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-red-400 border border-transparent hover:border-red-500/20 hover:bg-red-500/8 rounded-lg transition-all duration-200"
                 >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -117,7 +121,7 @@
             </nav>
 
             <button
-                on:click={() => mobileOpen = !mobileOpen}
+                onclick={() => mobileOpen = !mobileOpen}
                 class="md:hidden flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
                 aria-label="Меню"
             >
@@ -153,7 +157,7 @@
                 </a>
             {/if}
             <button
-                on:click={handleLogout}
+                onclick={handleLogout}
                 class="w-full text-left flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
             >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

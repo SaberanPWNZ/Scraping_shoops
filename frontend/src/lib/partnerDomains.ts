@@ -1,4 +1,4 @@
-import type { Partner, PartnerResolve } from '$lib/api/partners';
+import type { Partner, PartnerResolve } from '#lib/api/partners.ts';
 
 export type LinkHint =
     | { kind: 'mismatch'; owner: Partner }

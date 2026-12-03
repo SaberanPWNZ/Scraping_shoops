@@ -1,6 +1,6 @@
-import { apiErrorMessage } from '$lib/api/client';
+import { apiErrorMessage } from '#lib/api/client.ts';
 import { writable } from 'svelte/store';
-import { partnersApi, type Partner, type PartnerDetail } from '$lib/api/partners';
+import { partnersApi, type Partner, type PartnerDetail } from '#lib/api/partners.ts';
 
 interface PartnersState {
     partners: Partner[];

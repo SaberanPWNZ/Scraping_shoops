@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PartnerPrice } from '$lib/api/items';
+import type { PartnerPrice } from '#lib/api/items.ts';
 import { allLinksAttempted, attemptedSince, pendingLinkIds } from './scrapeTracking';
 
 function price(link_id: number, last_attempt_at: string | null, last_checked: string | null = null): PartnerPrice {

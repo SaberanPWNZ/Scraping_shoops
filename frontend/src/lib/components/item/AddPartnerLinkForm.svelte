@@ -1,37 +1,39 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
-  import { itemsApi } from '$lib/api/items';
-  import { partnersApi, type Partner, type PartnerResolve } from '$lib/api/partners';
-  import Button from '$lib/components/ui/Button.svelte';
-  import Card from '$lib/components/ui/Card.svelte';
-  import Input from '$lib/components/ui/Input.svelte';
-  import { SEARCH_DEBOUNCE_MS } from '$lib/config';
-  import { linkHint } from '$lib/partnerDomains';
+  import { untrack } from 'svelte';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { itemsApi } from '#lib/api/items.ts';
+  import { partnersApi, type Partner, type PartnerResolve } from '#lib/api/partners.ts';
+  import Button from '#lib/components/ui/Button.svelte';
+  import Card from '#lib/components/ui/Card.svelte';
+  import Input from '#lib/components/ui/Input.svelte';
+  import { SEARCH_DEBOUNCE_MS } from '#lib/config.ts';
+  import { linkHint } from '#lib/partnerDomains.ts';
   import { onDestroy } from 'svelte';
 
-  export let itemId: number;
-  export let partners: Partner[];
-  export let onAdded: () => Promise<void>;
+  interface Props {
+    itemId: number;
+    partners: Partner[];
+    onAdded: () => Promise<void>;
+  }
 
-  let partnerId: number | '' = '';
-  let url = '';
-  let article = '';
-  let saving = false;
-  let error = '';
+  let { itemId, partners = $bindable(), onAdded }: Props = $props();
 
-  let creatingPartner = false;
-  let partnerName = '';
-  let partnerSite = '';
-  let partnerSaving = false;
-  let partnerError = '';
+  let partnerId = $state<number | ''>('');
+  let url = $state('');
+  let article = $state('');
+  let saving = $state(false);
+  let error = $state('');
 
-  let resolved: PartnerResolve | null = null;
+  let creatingPartner = $state(false);
+  let partnerName = $state('');
+  let partnerSite = $state('');
+  let partnerSaving = $state(false);
+  let partnerError = $state('');
+
+  let resolved = $state<PartnerResolve | null>(null);
   let resolveTimer: ReturnType<typeof setTimeout> | undefined;
   let resolveSeq = 0;
 
-  $: validUrl = /^https?:\/\/.+/.test(url.trim());
-  $: scheduleResolve(validUrl ? url.trim() : '');
-  $: hint = linkHint(resolved, partnerId);
 
   function scheduleResolve(target: string) {
     clearTimeout(resolveTimer);
@@ -97,6 +99,12 @@
     }
     partnerSaving = false;
   }
+  let validUrl = $derived(/^https?:\/\/.+/.test(url.trim()));
+  $effect(() => {
+    const target = validUrl ? url.trim() : '';
+    untrack(() => scheduleResolve(target));
+  });
+  let hint = $derived(linkHint(resolved, partnerId));
 </script>
 
 <Card title="Додати посилання партнера">
@@ -113,7 +121,7 @@
       </select>
       <button
         type="button"
-        on:click={() => { creatingPartner = !creatingPartner; partnerError = ''; }}
+        onclick={() => { creatingPartner = !creatingPartner; partnerError = ''; }}
         class="shrink-0 px-3 py-2 rounded-md text-sm font-medium border border-slate-700 text-slate-400 hover:bg-slate-800 transition-colors"
         title="Створити нового партнера"
       >+ Новий</button>
@@ -127,10 +135,10 @@
           <p class="text-xs text-red-400">{partnerError}</p>
         {/if}
         <div class="flex gap-2">
-          <Button on:click={createPartner} disabled={partnerSaving || !partnerName.trim()} fullWidth>
+          <Button onclick={createPartner} disabled={partnerSaving || !partnerName.trim()} fullWidth>
             {partnerSaving ? 'Створення...' : 'Створити та обрати'}
           </Button>
-          <button type="button" on:click={closeNewPartner} class="px-3 py-2 rounded-md text-sm text-slate-500 hover:text-slate-300">
+          <button type="button" onclick={closeNewPartner} class="px-3 py-2 rounded-md text-sm text-slate-500 hover:text-slate-300">
             Скасувати
           </button>
         </div>
@@ -145,7 +153,7 @@
     {#if hint?.kind === 'mismatch'}
       <div class="flex items-center justify-between gap-2 text-sm text-amber-300 bg-amber-900/20 border border-amber-800/50 rounded-md px-3 py-2" data-testid="link-hint">
         <span>Це посилання магазину {hint.owner.name}</span>
-        <button type="button" class="shrink-0 underline hover:text-amber-200" on:click={() => hint?.kind === 'mismatch' && (partnerId = hint.owner.id)}>
+        <button type="button" class="shrink-0 underline hover:text-amber-200" onclick={() => hint?.kind === 'mismatch' && (partnerId = hint.owner.id)}>
           Обрати {hint.owner.name}
         </button>
       </div>
@@ -157,7 +165,7 @@
     {#if error}
       <p class="text-sm text-red-400">{error}</p>
     {/if}
-    <Button on:click={addLink} disabled={saving || !partnerId || !validUrl} fullWidth>
+    <Button onclick={addLink} disabled={saving || !partnerId || !validUrl} fullWidth>
       {saving ? 'Зберігається...' : 'Додати посилання'}
     </Button>
   </div>

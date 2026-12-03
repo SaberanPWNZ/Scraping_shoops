@@ -1,4 +1,4 @@
-import type { DumpingRow } from '$lib/api/items';
+import type { DumpingRow } from '#lib/api/items.ts';
 
 export type DumpingSortField = 'partner_name' | 'article' | 'name' | 'brand' | 'partner_price' | 'rrp_price' | 'diff';
 

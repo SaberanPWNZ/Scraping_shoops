@@ -1,31 +1,35 @@
 <script lang="ts">
-  import { partnersStore } from '$lib/stores/partners';
-  import { isStaff } from '$lib/stores/currentUser';
-  import { partnersApi } from '$lib/api/partners';
-  import { page } from '$app/stores';
-  import { onDestroy } from 'svelte';
-  import Card from '$lib/components/ui/Card.svelte';
-  import PartnerDomains from '$lib/components/partner/PartnerDomains.svelte';
-  import PartnerEditForm from '$lib/components/partner/PartnerEditForm.svelte';
-  import PartnerItemsTable from '$lib/components/partner/PartnerItemsTable.svelte';
-  import PartnerReport from '$lib/components/partner/PartnerReport.svelte';
-  import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
-  import { downloadBlob } from '$lib/download';
-  import { createPoller } from '$lib/poller';
+  import { partnersStore } from '#lib/stores/partners.ts';
+  import { isStaff } from '#lib/stores/currentUser.ts';
+  import { partnersApi } from '#lib/api/partners.ts';
+  import { page } from '$app/state';
+  import { onDestroy, untrack } from 'svelte';
+  import Card from '#lib/components/ui/Card.svelte';
+  import PartnerDomains from '#lib/components/partner/PartnerDomains.svelte';
+  import PartnerEditForm from '#lib/components/partner/PartnerEditForm.svelte';
+  import PartnerItemsTable from '#lib/components/partner/PartnerItemsTable.svelte';
+  import PartnerReport from '#lib/components/partner/PartnerReport.svelte';
+  import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '#lib/config.ts';
+  import { downloadBlob } from '#lib/download.ts';
+  import { createPoller } from '#lib/poller.ts';
 
-  $: slug = $page.params.slug as string;
+  let slug = $derived(page.params.slug as string);
 
   const poller = createPoller(() => partnersStore.loadPartnerSilent(slug), POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS);
   const polling = poller.active;
 
-  let editing = false;
+  let editing = $state(false);
 
   onDestroy(poller.stop);
 
-  $: if (slug) {
-    poller.stop();
-    partnersStore.loadPartner(slug);
-  }
+  $effect(() => {
+    const current = slug;
+    if (!current) return;
+    untrack(() => {
+      poller.stop();
+      partnersStore.loadPartner(current);
+    });
+  });
 
   async function handleSaved(newSlug: string) {
     await partnersStore.loadPartner(newSlug);
@@ -101,7 +105,7 @@
         </span>
         {#if $isStaff}
         <button
-          on:click={() => (editing = true)}
+          onclick={() => (editing = true)}
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -111,7 +115,7 @@
         </button>
         {/if}
         <button
-          on:click={handleExportCsv}
+          onclick={handleExportCsv}
           disabled={!p.items.length}
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300 disabled:opacity-40 transition-colors"
         >
@@ -121,7 +125,7 @@
           CSV
         </button>
         <button
-          on:click={handleScrape}
+          onclick={handleScrape}
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium
             {$polling ? 'bg-slate-700 text-violet-300 hover:bg-slate-600' : 'bg-violet-600 hover:bg-violet-700 text-white'}
             transition-colors"

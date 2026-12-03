@@ -1,27 +1,23 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { apiErrorMessage } from '#lib/api/client.ts';
   import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
-  import { isAdmin, currentUser } from '$lib/stores/currentUser';
-  import { usersApi, type UserProfile } from '$lib/api/users';
-  import { displayName } from '$lib/users';
-  import PendingUserCard from '$lib/components/users/PendingUserCard.svelte';
-  import UsersTable from '$lib/components/users/UsersTable.svelte';
+  import { requireAdmin } from '#lib/guards.ts';
+  import { usersApi, type UserProfile } from '#lib/api/users.ts';
+  import { displayName } from '#lib/users.ts';
+  import PendingUserCard from '#lib/components/users/PendingUserCard.svelte';
+  import UsersTable from '#lib/components/users/UsersTable.svelte';
+  import Tabs from '#lib/components/ui/Tabs.svelte';
 
-  let pending: UserProfile[] = [];
-  let allUsers: UserProfile[] = [];
-  let activeTab: 'pending' | 'all' = 'pending';
-  let loading = true;
-  let error = '';
-  let actionInProgress = new Set<number>();
+  let pending = $state<UserProfile[]>([]);
+  let allUsers = $state<UserProfile[]>([]);
+  let activeTab = $state('pending');
+  let loading = $state(true);
+  let error = $state('');
+  const actionInProgress = new SvelteSet<number>();
 
   onMount(async () => {
-    await currentUser.load();
-    if (!$isAdmin) {
-      goto('/');
-      return;
-    }
-    await loadAll();
+    if (await requireAdmin()) await loadAll();
   });
 
   async function loadAll() {
@@ -42,14 +38,13 @@
   }
 
   async function withBusy(id: number, action: () => Promise<void>, failure: string) {
-    actionInProgress = new Set([...actionInProgress, id]);
+    actionInProgress.add(id);
     try {
       await action();
     } catch (e) {
       alert(apiErrorMessage(e, failure));
     } finally {
       actionInProgress.delete(id);
-      actionInProgress = new Set(actionInProgress);
     }
   }
 
@@ -107,31 +102,13 @@
     {/if}
   </div>
 
-  <div class="flex gap-1 bg-white/[0.04] border border-white/[0.07] rounded-xl px-1 py-1 w-fit mb-7">
-    <button
-      on:click={() => activeTab = 'pending'}
-      class="relative px-5 py-1.5 text-sm rounded-lg font-medium transition-all duration-200 {activeTab === 'pending' ? 'text-white' : 'text-slate-500 hover:text-slate-200'}"
-    >
-      {#if activeTab === 'pending'}
-        <span class="absolute inset-0 rounded-lg" style="background: linear-gradient(135deg, rgba(124,58,237,0.4), rgba(109,40,217,0.25)); border: 1px solid rgba(124,58,237,0.35);"></span>
-      {/if}
-      <span class="relative">
-        Очікують підтвердження
-        {#if pending.length > 0}
-          <span class="ml-1.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500 text-[10px] font-bold text-black">{pending.length}</span>
-        {/if}
-      </span>
-    </button>
-    <button
-      on:click={() => activeTab = 'all'}
-      class="relative px-5 py-1.5 text-sm rounded-lg font-medium transition-all duration-200 {activeTab === 'all' ? 'text-white' : 'text-slate-500 hover:text-slate-200'}"
-    >
-      {#if activeTab === 'all'}
-        <span class="absolute inset-0 rounded-lg" style="background: linear-gradient(135deg, rgba(124,58,237,0.4), rgba(109,40,217,0.25)); border: 1px solid rgba(124,58,237,0.35);"></span>
-      {/if}
-      <span class="relative">Всі користувачі</span>
-    </button>
-  </div>
+  <Tabs
+    tabs={[
+      { id: 'pending', label: 'Очікують підтвердження', badge: pending.length },
+      { id: 'all', label: 'Всі користувачі' },
+    ]}
+    bind:active={activeTab}
+  />
 
   {#if loading}
     <div class="flex items-center justify-center py-20">

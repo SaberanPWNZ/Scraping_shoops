@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { apiErrorMessage } from '$lib/api/client';
+  import { onMount, untrack } from 'svelte';
+  import { apiErrorMessage } from '#lib/api/client.ts';
   import {
     catalogApi,
     sheetUrl,
@@ -10,37 +10,41 @@
     type CatalogSourceDraft,
     type Inspection,
     type SourceKind,
-  } from '$lib/api/catalog';
-  import { TABLE_FILE_ACCEPT, cleanMapping, columnOptions, isTableFile, matchOption, type ColumnOption } from '$lib/catalog';
+  } from '#lib/api/catalog.ts';
+  import { TABLE_FILE_ACCEPT, cleanMapping, columnOptions, isTableFile, matchOption, type ColumnOption } from '#lib/catalog.ts';
   import PreviewPanel from './PreviewPanel.svelte';
 
-  export let source: CatalogSource | null;
-  export let onSaved: () => Promise<void>;
-  export let onCancel: () => void;
+  interface Props {
+    source: CatalogSource | null;
+    onSaved: () => Promise<void>;
+    onCancel: () => void;
+  }
 
-  let kind: SourceKind = source?.kind ?? 'google_sheet';
-  let url = source && kind === 'google_sheet' ? sheetUrl(source) : '';
-  let file: File | null = null;
-  let sheetName = source?.sheet_name ?? '';
-  let name = source?.name ?? '';
-  let brand = source?.brand ?? '';
-  let sectionsAsCategory = source?.sections_as_category ?? true;
-  let isActive = source?.is_active ?? true;
+  let { source, onSaved, onCancel }: Props = $props();
 
-  let inspection: Inspection | null = null;
-  let fields: CatalogField[] = [];
-  let headerLine = 1;
-  let options: ColumnOption[] = [];
-  let mapping: Record<string, string> = {};
-  let preview: CatalogPreview | null = null;
-  let busy = '';
-  let error = '';
+  const initial = untrack(() => source);
+  let kind = $state<SourceKind>(initial?.kind ?? 'google_sheet');
+  let url = $state(initial && initial.kind === 'google_sheet' ? sheetUrl(initial) : '');
+  let file = $state<File | null>(null);
+  let sheetName = $state(initial?.sheet_name ?? '');
+  let name = $state(initial?.name ?? '');
+  let brand = $state(initial?.brand ?? '');
+  let sectionsAsCategory = $state(initial?.sections_as_category ?? true);
+  let isActive = $state(initial?.is_active ?? true);
 
-  $: isFile = kind === 'file';
-  $: headers = inspection?.rows[headerLine - 1] ?? [];
-  $: options = columnOptions(headers);
-  $: missingRequired = fields.filter((f) => f.required && !mapping[f.key]).map((f) => f.label);
-  $: ready = inspection !== null && missingRequired.length === 0 && busy === '';
+  let inspection = $state<Inspection | null>(null);
+  let fields = $state<CatalogField[]>([]);
+  let headerLine = $state(1);
+  let mapping = $state<Record<string, string>>({});
+  let preview = $state<CatalogPreview | null>(null);
+  let busy = $state('');
+  let error = $state('');
+
+  let isFile = $derived(kind === 'file');
+  let headers = $derived(inspection?.rows[headerLine - 1] ?? []);
+  let options: ColumnOption[] = $derived(columnOptions(headers));
+  let missingRequired = $derived(fields.filter((f) => f.required && !mapping[f.key]).map((f) => f.label));
+  let ready = $derived(inspection !== null && missingRequired.length === 0 && busy === '');
 
   onMount(() => {
     if (source && !isFile) loadSheet();
@@ -141,13 +145,13 @@
     <div class="inline-flex rounded-md border border-slate-700 p-0.5 text-sm" role="group" aria-label="Тип джерела">
       <button
         type="button"
-        on:click={() => switchKind('google_sheet')}
+        onclick={() => switchKind('google_sheet')}
         aria-pressed={!isFile}
         class="px-3 py-1.5 rounded {isFile ? 'text-slate-400 hover:text-slate-200' : 'bg-slate-700 text-slate-100'}"
       >Google-таблиця</button>
       <button
         type="button"
-        on:click={() => switchKind('file')}
+        onclick={() => switchKind('file')}
         aria-pressed={isFile}
         class="px-3 py-1.5 rounded {isFile ? 'bg-slate-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'}"
       >Файл XLSX / CSV</button>
@@ -158,13 +162,13 @@
     <div class="flex flex-wrap items-center gap-3">
       <label class="shrink-0 px-3 py-2 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 cursor-pointer">
         {busy === 'load' ? 'Читання...' : file ? 'Інший файл' : 'Обрати файл'}
-        <input type="file" accept={TABLE_FILE_ACCEPT} on:change={pickFile} class="sr-only" data-testid="source-file" />
+        <input type="file" accept={TABLE_FILE_ACCEPT} onchange={pickFile} class="sr-only" data-testid="source-file" />
       </label>
       <span class="text-sm text-slate-400 truncate">{file?.name ?? source?.file_name ?? 'Файл не обрано'}</span>
       {#if inspection && inspection.sheets.length > 1}
         <label class="text-sm text-slate-400 flex items-center gap-2">
           Аркуш
-          <select bind:value={sheetName} on:change={loadFile} class="border border-slate-700 rounded-md px-2 py-1.5 bg-slate-800 text-slate-200">
+          <select bind:value={sheetName} onchange={loadFile} class="border border-slate-700 rounded-md px-2 py-1.5 bg-slate-800 text-slate-200">
             {#each inspection.sheets as sheet (sheet)}
               <option value={sheet}>{sheet}</option>
             {/each}
@@ -178,7 +182,7 @@
         : 'Файл не зберігається на сервері: імпортуються лише товари. Новий прайс завантажуйте кнопкою «Завантажити прайс» на картці джерела.'}
     </p>
   {:else}
-    <form class="flex gap-2" on:submit|preventDefault={loadSheet}>
+    <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); loadSheet(); }}>
       <input
         bind:value={url}
         placeholder="Посилання на Google-таблицю (вкладку)"
@@ -263,23 +267,23 @@
 
   <div class="flex flex-wrap gap-2">
     <button
-      on:click={showPreview}
+      onclick={showPreview}
       disabled={!ready}
       class="px-4 py-2 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 disabled:opacity-50"
     >{busy === 'preview' ? 'Перевірка...' : 'Переглянути'}</button>
     {#if isFile && file}
       <button
-        on:click={() => save(true)}
+        onclick={() => save(true)}
         disabled={!ready || !name.trim()}
         class="px-4 py-2 rounded-md text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50"
       >{busy === 'import' ? 'Імпорт...' : 'Зберегти й імпортувати'}</button>
     {/if}
     <button
-      on:click={() => save()}
+      onclick={() => save()}
       disabled={!ready || !name.trim()}
       class="px-4 py-2 rounded-md text-sm font-medium {isFile && file ? 'bg-slate-700 hover:bg-slate-600 text-slate-200' : 'bg-violet-600 hover:bg-violet-700 text-white'} disabled:opacity-50"
     >{busy === 'save' ? 'Збереження...' : 'Зберегти'}</button>
-    <button on:click={onCancel} class="px-4 py-2 rounded-md text-sm text-slate-400 hover:text-slate-200">Скасувати</button>
+    <button onclick={onCancel} class="px-4 py-2 rounded-md text-sm text-slate-400 hover:text-slate-200">Скасувати</button>
   </div>
 
   {#if preview}

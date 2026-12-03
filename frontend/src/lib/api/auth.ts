@@ -1,23 +1,14 @@
 import axios from 'axios';
-import { browser } from '$app/environment';
+import type { Schemas } from './types';
+import { browser } from '$app/env';
 
 const API_URL = browser
     ? (import.meta.env.VITE_API_URL || '/api/v1')
     : 'http://backend:8000/api/v1';
 
-export interface TokenResponse {
-    access_token: string;
-    refresh_token: string;
-    token_type: string;
-}
+export type TokenResponse = Schemas['Token'];
 
-export interface RegisterPayload {
-    email: string;
-    password: string;
-    first_name?: string;
-    last_name?: string;
-    user_phone?: string;
-}
+export type RegisterPayload = Schemas['UserCreate'];
 
 export const authApi = {
     login: (username: string, password: string) => {

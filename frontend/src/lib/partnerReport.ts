@@ -1,4 +1,4 @@
-import type { WeekStat } from '$lib/api/partners';
+import type { WeekStat } from '#lib/api/partners.ts';
 
 export const REPORT_PERIODS = [4, 12, 26, 52];
 export const DUMPING_PREVIEW = 10;

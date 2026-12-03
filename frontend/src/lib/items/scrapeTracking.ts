@@ -1,4 +1,4 @@
-import type { PartnerPrice } from '$lib/api/items';
+import type { PartnerPrice } from '#lib/api/items.ts';
 
 export function attemptedSince(price: PartnerPrice, since: Date): boolean {
     const at = price.last_attempt_at ?? price.last_checked;

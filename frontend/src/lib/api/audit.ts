@@ -1,28 +1,9 @@
 import { api } from './client';
+import type { Schemas } from './types';
 
-export interface AuditLogEntry {
-    id: number;
-    user_id: number | null;
-    user_email: string | null;
-    method: string;
-    path: string;
-    status_code: number;
-    action: string;
-    resource_type: string | null;
-    resource_id: number | null;
-    payload: unknown;
-    query: string | null;
-    ip_address: string | null;
-    user_agent: string | null;
-    created_at: string | null;
-}
+export type AuditLogEntry = Schemas['AuditLogOut'];
 
-export interface AuditLogList {
-    total: number;
-    skip: number;
-    limit: number;
-    items: AuditLogEntry[];
-}
+export type AuditLogList = Schemas['Page_AuditLogOut_'];
 
 export interface AuditLogFilters {
     user_id?: number;

@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { apiErrorMessage } from '$lib/api/client';
-  import { catalogApi, type CatalogSource } from '$lib/api/catalog';
-  import SourceCard from '$lib/components/catalog/SourceCard.svelte';
-  import SourceEditor from '$lib/components/catalog/SourceEditor.svelte';
-  import Card from '$lib/components/ui/Card.svelte';
-  import { isStaff } from '$lib/stores/currentUser';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { catalogApi, type CatalogSource } from '#lib/api/catalog.ts';
+  import SourceCard from '#lib/components/catalog/SourceCard.svelte';
+  import SourceEditor from '#lib/components/catalog/SourceEditor.svelte';
+  import Card from '#lib/components/ui/Card.svelte';
+  import { isStaff } from '#lib/stores/currentUser.ts';
 
-  let sources: CatalogSource[] = [];
-  let loading = true;
-  let error = '';
-  let editing: CatalogSource | 'new' | null = null;
+  let sources = $state<CatalogSource[]>([]);
+  let loading = $state(true);
+  let error = $state('');
+  let editing = $state<CatalogSource | 'new' | null>(null);
 
   async function load() {
     error = '';
@@ -38,10 +38,10 @@
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h1 class="text-3xl font-bold text-slate-100">Каталог</h1>
-      <p class="text-sm text-slate-400 mt-1">Звідки імпортуються товари, РРЦ і оптові ціни. Google-таблиці оновлюються кожні 10 хвилин, файли — коли ви завантажуєте новий прайс.</p>
+      <p class="text-sm text-slate-400 mt-1">Звідки імпортуються товари, РРЦ і партнерські ціни. Google-таблиці оновлюються кожні 10 хвилин, файли — коли ви завантажуєте новий прайс.</p>
     </div>
     {#if $isStaff && editing === null}
-      <button on:click={() => (editing = 'new')} class="px-4 py-2 rounded-md text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white">+ Додати джерело</button>
+      <button onclick={() => (editing = 'new')} class="px-4 py-2 rounded-md text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white">+ Додати джерело</button>
     {/if}
   </div>
 

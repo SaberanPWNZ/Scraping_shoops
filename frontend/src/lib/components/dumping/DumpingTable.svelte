@@ -1,10 +1,14 @@
 <script lang="ts">
-  import type { DumpingRow } from '$lib/api/items';
-  import { nextSort, sortIcon, type DumpingSort, type DumpingSortField } from '$lib/dumping';
-  import { formatAmount } from '$lib/format';
+  import type { DumpingRow } from '#lib/api/items.ts';
+  import { nextSort, sortIcon, type DumpingSort, type DumpingSortField } from '#lib/dumping.ts';
+  import { formatAmount } from '#lib/format.ts';
 
-  export let rows: DumpingRow[];
-  export let sort: DumpingSort;
+  interface Props {
+    rows: DumpingRow[];
+    sort: DumpingSort;
+  }
+
+  let { rows, sort = $bindable() }: Props = $props();
 
   const COLUMNS: { field: DumpingSortField; label: string; numeric: boolean }[] = [
     { field: 'partner_name', label: 'Партнер', numeric: false },
@@ -24,7 +28,7 @@
         {#each COLUMNS as column (column.field)}
           <th
             class="px-4 py-3 {column.numeric ? 'text-right' : 'text-left'} cursor-pointer hover:text-slate-200 select-none"
-            on:click={() => (sort = nextSort(sort, column.field))}
+            onclick={() => (sort = nextSort(sort, column.field))}
           >
             {column.label} {sortIcon(sort, column.field)}
           </th>

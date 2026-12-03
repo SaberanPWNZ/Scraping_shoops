@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PriceHistoryPoint } from '$lib/api/items';
+import type { PriceHistoryPoint } from '#lib/api/items.ts';
 import { partnerSeries, pointIndexAt, timeBounds } from './priceChart';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');

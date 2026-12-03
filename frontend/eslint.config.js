@@ -27,13 +27,6 @@ export default ts.config(
 		}
 	},
 	{
-		files: ['**/*.svelte'],
-		rules: {
-			// Svelte 4 `$:` blocks list their dependencies as bare expressions.
-			'@typescript-eslint/no-unused-expressions': 'off'
-		}
-	},
-	{
-		ignores: ['build/', '.svelte-kit/', 'node_modules/']
+		ignores: ['build/', '.svelte-kit/', 'node_modules/', 'test-results/', 'playwright-report/']
 	}
 );

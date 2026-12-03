@@ -1,30 +1,9 @@
 import { api } from './client';
+import type { Schemas } from './types';
 
-export interface UserProfile {
-    id: number;
-    email: string;
-    username: string | null;
-    first_name: string | null;
-    last_name: string | null;
-    user_phone: string | null;
-    telegram_id: string | null;
-    is_active: boolean;
-    is_approved: boolean;
-    is_staff: boolean;
-    is_superuser: boolean;
-    created_at: string;
-    updated_at: string;
-    last_login: string | null;
-}
+export type UserProfile = Schemas['UserResponse'];
 
-export interface UserUpdate {
-    email?: string;
-    username?: string;
-    first_name?: string;
-    last_name?: string;
-    user_phone?: string;
-    telegram_id?: string;
-}
+export type UserUpdate = Schemas['UserUpdate'];
 
 export const usersApi = {
     me: () => api.get<UserProfile>('/users/me'),

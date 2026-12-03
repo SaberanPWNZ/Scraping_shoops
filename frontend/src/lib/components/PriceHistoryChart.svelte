@@ -1,16 +1,20 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { Chart, registerables, type ChartDataset, type ScriptableLineSegmentContext } from 'chart.js';
-  import type { PriceHistoryPoint } from '$lib/api/items';
-  import { partnerSeries, timeBounds, type ChartPoint } from '$lib/items/priceChart';
-  import { RRP_LABEL, hoveredAt } from '$lib/items/priceInForceMode';
+  import type { PriceHistoryPoint } from '#lib/api/items.ts';
+  import { partnerSeries, timeBounds, type ChartPoint } from '#lib/items/priceChart.ts';
+  import { RRP_LABEL, hoveredAt } from '#lib/items/priceInForceMode.ts';
 
   Chart.register(...registerables);
 
-  export let data: PriceHistoryPoint[] = [];
-  export let rrpPrice: number | null = null;
+  interface Props {
+    data?: PriceHistoryPoint[];
+    rrpPrice?: number | null;
+  }
 
-  let canvas: HTMLCanvasElement;
+  let { data = [], rrpPrice = null }: Props = $props();
+
+  let canvas = $state<HTMLCanvasElement | undefined>();
   let chart: Chart<'line', ChartPoint[]> | null = null;
   let bounds: [number, number] | null = null;
 
@@ -20,7 +24,6 @@
   ];
   const OUT_OF_STOCK_DASH = [3, 4];
 
-  $: if (chart && data) buildChart();
 
   function outOfStock(points: ChartPoint[]) {
     return (ctx: ScriptableLineSegmentContext) =>
@@ -68,6 +71,10 @@
 
   function buildChart() {
     if (!canvas || data.length === 0) return;
+    if (chart && chart.canvas !== canvas) {
+      chart.destroy();
+      chart = null;
+    }
 
     if (chart) {
       chart.data.datasets = datasets();
@@ -142,8 +149,9 @@
     });
   }
 
-  onMount(() => {
-    if (data.length > 0) buildChart();
+  $effect(() => {
+    void [canvas, data, rrpPrice];
+    untrack(buildChart);
   });
 
   onDestroy(() => {

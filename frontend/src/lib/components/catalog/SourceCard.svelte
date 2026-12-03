@@ -1,17 +1,26 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
-  import { catalogApi, sheetUrl, type CatalogSource } from '$lib/api/catalog';
-  import { TABLE_FILE_ACCEPT } from '$lib/catalog';
-  import { timeAgo } from '$lib/format';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { catalogApi, sheetUrl, type CatalogSource } from '#lib/api/catalog.ts';
+  import { TABLE_FILE_ACCEPT } from '#lib/catalog.ts';
+  import { timeAgo } from '#lib/format.ts';
   import OutcomeSummary from './OutcomeSummary.svelte';
 
-  export let source: CatalogSource;
-  export let canEdit: boolean;
-  export let onEdit: (source: CatalogSource) => void;
-  export let onChanged: () => Promise<void>;
+  interface Props {
+    source: CatalogSource;
+    canEdit: boolean;
+    onEdit: (source: CatalogSource) => void;
+    onChanged: () => Promise<void>;
+  }
 
-  let importing = false;
-  let error = '';
+  let {
+    source,
+    canEdit,
+    onEdit,
+    onChanged
+  }: Props = $props();
+
+  let importing = $state(false);
+  let error = $state('');
 
   async function importNow() {
     importing = true;
@@ -76,15 +85,15 @@
         {#if source.kind === 'file'}
           <label class="px-3 py-1.5 rounded-md text-xs font-medium bg-violet-600 hover:bg-violet-700 text-white {importing ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}">
             {importing ? 'Імпорт...' : 'Завантажити прайс'}
-            <input type="file" accept={TABLE_FILE_ACCEPT} on:change={upload} disabled={importing} class="sr-only" data-testid="upload-price" />
+            <input type="file" accept={TABLE_FILE_ACCEPT} onchange={upload} disabled={importing} class="sr-only" data-testid="upload-price" />
           </label>
         {:else}
-          <button on:click={importNow} disabled={importing} class="px-3 py-1.5 rounded-md text-xs font-medium bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50">
+          <button onclick={importNow} disabled={importing} class="px-3 py-1.5 rounded-md text-xs font-medium bg-violet-600 hover:bg-violet-700 text-white disabled:opacity-50">
             {importing ? 'Імпорт...' : 'Імпортувати'}
           </button>
         {/if}
-        <button on:click={() => onEdit(source)} class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300">Налаштувати</button>
-        <button on:click={remove} class="px-3 py-1.5 rounded-md text-xs font-medium text-slate-500 hover:text-red-400" aria-label="Видалити джерело {source.name}">Видалити</button>
+        <button onclick={() => onEdit(source)} class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-300">Налаштувати</button>
+        <button onclick={remove} class="px-3 py-1.5 rounded-md text-xs font-medium text-slate-500 hover:text-red-400" aria-label="Видалити джерело {source.name}">Видалити</button>
       </div>
     {/if}
   </div>

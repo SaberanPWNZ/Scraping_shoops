@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { tasksStore } from '$lib/stores/tasks';
-  import Card from '$lib/components/ui/Card.svelte';
-  import Skeleton from '$lib/components/ui/Skeleton.svelte';
+  import { tasksStore } from '#lib/stores/tasks.ts';
+  import Card from '#lib/components/ui/Card.svelte';
+  import Skeleton from '#lib/components/ui/Skeleton.svelte';
 </script>
 
 <Card title="Останні завдання">

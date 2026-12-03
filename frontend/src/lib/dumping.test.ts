@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DumpingRow } from '$lib/api/items';
+import type { DumpingRow } from '#lib/api/items.ts';
 import { DEFAULT_DUMPING_SORT, filterDumping, nextSort, sortDumping, sortIcon, type DumpingFilters } from './dumping';
 
 function row(overrides: Partial<DumpingRow>): DumpingRow {

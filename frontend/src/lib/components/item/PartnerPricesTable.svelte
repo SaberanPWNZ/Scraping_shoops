@@ -1,30 +1,42 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
-  import { itemsApi, type ItemDetail, type PartnerPrice } from '$lib/api/items';
-  import type { Partner } from '$lib/api/partners';
-  import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
-  import { formatDateTime, formatPrice, priceVsRrpClass } from '$lib/format';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { itemsApi, type ItemDetail, type PartnerPrice } from '#lib/api/items.ts';
+  import type { Partner } from '#lib/api/partners.ts';
+  import LinkHealthBadge from '#lib/components/LinkHealthBadge.svelte';
+  import { formatDateTime, formatPrice, priceVsRrpClass } from '#lib/format.ts';
 
-  export let item: ItemDetail;
-  export let partners: Partner[];
-  export let staleLinkIds: Set<number | null>;
-  export let canEdit: boolean;
-  export let onChange: () => void;
-  export let onChanged: () => Promise<void>;
-  export let onError: (message: string) => void;
+  interface Props {
+    item: ItemDetail;
+    partners: Partner[];
+    staleLinkIds: Set<number | null>;
+    canEdit: boolean;
+    onChange: () => void;
+    onChanged: () => Promise<void>;
+    onError: (message: string) => void;
+  }
+
+  let {
+    item,
+    partners,
+    staleLinkIds,
+    canEdit,
+    onChange,
+    onChanged,
+    onError
+  }: Props = $props();
 
   const INPUT_CLASS =
     'w-full px-2 py-1 rounded border border-slate-600 text-xs text-slate-200 bg-slate-800 focus:outline-none focus:ring-1 focus:ring-violet-500';
 
-  let editingLinkId: number | null = null;
-  let editUrl = '';
-  let editArticle = '';
-  let saving = false;
+  let editingLinkId = $state<number | null>(null);
+  let editUrl = $state('');
+  let editArticle = $state('');
+  let saving = $state(false);
 
-  $: bestPrice = Math.min(
+  let bestPrice = $derived(Math.min(
     ...item.partner_prices.filter((pp) => pp.price !== null && pp.price > 0).map((pp) => pp.price!)
-  );
-  $: logos = new Map(partners.map((p) => [p.id, p.logo_url]));
+  ));
+  let logos = $derived(new Map(partners.map((p) => [p.id, p.logo_url])));
 
   function startEdit(pp: PartnerPrice) {
     if (!pp.link_id) return;
@@ -168,19 +180,19 @@
               {@const linkId = pp.link_id}
               {#if isEditing}
                 <div class="flex items-center gap-1 justify-end">
-                  <button on:click={saveEdit} disabled={saving || !editUrl.trim()} class="text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50">
+                  <button onclick={saveEdit} disabled={saving || !editUrl.trim()} class="text-xs text-emerald-400 hover:text-emerald-300 disabled:opacity-50">
                     {saving ? '...' : '✓'}
                   </button>
-                  <button on:click={cancelEdit} class="text-xs text-slate-500 hover:text-slate-300">✕</button>
+                  <button onclick={cancelEdit} class="text-xs text-slate-500 hover:text-slate-300">✕</button>
                 </div>
               {:else}
                 <div class="flex items-center gap-2 justify-end">
-                  <button on:click={() => startEdit(pp)} class="text-xs text-slate-500 hover:text-violet-400" title="Редагувати">✎</button>
-                  <button on:click={() => deleteLink(linkId)} class="text-xs text-red-400 hover:text-red-600" title="Видалити">✕</button>
+                  <button onclick={() => startEdit(pp)} class="text-xs text-slate-500 hover:text-violet-400" title="Редагувати">✎</button>
+                  <button onclick={() => deleteLink(linkId)} class="text-xs text-red-400 hover:text-red-600" title="Видалити">✕</button>
                 </div>
               {/if}
             {:else if canEdit}
-              <button on:click={() => deletePrice(pp.partner_id)} class="text-xs text-red-400 hover:text-red-600" title="Видалити ціну">✕</button>
+              <button onclick={() => deletePrice(pp.partner_id)} class="text-xs text-red-400 hover:text-red-600" title="Видалити ціну">✕</button>
             {/if}
           </td>
         </tr>

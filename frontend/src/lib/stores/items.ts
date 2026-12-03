@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
-import { apiErrorMessage } from '$lib/api/client';
-import { itemsApi, type Item } from '$lib/api/items';
+import { apiErrorMessage } from '#lib/api/client.ts';
+import { itemsApi, type Item } from '#lib/api/items.ts';
 
 interface ItemsState {
     items: Item[];

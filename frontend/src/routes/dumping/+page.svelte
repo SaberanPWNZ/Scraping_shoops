@@ -1,22 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { apiErrorMessage } from '$lib/api/client';
-  import { itemsApi, type DumpingRow } from '$lib/api/items';
-  import DumpingFilters from '$lib/components/dumping/DumpingFilters.svelte';
-  import DumpingTable from '$lib/components/dumping/DumpingTable.svelte';
-  import { downloadBlob } from '$lib/download';
-  import { DEFAULT_DUMPING_SORT, filterDumping, sortDumping, type DumpingFilters as Filters } from '$lib/dumping';
-  import { uniqueSorted } from '$lib/items/listing';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { itemsApi, type DumpingRow } from '#lib/api/items.ts';
+  import DumpingFilters from '#lib/components/dumping/DumpingFilters.svelte';
+  import DumpingTable from '#lib/components/dumping/DumpingTable.svelte';
+  import { downloadBlob } from '#lib/download.ts';
+  import { DEFAULT_DUMPING_SORT, filterDumping, sortDumping, type DumpingFilters as Filters } from '#lib/dumping.ts';
+  import { uniqueSorted } from '#lib/items/listing.ts';
 
-  let rows: DumpingRow[] = [];
-  let loading = true;
-  let error = '';
-  let filters: Filters = { partner: '', brand: '', query: '' };
-  let sort = DEFAULT_DUMPING_SORT;
+  let rows = $state<DumpingRow[]>([]);
+  let loading = $state(true);
+  let error = $state('');
+  let filters = $state<Filters>({ partner: '', brand: '', query: '' });
+  let sort = $state(DEFAULT_DUMPING_SORT);
 
-  $: partners = uniqueSorted(rows.map((r) => r.partner_name));
-  $: brands = uniqueSorted(rows.map((r) => r.brand));
-  $: filteredRows = sortDumping(filterDumping(rows, filters), sort);
+  let partners = $derived(uniqueSorted(rows.map((r) => r.partner_name)));
+  let brands = $derived(uniqueSorted(rows.map((r) => r.brand)));
+  let filteredRows = $derived(sortDumping(filterDumping(rows, filters), sort));
 
   async function loadReport() {
     loading = true;
@@ -60,7 +60,7 @@
     </div>
 
     <button
-      on:click={handleDownloadCsv}
+      onclick={handleDownloadCsv}
       disabled={loading || rows.length === 0}
       class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all
         {rows.length === 0 ? 'bg-slate-800 text-slate-600 cursor-not-allowed' : 'bg-violet-600 hover:bg-violet-500 text-white'}"

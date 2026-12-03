@@ -1,18 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { apiErrorMessage } from '$lib/api/client';
-  import { webhooksApi, type WebhookOut } from '$lib/api/webhooks';
-  import Button from '$lib/components/ui/Button.svelte';
-  import Card from '$lib/components/ui/Card.svelte';
-  import Input from '$lib/components/ui/Input.svelte';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { webhooksApi, type WebhookOut } from '#lib/api/webhooks.ts';
+  import Button from '#lib/components/ui/Button.svelte';
+  import Card from '#lib/components/ui/Card.svelte';
+  import Input from '#lib/components/ui/Input.svelte';
 
-  let webhooks: WebhookOut[] = [];
-  let url = '';
-  let secret = '';
-  let onPriceChange = true;
-  let onAvailabilityChange = true;
-  let saving = false;
-  let error = '';
+  let webhooks = $state<WebhookOut[]>([]);
+  let url = $state('');
+  let secret = $state('');
+  let onPriceChange = $state(true);
+  let onAvailabilityChange = $state(true);
+  let saving = $state(false);
+  let error = $state('');
 
   onMount(async () => {
     try {
@@ -83,7 +83,7 @@
       {#if error}
         <p class="text-sm text-red-400">{error}</p>
       {/if}
-      <Button on:click={add} disabled={saving || !url.trim()}>
+      <Button onclick={add} disabled={saving || !url.trim()}>
         {saving ? 'Додавання...' : 'Додати webhook'}
       </Button>
     </div>
@@ -101,12 +101,12 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button
-                on:click={() => toggle(webhook)}
+                onclick={() => toggle(webhook)}
                 class="text-xs px-2 py-1 rounded {webhook.is_active ? 'bg-emerald-600/20 text-emerald-400' : 'bg-slate-700 text-slate-500'}"
               >
                 {webhook.is_active ? 'Активний' : 'Вимкнений'}
               </button>
-              <button on:click={() => remove(webhook.id)} class="text-red-400 hover:text-red-300 text-sm" aria-label="Видалити webhook {webhook.url}">✕</button>
+              <button onclick={() => remove(webhook.id)} class="text-red-400 hover:text-red-300 text-sm" aria-label="Видалити webhook {webhook.url}">✕</button>
             </div>
           </div>
         {/each}

@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { itemsStore } from '$lib/stores/items';
-  import { partnersStore } from '$lib/stores/partners';
-  import { tasksStore } from '$lib/stores/tasks';
+  import { itemsStore } from '#lib/stores/items.ts';
+  import { partnersStore } from '#lib/stores/partners.ts';
+  import { tasksStore } from '#lib/stores/tasks.ts';
   import { onMount } from 'svelte';
   import { tweened } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
-  import Skeleton from '$lib/components/ui/Skeleton.svelte';
-  import PartnerCarousel from '$lib/components/PartnerCarousel.svelte';
-  import StatCard from '$lib/components/dashboard/StatCard.svelte';
-  import ServiceHealth from '$lib/components/dashboard/ServiceHealth.svelte';
-  import RecentItemsCard from '$lib/components/dashboard/RecentItemsCard.svelte';
-  import RecentTasksCard from '$lib/components/dashboard/RecentTasksCard.svelte';
-  import { scrollReveal } from '$lib/actions/animate';
-  import { systemApi, type Health, type Stats } from '$lib/api/system';
-  import { DASHBOARD_REFRESH_MS } from '$lib/config';
+  import Skeleton from '#lib/components/ui/Skeleton.svelte';
+  import PartnerCarousel from '#lib/components/PartnerCarousel.svelte';
+  import StatCard from '#lib/components/dashboard/StatCard.svelte';
+  import ServiceHealth from '#lib/components/dashboard/ServiceHealth.svelte';
+  import RecentItemsCard from '#lib/components/dashboard/RecentItemsCard.svelte';
+  import RecentTasksCard from '#lib/components/dashboard/RecentTasksCard.svelte';
+  import { scrollReveal } from '#lib/actions/animate.ts';
+  import { systemApi, type Health, type Stats } from '#lib/api/system.ts';
+  import { DASHBOARD_REFRESH_MS } from '#lib/config.ts';
 
   const counter = () => tweened(0, { duration: 1200, easing: cubicOut });
   const itemCount = counter();
@@ -21,9 +21,9 @@
   const taskCount = counter();
   const dumpingCount = counter();
 
-  let health: Health | null = null;
-  let stats: Stats | null = null;
-  let statsLoading = true;
+  let health = $state<Health | null>(null);
+  let stats = $state<Stats | null>(null);
+  let statsLoading = $state(true);
 
   onMount(() => {
     Promise.all([

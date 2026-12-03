@@ -1,16 +1,20 @@
 <script lang="ts">
-  import type { ImportOutcome } from '$lib/api/catalog';
+  import type { ImportOutcome } from '#lib/api/catalog.ts';
 
-  export let outcome: ImportOutcome;
+  interface Props {
+    outcome: ImportOutcome;
+  }
 
-  $: counters = [
+  let { outcome }: Props = $props();
+
+  let counters = $derived([
     { label: 'Нових', value: outcome.created, cls: 'text-emerald-300' },
     { label: 'Змінено', value: outcome.updated, cls: 'text-violet-300' },
     { label: 'Без змін', value: outcome.unchanged, cls: 'text-slate-300' },
     { label: 'Пропущено', value: outcome.skipped, cls: outcome.skipped ? 'text-amber-300' : 'text-slate-500' },
     { label: 'Розділів', value: outcome.sections, cls: 'text-slate-400' },
     { label: 'Немає в прайсі', value: outcome.missing, cls: outcome.missing ? 'text-amber-300' : 'text-slate-500' },
-  ];
+  ]);
 </script>
 
 {#if outcome.error}

@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { apiErrorMessage } from '$lib/api/client';
-  import { usersApi, type UserProfile } from '$lib/api/users';
-  import AccountInfo from '$lib/components/settings/AccountInfo.svelte';
-  import ProfileForm from '$lib/components/settings/ProfileForm.svelte';
-  import WebhooksCard from '$lib/components/settings/WebhooksCard.svelte';
-  import Card from '$lib/components/ui/Card.svelte';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { usersApi, type UserProfile } from '#lib/api/users.ts';
+  import AccountInfo from '#lib/components/settings/AccountInfo.svelte';
+  import ProfileForm from '#lib/components/settings/ProfileForm.svelte';
+  import WebhooksCard from '#lib/components/settings/WebhooksCard.svelte';
+  import Card from '#lib/components/ui/Card.svelte';
 
-  let user: UserProfile | null = null;
-  let loading = true;
-  let error = '';
+  let user = $state<UserProfile | null>(null);
+  let loading = $state(true);
+  let error = $state('');
 
   onMount(async () => {
     try {

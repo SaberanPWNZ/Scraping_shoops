@@ -1,9 +1,13 @@
 <script lang="ts">
-  import type { Schedule } from '$lib/api/tasks';
-  import Card from '$lib/components/ui/Card.svelte';
-  import { formatDateTime, timeAgo } from '$lib/format';
+  import type { Schedule } from '#lib/api/tasks.ts';
+  import Card from '#lib/components/ui/Card.svelte';
+  import { formatDateTime, timeAgo } from '#lib/format.ts';
 
-  export let schedule: Schedule;
+  interface Props {
+    schedule: Schedule;
+  }
+
+  let { schedule }: Props = $props();
 </script>
 
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -13,6 +17,11 @@
       <p class="text-lg font-bold text-emerald-400">Активний</p>
     {:else}
       <p class="text-lg font-bold text-yellow-400">Зайнятий</p>
+    {/if}
+    {#if schedule.refresh_skips > 0}
+      <p class="text-xs text-yellow-400 mt-0.5" title="Планове оновлення не стартувало, бо попереднє ще не завершилось">
+        Пропущено оновлень поспіль: {schedule.refresh_skips}
+      </p>
     {/if}
   </div>
   <div class="bg-slate-900 rounded-lg border border-slate-700 p-4">

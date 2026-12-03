@@ -1,12 +1,21 @@
 <script lang="ts">
-  import type { UserProfile } from '$lib/api/users';
-  import { formatDateTime, DATE_ONLY } from '$lib/format';
-  import { displayName, initial } from '$lib/users';
+  import type { UserProfile } from '#lib/api/users.ts';
+  import { formatDateTime, DATE_ONLY } from '#lib/format.ts';
+  import { displayName, initial } from '#lib/users.ts';
 
-  export let u: UserProfile;
-  export let busy = false;
-  export let onApprove: () => void;
-  export let onReject: () => void;
+  interface Props {
+    u: UserProfile;
+    busy?: boolean;
+    onApprove: () => void;
+    onReject: () => void;
+  }
+
+  let {
+    u,
+    busy = false,
+    onApprove,
+    onReject
+  }: Props = $props();
 </script>
 
 <div class="bg-slate-900/60 border border-slate-700/50 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -27,7 +36,7 @@
   </div>
   <div class="flex items-center gap-2 shrink-0">
     <button
-      on:click={onApprove}
+      onclick={onApprove}
       disabled={busy}
       class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/35 hover:border-emerald-500/60 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
     >
@@ -35,7 +44,7 @@
       Підтвердити
     </button>
     <button
-      on:click={onReject}
+      onclick={onReject}
       disabled={busy}
       class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-red-600/15 border border-red-500/30 text-red-400 hover:bg-red-600/25 hover:border-red-500/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
     >

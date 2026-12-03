@@ -1,7 +1,11 @@
 <script lang="ts">
-  export let polling: boolean;
-  export let disabled: boolean;
-  export let onClick: () => void;
+  interface Props {
+    polling: boolean;
+    disabled: boolean;
+    onClick: () => void;
+  }
+
+  let { polling, disabled, onClick }: Props = $props();
 </script>
 
 <div class="flex items-center gap-3">
@@ -12,7 +16,7 @@
     </span>
   {/if}
   <button
-    on:click={onClick}
+    onclick={onClick}
     disabled={!polling && disabled}
     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-slate-700 hover:bg-slate-600
       {polling ? 'text-violet-300' : 'text-slate-300'} disabled:opacity-40 transition-colors"

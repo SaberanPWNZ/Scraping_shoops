@@ -1,12 +1,21 @@
 <script lang="ts">
-  import type { UserProfile } from '$lib/api/users';
-  import { formatDateTime, DATE_ONLY } from '$lib/format';
-  import { displayName, initial } from '$lib/users';
+  import type { UserProfile } from '#lib/api/users.ts';
+  import { formatDateTime, DATE_ONLY } from '#lib/format.ts';
+  import { displayName, initial } from '#lib/users.ts';
 
-  export let users: UserProfile[];
-  export let busy: Set<number>;
-  export let onToggleStaff: (u: UserProfile) => void;
-  export let onDelete: (id: number) => void;
+  interface Props {
+    users: UserProfile[];
+    busy: Set<number>;
+    onToggleStaff: (u: UserProfile) => void;
+    onDelete: (id: number) => void;
+  }
+
+  let {
+    users,
+    busy,
+    onToggleStaff,
+    onDelete
+  }: Props = $props();
 </script>
 
 <div class="overflow-x-auto rounded-xl border border-slate-700/50">
@@ -40,7 +49,7 @@
               <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-violet-900/60 text-violet-300">Адмін</span>
             {:else}
               <button
-                on:click={() => onToggleStaff(u)}
+                onclick={() => onToggleStaff(u)}
                 disabled={busy.has(u.id)}
                 title={u.is_staff ? 'Забрати права персоналу' : 'Надати права персоналу'}
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border transition-colors disabled:opacity-40
@@ -66,7 +75,7 @@
           <td class="px-4 py-3 text-right">
             {#if !u.is_superuser}
               <button
-                on:click={() => onDelete(u.id)}
+                onclick={() => onDelete(u.id)}
                 disabled={busy.has(u.id)}
                 class="p-1.5 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-40"
                 title="Видалити"

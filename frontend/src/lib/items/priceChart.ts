@@ -1,4 +1,4 @@
-import type { PriceHistoryPoint } from '$lib/api/items';
+import type { PriceHistoryPoint } from '#lib/api/items.ts';
 
 export interface ChartPoint {
 	x: number;

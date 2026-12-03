@@ -1,17 +1,20 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { Chart, registerables } from 'chart.js';
-  import type { WeekStat } from '$lib/api/partners';
-  import { breachShare, weekLabel } from '$lib/partnerReport';
+  import type { WeekStat } from '#lib/api/partners.ts';
+  import { breachShare, weekLabel } from '#lib/partnerReport.ts';
 
   Chart.register(...registerables);
 
-  export let weeks: WeekStat[] = [];
+  interface Props {
+    weeks?: WeekStat[];
+  }
 
-  let canvas: HTMLCanvasElement;
+  let { weeks = [] }: Props = $props();
+
+  let canvas = $state<HTMLCanvasElement | undefined>();
   let chart: Chart<'bar'> | null = null;
 
-  $: if (chart && weeks) render();
 
   function render() {
     if (!canvas) return;
@@ -67,7 +70,11 @@
     });
   }
 
-  onMount(render);
+  $effect(() => {
+    void [canvas, weeks];
+    untrack(render);
+  });
+
   onDestroy(() => {
     chart?.destroy();
     chart = null;

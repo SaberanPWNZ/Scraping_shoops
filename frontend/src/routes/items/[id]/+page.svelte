@@ -1,29 +1,29 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { page } from '$app/stores';
-  import { apiErrorMessage } from '$lib/api/client';
-  import { itemsApi, type ItemDetail } from '$lib/api/items';
-  import { partnersApi, type Partner } from '$lib/api/partners';
-  import AddPartnerLinkForm from '$lib/components/item/AddPartnerLinkForm.svelte';
-  import DeleteItemButton from '$lib/components/item/DeleteItemButton.svelte';
-  import ItemDetails from '$lib/components/item/ItemDetails.svelte';
-  import PartnerPricesTable from '$lib/components/item/PartnerPricesTable.svelte';
-  import PriceHistoryPanel from '$lib/components/item/PriceHistoryPanel.svelte';
-  import RefreshPricesButton from '$lib/components/item/RefreshPricesButton.svelte';
-  import Card from '$lib/components/ui/Card.svelte';
-  import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '$lib/config';
-  import { allLinksAttempted, pendingLinkIds } from '$lib/items/scrapeTracking';
-  import { createPoller } from '$lib/poller';
-  import { isStaff } from '$lib/stores/currentUser';
+  import { page } from '$app/state';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { itemsApi, type ItemDetail } from '#lib/api/items.ts';
+  import { partnersApi, type Partner } from '#lib/api/partners.ts';
+  import AddPartnerLinkForm from '#lib/components/item/AddPartnerLinkForm.svelte';
+  import DeleteItemButton from '#lib/components/item/DeleteItemButton.svelte';
+  import ItemDetails from '#lib/components/item/ItemDetails.svelte';
+  import PartnerPricesTable from '#lib/components/item/PartnerPricesTable.svelte';
+  import PriceHistoryPanel from '#lib/components/item/PriceHistoryPanel.svelte';
+  import RefreshPricesButton from '#lib/components/item/RefreshPricesButton.svelte';
+  import Card from '#lib/components/ui/Card.svelte';
+  import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '#lib/config.ts';
+  import { allLinksAttempted, pendingLinkIds } from '#lib/items/scrapeTracking.ts';
+  import { createPoller } from '#lib/poller.ts';
+  import { isStaff } from '#lib/stores/currentUser.ts';
 
-  let item: ItemDetail | null = null;
-  let partners: Partner[] = [];
-  let deviceTypes: string[] = [];
-  let loading = true;
-  let error = '';
-  let scrapeStartedAt: Date | null = null;
+  let item = $state<ItemDetail | null>(null);
+  let partners = $state<Partner[]>([]);
+  let deviceTypes = $state<string[]>([]);
+  let loading = $state(true);
+  let error = $state('');
+  let scrapeStartedAt = $state<Date | null>(null);
 
-  $: itemId = Number($page.params.id);
+  let itemId = $derived(Number(page.params.id));
 
   const poller = createPoller(
     async () => {
@@ -35,8 +35,8 @@
   );
   const polling = poller.active;
 
-  $: linkedPrices = item ? item.partner_prices.filter((pp) => pp.partner_url) : [];
-  $: staleLinkIds = pendingLinkIds(linkedPrices, $polling ? scrapeStartedAt : null);
+  let linkedPrices = $derived(item ? item.partner_prices.filter((pp) => pp.partner_url) : []);
+  let staleLinkIds = $derived(pendingLinkIds(linkedPrices, $polling ? scrapeStartedAt : null));
 
   function showError(message: string) {
     error = message;

@@ -7,10 +7,14 @@
 		_key?: string;
 	}
 
-	export let partners: Partner[] = [];
-	export let speed: number = 28;
+	interface Props {
+		partners?: Partner[];
+		speed?: number;
+	}
 
-	$: doubled = [...partners.map((p, i) => ({ ...p, _key: `a-${i}` })), ...partners.map((p, i) => ({ ...p, _key: `b-${i}` }))];
+	let { partners = [], speed = 28 }: Props = $props();
+
+	let doubled = $derived([...partners.map((p, i) => ({ ...p, _key: `a-${i}` })), ...partners.map((p, i) => ({ ...p, _key: `b-${i}` }))]);
 </script>
 
 {#if partners.length > 0}

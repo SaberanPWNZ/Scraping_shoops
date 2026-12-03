@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { formatDateTime, SHORT_DATE_TIME } from '$lib/format';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { formatDateTime, SHORT_DATE_TIME } from '#lib/format.ts';
   import { onMount } from 'svelte';
-  import { itemsApi } from '$lib/api/items';
-  import type { LinkHealth } from '$lib/api/partners';
-  import { linkProblems } from '$lib/stores/linkProblems';
-  import LinkHealthBadge from '$lib/components/LinkHealthBadge.svelte';
-  import ScrapeSamples from '$lib/components/linkHealth/ScrapeSamples.svelte';
-  import { isStaff } from '$lib/stores/currentUser';
+  import { itemsApi } from '#lib/api/items.ts';
+  import type { LinkHealth } from '#lib/api/partners.ts';
+  import { linkProblems } from '#lib/stores/linkProblems.ts';
+  import LinkHealthBadge from '#lib/components/LinkHealthBadge.svelte';
+  import ScrapeSamples from '#lib/components/linkHealth/ScrapeSamples.svelte';
+  import { isStaff } from '#lib/stores/currentUser.ts';
 
-  let loading = true;
-  let filter: LinkHealth | 'all' = 'all';
-  let queued = new Set<number>();
+  let loading = $state(true);
+  let filter = $state<LinkHealth | 'all'>('all');
+  const queued = new SvelteSet<number>();
 
   const FILTERS: { value: LinkHealth | 'all'; label: string }[] = [
     { value: 'all', label: 'Усі' },
@@ -24,19 +25,18 @@
     loading = false;
   });
 
-  $: visible = filter === 'all' ? $linkProblems : $linkProblems.filter(l => l.health === filter);
-  $: counts = $linkProblems.reduce<Record<string, number>>((acc, l) => {
+  let visible = $derived(filter === 'all' ? $linkProblems : $linkProblems.filter(l => l.health === filter));
+  let counts = $derived($linkProblems.reduce<Record<string, number>>((acc, l) => {
     acc[l.health] = (acc[l.health] ?? 0) + 1;
     return acc;
-  }, {});
+  }, {}));
 
   async function rescrape(itemId: number, linkId: number) {
-    queued = new Set(queued).add(linkId);
+    queued.add(linkId);
     try {
       await itemsApi.scrapeLinks(itemId);
     } catch {
       queued.delete(linkId);
-      queued = new Set(queued);
     }
   }
 
@@ -53,7 +53,7 @@
       <p class="text-sm text-slate-500 mt-1">Прив'язки, ціни яких не вдалося оновити або давно не оновлювались</p>
     </div>
     <button
-      on:click={() => linkProblems.load()}
+      onclick={() => linkProblems.load()}
       class="px-3 py-1.5 text-xs font-medium text-slate-300 border border-white/10 hover:border-violet-500/40 rounded-lg transition"
     >
       Оновити список
@@ -67,7 +67,7 @@
   <div class="flex flex-wrap gap-2 mb-4">
     {#each FILTERS as f (f.value)}
       <button
-        on:click={() => (filter = f.value)}
+        onclick={() => (filter = f.value)}
         class="px-3 py-1.5 text-xs font-medium rounded-lg border transition
           {filter === f.value ? 'text-white bg-violet-600/30 border-violet-500/40' : 'text-slate-400 border-white/10 hover:text-slate-200'}"
       >
@@ -122,7 +122,7 @@
                 <td class="px-4 py-3 text-right whitespace-nowrap">
                   <a href={l.partner_url} target="_blank" rel="noopener noreferrer" class="text-xs text-slate-500 hover:text-violet-400 mr-3">Сторінка →</a>
                   <button
-                    on:click={() => rescrape(l.item_id, l.link_id)}
+                    onclick={() => rescrape(l.item_id, l.link_id)}
                     disabled={queued.has(l.link_id)}
                     class="text-xs font-medium text-violet-400 hover:text-violet-300 disabled:text-slate-600 disabled:cursor-default"
                   >

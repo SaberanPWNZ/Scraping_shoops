@@ -1,83 +1,21 @@
 import { api } from './client';
-import type { LinkHealth } from './partners';
+import type { Schemas } from './types';
 
-export interface Item {
-    id: number;
-    name: string;
-    description: string | null;
-    original_url: string | null;
-    image_url: string | null;
-    category: string | null;
-    brand: string | null;
-    model: string | null;
-    article: string | null;
-    rrp_price: number | null;
-    wholesale_price: number | null;
-    missing_from_source_at: string | null;
-    status: string | null;
-    ean: string | null;
-    warranty: string | null;
-    any_available: boolean | null;
-    partner_link_count: number;
-    device_type: string | null;
-}
+export type Item = Schemas['ItemListOut'];
 
-export interface PartnerPrice {
-    link_id: number | null;
-    partner_id: number;
-    partner_name: string;
-    partner_slug: string;
-    price: number | null;
-    is_available: boolean;
-    partner_url: string | null;
-    partner_article: string | null;
-    last_checked: string | null;
-    health: LinkHealth | null;
-    last_attempt_at: string | null;
-    last_success_at: string | null;
-    last_error: string | null;
-    consecutive_failures: number;
-}
+export type PartnerPrice = Schemas['PartnerPriceOut'];
 
-export interface ItemDetail extends Item {
-    partner_prices: PartnerPrice[];
-}
+export type ItemDetail = Schemas['ItemDetailOut'];
 
-export interface PriceHistoryPoint {
-    partner_id: number;
-    partner_name: string;
-    price: number;
-    is_available: boolean;
-    recorded_at: string;
-}
+export type PriceHistoryPoint = Schemas['PriceHistoryPointOut'];
 
-export interface PartnerInsight {
-    partner_id: number;
-    partner_name: string;
-    min_30d: number | null;
-    avg_90d: number | null;
-    current_price: number | null;
-    below_avg_90d: boolean;
-}
+export type PartnerInsight = Schemas['PartnerInsight'];
 
-export interface PriceInsights {
-    partners: PartnerInsight[];
-}
+export type PriceInsights = Schemas['PriceInsightsOut'];
 
-export interface DumpingRow {
-    item_id: number;
-    article: string | null;
-    name: string;
-    brand: string | null;
-    rrp_price: number;
-    wholesale_price: number | null;
-    partner_price: number;
-    diff: number;
-    below_wholesale: boolean;
-    is_available: boolean;
-    partner_id: number;
-    partner_name: string;
-}
+export type DumpingRow = Schemas['DumpingRowOut'];
+
+export type QueuedRun = Schemas['QueuedRunOut'];
 
 export const itemsApi = {
     list: (skip = 0, limit = 100) =>
@@ -103,9 +41,9 @@ export const itemsApi = {
     scrapeLinks: (itemId: number) =>
         api.post<{ queued: number }>(`/items/${itemId}/scrape`),
     scrapeAll: () =>
-        api.post<{ queued: number }>('/items/scrape-all'),
+        api.post<QueuedRun>('/items/scrape-all'),
     scrapeBulk: (itemIds: number[]) =>
-        api.post<{ queued: number }>('/items/scrape-bulk', { item_ids: itemIds }),
+        api.post<QueuedRun>('/items/scrape-bulk', { item_ids: itemIds }),
     deviceTypes: () =>
         api.get<string[]>('/items/device-types'),
     priceHistory: (itemId: number, days = 90) =>

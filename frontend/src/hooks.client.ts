@@ -1,9 +1,10 @@
-import type { HandleClientError } from '@sveltejs/kit';
-import { env } from '$env/dynamic/public';
-import { initMonitoring, reportError } from '$lib/monitoring';
+import type { HandleClientError } from '@sveltejs/kit/hooks';
+import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ENVIRONMENT } from '$app/env/public';
+import { initMonitoring, reportError } from '#lib/monitoring.ts';
 
-void initMonitoring(env.PUBLIC_SENTRY_DSN, env.PUBLIC_SENTRY_ENVIRONMENT);
+void initMonitoring(PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ENVIRONMENT);
 
-export const handleError: HandleClientError = ({ error, status }) => {
-	if (status !== 404) reportError(error);
+export const handleError: HandleClientError = ({ kind, error }) => {
+	if (kind === 'framework' && error.status === 404) return;
+	reportError(error);
 };

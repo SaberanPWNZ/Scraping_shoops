@@ -1,18 +1,23 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
-  import { partnersApi, type PartnerDomain } from '$lib/api/partners';
-  import Card from '$lib/components/ui/Card.svelte';
+  import { untrack } from 'svelte';
 
-  export let partnerId: number;
-  export let canEdit: boolean;
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { partnersApi, type PartnerDomain } from '#lib/api/partners.ts';
+  import Card from '#lib/components/ui/Card.svelte';
 
-  let domains: PartnerDomain[] = [];
-  let loading = true;
-  let newDomain = '';
-  let saving = false;
-  let error = '';
+  interface Props {
+    partnerId: number;
+    canEdit: boolean;
+  }
 
-  $: load(partnerId);
+  let { partnerId, canEdit }: Props = $props();
+
+  let domains = $state<PartnerDomain[]>([]);
+  let loading = $state(true);
+  let newDomain = $state('');
+  let saving = $state(false);
+  let error = $state('');
+
 
   async function load(id: number) {
     loading = true;
@@ -49,6 +54,10 @@
       error = apiErrorMessage(e, 'Не вдалось видалити домен');
     }
   }
+  $effect(() => {
+    const id = partnerId;
+    untrack(() => load(id));
+  });
 </script>
 
 <Card title="Домени">
@@ -65,7 +74,7 @@
           {#if canEdit}
             <button
               type="button"
-              on:click={() => remove(domain)}
+              onclick={() => remove(domain)}
               class="w-5 h-5 rounded text-slate-500 hover:text-red-400 hover:bg-slate-700"
               title="Видалити домен"
               aria-label="Видалити домен {domain.domain}"
@@ -78,7 +87,7 @@
     </div>
   {/if}
   {#if canEdit}
-    <form class="flex gap-2 mt-3" on:submit|preventDefault={add}>
+    <form class="flex gap-2 mt-3" onsubmit={(e) => { e.preventDefault(); add(); }}>
       <input
         bind:value={newDomain}
         placeholder="example.com.ua"

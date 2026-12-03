@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import { partnersApi, type LinkProblem } from '$lib/api/partners';
+import { partnersApi, type LinkProblem } from '#lib/api/partners.ts';
 
 function createLinkProblemsStore() {
     const { subscribe, set } = writable<LinkProblem[]>([]);

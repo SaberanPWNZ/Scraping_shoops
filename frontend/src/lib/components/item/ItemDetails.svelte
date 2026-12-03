@@ -1,22 +1,31 @@
 <script lang="ts">
-  import type { ItemDetail } from '$lib/api/items';
-  import { formatDateTime, formatPrice } from '$lib/format';
+  import type { ItemDetail } from '#lib/api/items.ts';
+  import { formatDateTime, formatPrice } from '#lib/format.ts';
   import DeviceTypeEditor from './DeviceTypeEditor.svelte';
 
-  export let item: ItemDetail;
-  export let deviceTypes: string[];
-  export let canEdit: boolean;
-  export let onError: (message: string) => void;
+  interface Props {
+    item: ItemDetail;
+    deviceTypes: string[];
+    canEdit: boolean;
+    onError: (message: string) => void;
+  }
 
-  $: fields = [
+  let {
+    item = $bindable(),
+    deviceTypes = $bindable(),
+    canEdit,
+    onError
+  }: Props = $props();
+
+  let fields = $derived([
     { label: 'Артикул', value: item.article, mono: true },
     { label: 'Бренд', value: item.brand },
     { label: 'Категорія', value: item.category },
     { label: 'EAN', value: item.ean, mono: true },
     { label: 'Гарантія', value: item.warranty },
-  ].filter((field) => field.value);
-  $: margin =
-    item.rrp_price && item.wholesale_price ? item.rrp_price - item.wholesale_price : null;
+  ].filter((field) => field.value));
+  let margin =
+    $derived(item.rrp_price && item.wholesale_price ? item.rrp_price - item.wholesale_price : null);
 </script>
 
 {#if item.missing_from_source_at}
@@ -40,7 +49,7 @@
   {/if}
   {#if item.wholesale_price}
     <div data-testid="wholesale">
-      <span class="text-slate-400">Опт:</span>
+      <span class="text-slate-400">Партнерська ціна:</span>
       <span class="text-xl font-bold text-slate-200 ml-2">{formatPrice(item.wholesale_price)}</span>
       {#if margin !== null && item.rrp_price}
         <span class="block text-xs text-slate-500 mt-0.5">

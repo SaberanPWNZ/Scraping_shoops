@@ -1,9 +1,13 @@
 <script lang="ts">
-  import type { UserProfile } from '$lib/api/users';
-  import Card from '$lib/components/ui/Card.svelte';
-  import { roleLabel } from '$lib/users';
+  import type { UserProfile } from '#lib/api/users.ts';
+  import Card from '#lib/components/ui/Card.svelte';
+  import { roleLabel } from '#lib/users.ts';
 
-  export let user: UserProfile;
+  interface Props {
+    user: UserProfile;
+  }
+
+  let { user }: Props = $props();
 </script>
 
 <Card title="Інформація">

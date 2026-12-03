@@ -1,37 +1,26 @@
 <script lang="ts">
-  import { formatDateTime, SHORT_DATE_LONG_TIME } from '$lib/format';
-  import { apiErrorMessage } from '$lib/api/client';
   import { onMount } from 'svelte';
-  import { goto } from '$app/navigation';
-  import { isAdmin, currentUser } from '$lib/stores/currentUser';
-  import { ipBlocksApi, type BlockedIP } from '$lib/api/ipBlocks';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { ipBlocksApi, type BlockedIP, type BlockedIPCreate } from '#lib/api/ipBlocks.ts';
+  import { requireAdmin } from '#lib/guards.ts';
+  import IpBlockForm from '#lib/components/ipBlocks/IpBlockForm.svelte';
+  import IpBlocksTable from '#lib/components/ipBlocks/IpBlocksTable.svelte';
+  import OffsetPager from '#lib/components/ui/OffsetPager.svelte';
 
-  let entries: BlockedIP[] = [];
-  let total = 0;
-  let skip = 0;
-  const limit = 50;
-  let loading = false;
-  let error = '';
-  let submitting = false;
+  const LIMIT = 50;
 
-  let ipInput = '';
-  let reasonInput = '';
-  let durationInput = 'permanent';
-
-  onMount(async () => {
-    await currentUser.load();
-    if (!$isAdmin) {
-      goto('/');
-      return;
-    }
-    await load();
-  });
+  let entries = $state<BlockedIP[]>([]);
+  let total = $state(0);
+  let skip = $state(0);
+  let loading = $state(false);
+  let submitting = $state(false);
+  let error = $state('');
 
   async function load() {
     loading = true;
     error = '';
     try {
-      const res = await ipBlocksApi.list({ skip, limit });
+      const res = await ipBlocksApi.list({ skip, limit: LIMIT });
       entries = res.data.items;
       total = res.data.total;
     } catch (e) {
@@ -41,35 +30,27 @@
     }
   }
 
-  function durationToExpiresAt(): string | undefined {
-    if (durationInput === 'permanent') return undefined;
-    const hours = Number(durationInput);
-    return new Date(Date.now() + hours * 3600_000).toISOString();
+  function goTo(next: number) {
+    skip = next;
+    load();
   }
 
-  async function addBlock() {
-    if (!ipInput.trim()) return;
+  async function block(entry: BlockedIPCreate): Promise<boolean> {
     submitting = true;
     error = '';
     try {
-      await ipBlocksApi.create({
-        ip_address: ipInput.trim(),
-        reason: reasonInput.trim() || undefined,
-        expires_at: durationToExpiresAt(),
-      });
-      ipInput = '';
-      reasonInput = '';
-      durationInput = 'permanent';
-      skip = 0;
-      await load();
+      await ipBlocksApi.create(entry);
+      goTo(0);
+      return true;
     } catch (e) {
       error = apiErrorMessage(e, 'Не вдалось заблокувати IP');
+      return false;
     } finally {
       submitting = false;
     }
   }
 
-  async function removeBlock(ip: string) {
+  async function unblock(ip: string) {
     if (!confirm(`Розблокувати ${ip}?`)) return;
     try {
       await ipBlocksApi.remove(ip);
@@ -79,23 +60,9 @@
     }
   }
 
-  function nextPage() {
-    if (skip + limit < total) {
-      skip += limit;
-      load();
-    }
-  }
-
-  function prevPage() {
-    if (skip > 0) {
-      skip = Math.max(0, skip - limit);
-      load();
-    }
-  }
-
-  function isExpired(dt: string | null): boolean {
-    return !!dt && new Date(dt).getTime() < Date.now();
-  }
+  onMount(async () => {
+    if (await requireAdmin()) await load();
+  });
 </script>
 
 <svelte:head>
@@ -111,74 +78,12 @@
     <span class="text-xs text-slate-500">Всього: <span class="font-bold text-slate-200">{total}</span></span>
   </div>
 
-  <div class="bg-white/[0.04] border border-white/[0.07] rounded-xl p-4 mb-6 grid grid-cols-1 md:grid-cols-4 gap-3">
-    <input bind:value={ipInput} type="text" placeholder="IP-адреса (напр. 93.72.10.5)" class="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-violet-500/50" />
-    <input bind:value={reasonInput} type="text" placeholder="Причина (необов'язково)" class="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-violet-500/50" />
-    <select bind:value={durationInput} class="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-violet-500/50">
-      <option value="permanent">Назавжди</option>
-      <option value="1">1 година</option>
-      <option value="24">24 години</option>
-      <option value="168">7 днів</option>
-    </select>
-    <button on:click={addBlock} disabled={submitting || !ipInput.trim()} class="px-4 py-2 text-sm font-bold text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition">
-      {submitting ? 'Блокування…' : 'Заблокувати'}
-    </button>
-  </div>
+  <IpBlockForm {submitting} onSubmit={block} />
 
   {#if error}
     <div class="bg-red-500/10 border border-red-500/25 text-red-300 rounded-lg px-4 py-3 mb-4 text-sm">{error}</div>
   {/if}
 
-  <div class="bg-white/[0.03] border border-white/[0.07] rounded-xl overflow-hidden">
-    <div class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="bg-white/[0.04] border-b border-white/[0.06]">
-          <tr class="text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            <th class="px-4 py-3">IP</th>
-            <th class="px-4 py-3">Причина</th>
-            <th class="px-4 py-3">Заблоковано</th>
-            <th class="px-4 py-3">Діє до</th>
-            <th class="px-4 py-3"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#if loading}
-            <tr><td colspan="5" class="px-4 py-12 text-center text-slate-500">Завантаження…</td></tr>
-          {:else if entries.length === 0}
-            <tr><td colspan="5" class="px-4 py-12 text-center text-slate-500">Заблокованих IP немає</td></tr>
-          {:else}
-            {#each entries as e (e.id)}
-              <tr class="border-b border-white/[0.04] hover:bg-white/[0.02] transition">
-                <td class="px-4 py-3 text-slate-200 font-mono">{e.ip_address}</td>
-                <td class="px-4 py-3 text-slate-400">{e.reason || '—'}</td>
-                <td class="px-4 py-3 text-slate-400 whitespace-nowrap">{formatDateTime(e.created_at, SHORT_DATE_LONG_TIME)}</td>
-                <td class="px-4 py-3 whitespace-nowrap">
-                  {#if !e.expires_at}
-                    <span class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold border text-red-300 bg-red-500/10 border-red-500/25">Назавжди</span>
-                  {:else if isExpired(e.expires_at)}
-                    <span class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold border text-slate-500 bg-white/5 border-white/10">Сплив</span>
-                  {:else}
-                    <span class="text-slate-400">{formatDateTime(e.expires_at, SHORT_DATE_LONG_TIME)}</span>
-                  {/if}
-                </td>
-                <td class="px-4 py-3 text-right">
-                  <button on:click={() => removeBlock(e.ip_address)} class="text-red-400 hover:text-red-300 text-[11px] font-medium">
-                    Розблокувати
-                  </button>
-                </td>
-              </tr>
-            {/each}
-          {/if}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="flex items-center justify-between mt-4 text-xs text-slate-500">
-    <span>Показано {entries.length} з {total}</span>
-    <div class="flex gap-2">
-      <button on:click={prevPage} disabled={skip === 0} class="px-3 py-1.5 border border-white/10 rounded-lg text-slate-300 hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition">← Назад</button>
-      <button on:click={nextPage} disabled={skip + limit >= total} class="px-3 py-1.5 border border-white/10 rounded-lg text-slate-300 hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition">Далі →</button>
-    </div>
-  </div>
+  <IpBlocksTable {entries} {loading} onUnblock={unblock} />
+  <OffsetPager {skip} limit={LIMIT} {total} shown={entries.length} onChange={goTo} />
 </div>

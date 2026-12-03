@@ -1,21 +1,25 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
-  import { usersApi, type UserProfile, type UserUpdate } from '$lib/api/users';
-  import Button from '$lib/components/ui/Button.svelte';
-  import Card from '$lib/components/ui/Card.svelte';
-  import Input from '$lib/components/ui/Input.svelte';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { usersApi, type UserProfile, type UserUpdate } from '#lib/api/users.ts';
+  import Button from '#lib/components/ui/Button.svelte';
+  import Card from '#lib/components/ui/Card.svelte';
+  import Input from '#lib/components/ui/Input.svelte';
 
-  export let user: UserProfile;
+  interface Props {
+    user: UserProfile;
+  }
 
-  let email = user.email;
-  let username = user.username ?? '';
-  let firstName = user.first_name ?? '';
-  let lastName = user.last_name ?? '';
-  let phone = user.user_phone ?? '';
-  let telegramId = user.telegram_id ?? '';
-  let saving = false;
-  let saved = false;
-  let error = '';
+  let { user = $bindable() }: Props = $props();
+
+  let email = $state(user.email);
+  let username = $state(user.username ?? '');
+  let firstName = $state(user.first_name ?? '');
+  let lastName = $state(user.last_name ?? '');
+  let phone = $state(user.user_phone ?? '');
+  let telegramId = $state(user.telegram_id ?? '');
+  let saving = $state(false);
+  let saved = $state(false);
+  let error = $state('');
 
   async function save() {
     saving = true;
@@ -56,7 +60,7 @@
     {/if}
 
     <div class="flex items-center gap-3 pt-2">
-      <Button on:click={save} disabled={saving || !email.trim()}>
+      <Button onclick={save} disabled={saving || !email.trim()}>
         {saving ? 'Збереження...' : saved ? '✓ Збережено' : 'Зберегти'}
       </Button>
       {#if saved}

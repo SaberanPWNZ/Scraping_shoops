@@ -1,25 +1,9 @@
 import { api } from './client';
+import type { Schemas } from './types';
 
-export interface CatalogField {
-    key: string;
-    label: string;
-    required: boolean;
-}
+export type CatalogField = Schemas['CatalogFieldOut'];
 
-export interface ImportOutcome {
-    source_id: number | null;
-    source_name: string;
-    total_rows: number;
-    created: number;
-    updated: number;
-    unchanged: number;
-    skipped: number;
-    missing: number;
-    sections: number;
-    error: string | null;
-    warnings: string[];
-    items_skipped: { row: number; error: string }[];
-}
+export type ImportOutcome = Schemas['ImportOutcomeOut'];
 
 export type SourceKind = 'google_sheet' | 'file';
 
@@ -38,43 +22,13 @@ export interface CatalogSourceSave extends CatalogSourceDraft {
     is_active: boolean;
 }
 
-export interface CatalogSource extends CatalogSourceSave {
-    id: number;
-    file_name: string | null;
-    last_import_at: string | null;
-    last_result: ImportOutcome | null;
-}
+export type CatalogSource = Schemas['CatalogSourceOut'];
 
-export interface Inspection {
-    sheet_id: string;
-    gid: string;
-    rows: string[][];
-    header_line: number | null;
-    column_map: Record<string, string>;
-    fields: CatalogField[];
-    sheet_name: string;
-    sheets: string[];
-}
+export type Inspection = Schemas['InspectOut'];
 
-export interface PreviewRow {
-    line: number;
-    article: string;
-    name: string;
-    category: string | null;
-    availability: string | null;
-    rrp_price: string | null;
-    wholesale_price: string | null;
-    warranty: string | null;
-    ean: string | null;
-    brand: string | null;
-}
+export type PreviewRow = Schemas['PreviewRowOut'];
 
-export interface CatalogPreview {
-    header_line: number;
-    headers: string[];
-    rows: PreviewRow[];
-    outcome: ImportOutcome;
-}
+export type CatalogPreview = Schemas['PreviewOut'];
 
 const MULTIPART = { headers: { 'Content-Type': 'multipart/form-data' } };
 

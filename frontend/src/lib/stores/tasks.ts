@@ -1,6 +1,6 @@
-import { apiErrorMessage } from '$lib/api/client';
+import { apiErrorMessage } from '#lib/api/client.ts';
 import { writable } from 'svelte/store';
-import { tasksApi, type Task, type ImportResult, type Schedule, type ScrapeProgress } from '$lib/api/tasks';
+import { tasksApi, type Task, type ImportResult, type Schedule, type ScrapeProgress } from '#lib/api/tasks.ts';
 
 interface TasksState {
     tasks: Task[];
@@ -22,6 +22,15 @@ function createTasksStore() {
         error: null,
         importResult: null,
     });
+
+    async function loadProgress() {
+        try {
+            const res = await tasksApi.getScrapeProgress();
+            update(s => ({ ...s, scrapeProgress: res.data }));
+        } catch {
+            update(s => ({ ...s, scrapeProgress: null }));
+        }
+    }
 
     return {
         subscribe,
@@ -78,14 +87,16 @@ function createTasksStore() {
             await tasksApi.delete(id);
             update(s => ({ ...s, tasks: s.tasks.filter(t => t.id !== id) }));
         },
-        async loadProgress() {
+        async resetStuckRefresh() {
             try {
-                const res = await tasksApi.getScrapeProgress();
-                update(s => ({ ...s, scrapeProgress: res.data }));
-            } catch {
-                update(s => ({ ...s, scrapeProgress: null }));
+                await tasksApi.resetStuckRefresh();
+                update(s => ({ ...s, error: null }));
+            } catch (e) {
+                update(s => ({ ...s, error: apiErrorMessage(e, 'Не вдалось скинути оновлення') }));
             }
+            await loadProgress();
         },
+        loadProgress,
     };
 }
 

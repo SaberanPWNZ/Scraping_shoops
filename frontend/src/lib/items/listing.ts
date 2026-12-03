@@ -1,4 +1,4 @@
-import type { Item } from '$lib/api/items';
+import type { Item } from '#lib/api/items.ts';
 
 export type SortField = 'name' | 'article' | 'brand' | 'rrp_price';
 export type SortDir = 'asc' | 'desc';

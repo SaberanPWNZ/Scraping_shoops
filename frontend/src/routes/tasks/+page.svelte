@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
-  import { tasksStore } from '$lib/stores/tasks';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import { tasksStore } from '#lib/stores/tasks.ts';
+  import { isAdmin } from '#lib/stores/currentUser.ts';
   import { onMount, onDestroy } from 'svelte';
-  import Card from '$lib/components/ui/Card.svelte';
-  import Button from '$lib/components/ui/Button.svelte';
-  import ScheduleOverview from '$lib/components/tasks/ScheduleOverview.svelte';
-  import TaskHistoryItem from '$lib/components/tasks/TaskHistoryItem.svelte';
-  import { POLL_INTERVAL_MS } from '$lib/config';
-  import { createPoller } from '$lib/poller';
+  import Card from '#lib/components/ui/Card.svelte';
+  import Button from '#lib/components/ui/Button.svelte';
+  import ScheduleOverview from '#lib/components/tasks/ScheduleOverview.svelte';
+  import TaskHistoryItem from '#lib/components/tasks/TaskHistoryItem.svelte';
+  import { POLL_INTERVAL_MS } from '#lib/config.ts';
+  import { createPoller } from '#lib/poller.ts';
+  import { formatDateTime, timeAgo } from '#lib/format.ts';
 
-  let expandedId: number | null = null;
+  let expandedId = $state<number | null>(null);
   const poller = createPoller(
     async () => {
       await tasksStore.loadProgress();
@@ -45,6 +47,13 @@
     poller.start();
   }
 
+  async function handleResetRefresh() {
+    const p = $tasksStore.scrapeProgress;
+    const progress = p ? ` (${p.done} / ${p.total})` : '';
+    if (!confirm(`Скинути незавершене оновлення цін${progress}? Задачі цього запуску, що ще стоять у черзі, буде пропущено.`)) return;
+    await tasksStore.resetStuckRefresh();
+  }
+
   async function handleDelete(id: number) {
     if (!confirm('Видалити це завдання?')) return;
     await tasksStore.deleteTask(id);
@@ -74,7 +83,7 @@
         Імпортувати товари з усіх активних джерел каталогу.
         <a href="/catalog" class="text-violet-400 hover:underline">Налаштувати джерела →</a>
       </p>
-      <Button on:click={handleImport} disabled={$tasksStore.importing} fullWidth>
+      <Button onclick={handleImport} disabled={$tasksStore.importing} fullWidth>
         {$tasksStore.importing ? 'Імпортується...' : 'Імпортувати каталог'}
       </Button>
       {#if $tasksStore.importResult}
@@ -104,9 +113,23 @@
               style="width: {pct}%"
             ></div>
           </div>
+          {#if pr.started_at}
+            <p class="mt-1 text-xs text-slate-500" data-testid="refresh-timing">
+              Почато {timeAgo(pr.started_at)} · автоскидання після {formatDateTime(pr.auto_reset_at, { timeStyle: 'short' })}
+            </p>
+          {/if}
+          {#if $isAdmin}
+            <button
+              type="button"
+              onclick={handleResetRefresh}
+              class="mt-2 text-xs text-slate-500 hover:text-red-400 underline underline-offset-2"
+            >
+              Скинути завислий запуск
+            </button>
+          {/if}
         </div>
       {/if}
-      <Button on:click={handleScrapeAll} variant="secondary" fullWidth disabled={$tasksStore.scrapeProgress?.active}>
+      <Button onclick={handleScrapeAll} variant="secondary" fullWidth disabled={$tasksStore.scrapeProgress?.active}>
         {$tasksStore.scrapeProgress?.active ? 'Оновлення...' : 'Оновити всі ціни'}
       </Button>
     </Card>

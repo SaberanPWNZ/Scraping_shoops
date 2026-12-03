@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import { usersApi, type UserProfile } from '$lib/api/users';
+import { usersApi, type UserProfile } from '#lib/api/users.ts';
 
 const _currentUser = writable<UserProfile | null>(null);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { UserProfile } from '$lib/api/users';
+import type { UserProfile } from '#lib/api/users.ts';
 import { displayName, initial, roleLabel } from './users';
 
 function user(overrides: Partial<UserProfile>): UserProfile {

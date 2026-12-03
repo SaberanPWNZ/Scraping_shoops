@@ -1,18 +1,24 @@
 <script lang="ts">
-  import { apiErrorMessage } from '$lib/api/client';
-  import type { Partner } from '$lib/api/partners';
-  import { partnersStore } from '$lib/stores/partners';
+  import { untrack } from 'svelte';
+  import { apiErrorMessage } from '#lib/api/client.ts';
+  import type { Partner } from '#lib/api/partners.ts';
+  import { partnersStore } from '#lib/stores/partners.ts';
 
-  export let partner: Partner;
-  export let onSaved: (slug: string) => void;
-  export let onCancel: () => void;
+  interface Props {
+    partner: Partner;
+    onSaved: (slug: string) => void;
+    onCancel: () => void;
+  }
 
-  let editName = partner.name;
-  let editWebSite = partner.web_site ?? '';
-  let editLogoUrl = partner.logo_url ?? '';
-  let editActive = partner.is_active;
-  let saving = false;
-  let editError = '';
+  let { partner, onSaved, onCancel }: Props = $props();
+
+  const initial = untrack(() => partner);
+  let editName = $state(initial.name);
+  let editWebSite = $state(initial.web_site ?? '');
+  let editLogoUrl = $state(initial.logo_url ?? '');
+  let editActive = $state(initial.is_active);
+  let saving = $state(false);
+  let editError = $state('');
 
   function slugify(name: string): string {
     return name.trim().toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-');
@@ -76,14 +82,14 @@
     {/if}
     <div class="flex gap-2 pt-1">
       <button
-        on:click={handleSave}
+        onclick={handleSave}
         disabled={saving || !editName.trim()}
         class="px-4 py-2 rounded-md text-sm font-medium bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50 transition-colors"
       >
         {saving ? 'Збереження...' : 'Зберегти'}
       </button>
       <button
-        on:click={onCancel}
+        onclick={onCancel}
         class="px-4 py-2 rounded-md text-sm font-medium bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors"
       >
         Скасувати

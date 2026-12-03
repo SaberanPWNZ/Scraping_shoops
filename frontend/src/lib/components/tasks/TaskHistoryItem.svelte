@@ -1,11 +1,20 @@
 <script lang="ts">
-  import type { Task } from '$lib/api/tasks';
-  import { formatDateTime } from '$lib/format';
+  import type { Task } from '#lib/api/tasks.ts';
+  import { formatDateTime } from '#lib/format.ts';
 
-  export let task: Task;
-  export let open = false;
-  export let onToggle: () => void;
-  export let onDelete: () => void;
+  interface Props {
+    task: Task;
+    open?: boolean;
+    onToggle: () => void;
+    onDelete: () => void;
+  }
+
+  let {
+    task,
+    open = false,
+    onToggle,
+    onDelete
+  }: Props = $props();
 
   const STATUS: Record<string, { label: string; badge: string; ring: string }> = {
     completed: { label: 'Завершено', badge: 'bg-emerald-900/60 text-emerald-300', ring: 'ring-2 ring-emerald-500' },
@@ -14,7 +23,7 @@
     pending: { label: 'Очікує', badge: 'bg-yellow-900/60 text-yellow-300', ring: 'ring-2 ring-yellow-400' },
   };
 
-  $: s = STATUS[task.status] ?? STATUS.pending;
+  let s = $derived(STATUS[task.status] ?? STATUS.pending);
 </script>
 
 <div class="rounded-lg border border-slate-700 overflow-hidden {s.ring}">
@@ -32,7 +41,7 @@
     <span class="shrink-0 text-sm font-semibold text-slate-300 w-10 text-right">{task.items_found}</span>
     {#if task.details_json}
       <button
-        on:click={onToggle}
+        onclick={onToggle}
         class="shrink-0 text-xs text-slate-500 hover:text-slate-300 transition-colors"
         title="Деталі"
       >
@@ -42,7 +51,7 @@
       <span class="w-4"></span>
     {/if}
     <button
-      on:click={onDelete}
+      onclick={onDelete}
       class="shrink-0 text-xs text-red-400 hover:text-red-600"
     >
       ✕
