@@ -1,4 +1,5 @@
 # FastAPI Backend Requirements
+-c constraints.txt
 
 # Core Framework
 fastapi==0.165.0
