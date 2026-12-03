@@ -18,6 +18,7 @@ from app.services.reports import ReportService
 from app.services.scrape_progress import REFRESH_LOCK_KEY, ScrapeProgress
 from app.services.scraping.errors import ScrapeEmptyError  # noqa: F401  re-exported for callers
 from app.services.scraping.rate_limiter import DomainRateLimitedError
+from app.services.task_maintenance import TaskMaintenance
 from app.tasks.celery_app import celery_app
 from app.tasks.queue import CeleryScrapeQueue
 
@@ -107,6 +108,11 @@ def send_shop_health_report():
 @celery_app.task(name="app.tasks.worker.purge_price_history")
 def purge_price_history():
     return asyncio.run(PriceHistoryMaintenance().purge_expired())
+
+
+@celery_app.task(name="app.tasks.worker.close_stale_tasks")
+def close_stale_tasks():
+    return asyncio.run(TaskMaintenance().close_stale())
 
 
 @celery_app.task(name="app.tasks.worker.compact_price_history")

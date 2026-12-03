@@ -45,6 +45,10 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.worker.purge_price_history",
         "schedule": crontab(hour=3, minute=30),
     },
+    "close-stale-tasks": {
+        "task": "app.tasks.worker.close_stale_tasks",
+        "schedule": crontab(minute="*/15"),
+    },
 }
 
 if 0 < settings.TELEGRAM_DIGEST_MINUTES < 60:
@@ -64,4 +68,5 @@ BEAT_LABELS = {
     "send-dumping-report": "Звіт демпінг",
     "send-shop-health-report": "Звіт про стан парсингу магазинів",
     "purge-price-history": "Очищення старої історії цін",
+    "close-stale-tasks": "Закриття завислих задач",
 }

@@ -12,7 +12,13 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.security import create_access_token, get_password_hash
-from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ItemPriceHistory
+from app.domain.models.item import (
+    Item,
+    ItemPartnerLink,
+    ItemPrice,
+    ItemPriceHistory,
+    ScrapingTask,
+)
 from app.domain.models.partner import Partner, PartnerDomain
 from app.domain.models.user import User
 from app.infrastructure.unit_of_work import UnitOfWork
@@ -20,6 +26,7 @@ from app.services.catalog_service import CatalogService, SourceDraft
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications.bus import EventBus
 from app.services.price_history_service import PriceHistoryMaintenance
+from app.services.task_maintenance import TaskMaintenance
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("INTEGRATION_DB") != "1",
@@ -286,6 +293,35 @@ async def testPurgeDropsOnlyExpiredHistory(sessionFactory, monkeypatch):
 
     assert await PriceHistoryMaintenance().purge_expired() == 1
     assert await _count(sessionFactory, ItemPriceHistory) == 1
+
+
+@pytest.mark.asyncio
+async def testOnlyLongRunningUnfinishedTasksAreClosed(sessionFactory, monkeypatch):
+    now = datetime.now(UTC)
+    old, fresh = now - timedelta(hours=2), now - timedelta(minutes=5)
+    async with sessionFactory() as s:
+        s.add_all(
+            ScrapingTask(name=name, url="all", status=status, created_at=created_at)
+            for name, status, created_at in (
+                ("stuck", "running", old),
+                ("lost", "pending", old),
+                ("done", "completed", old),
+                ("fresh", "running", fresh),
+            )
+        )
+        await s.commit()
+    monkeypatch.setattr(settings, "STALE_TASK_MINUTES", 60)
+
+    assert await TaskMaintenance().close_stale() == 2
+
+    async with sessionFactory() as s:
+        rows = (await s.execute(select(ScrapingTask.name, ScrapingTask.status))).all()
+    assert dict(rows) == {
+        "stuck": "failed",
+        "lost": "failed",
+        "done": "completed",
+        "fresh": "running",
+    }
 
 
 async def _api(data):
