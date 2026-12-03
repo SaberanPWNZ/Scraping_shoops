@@ -1171,10 +1171,7 @@ export interface components {
         };
         /** Body_inspect_file_api_v1_catalog_inspect_file_post */
         Body_inspect_file_api_v1_catalog_inspect_file_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /**
              * Sheet Name
@@ -1186,11 +1183,17 @@ export interface components {
         Body_login_api_v1_auth_login_post: {
             /** Client Id */
             client_id?: string | null;
-            /** Client Secret */
+            /**
+             * Client Secret
+             * Format: password
+             */
             client_secret?: string | null;
             /** Grant Type */
             grant_type?: string | null;
-            /** Password */
+            /**
+             * Password
+             * Format: password
+             */
             password: string;
             /**
              * Scope
@@ -1204,18 +1207,12 @@ export interface components {
         Body_preview_file_api_v1_catalog_preview_file_post: {
             /** Draft */
             draft: string;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_source_file_api_v1_catalog_sources__source_id__upload_post */
         Body_upload_source_file_api_v1_catalog_sources__source_id__upload_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** BulkScrapeIn */
@@ -2158,7 +2155,9 @@ export interface components {
              */
             created_at: string;
             /** Details Json */
-            details_json: Record<string, never> | null;
+            details_json: {
+                [key: string]: unknown;
+            } | null;
             /** Error Message */
             error_message: string | null;
             /** Id */
@@ -2263,6 +2262,10 @@ export interface components {
         };
         /** ValidationError */
         ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
             /** Location */
             loc: (string | number)[];
             /** Message */

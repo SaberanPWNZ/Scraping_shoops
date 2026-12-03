@@ -187,6 +187,7 @@ async def testFindLinkSurvivesDuplicateUrls(sessionFactory):
 async def testEveryReadEndpointAnswersWithoutServerError(sessionFactory):
     pytest.importorskip("prometheus_fastapi_instrumentator")
     import httpx
+    from fastapi.routing import iter_route_contexts
 
     from app.main import app
 
@@ -196,8 +197,8 @@ async def testEveryReadEndpointAnswersWithoutServerError(sessionFactory):
         route.path.replace("{item_id}", str(data.item.id))
         .replace("{slug}", "rozetka")
         .replace("{partner_id}", str(data.partner.id))
-        for route in app.routes
-        if "GET" in getattr(route, "methods", set())
+        for route in iter_route_contexts(app.routes)
+        if "GET" in (route.methods or set())
         and route.path.startswith("/api/v1")
         and "progress" not in route.path
         and not any(p in route.path for p in ("{user_id}", "{task_id}"))

@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 
 from app.main import app
 from app.schemas.catalog import CatalogSourceOut
@@ -20,9 +20,10 @@ NON_JSON_ROUTES = {
 
 
 def testEveryJsonRouteDeclaresItsResponseModel():
+    routes = [context.original_route for context in iter_route_contexts(app.routes)]
     untyped = {
         route.name
-        for route in app.routes
+        for route in routes
         if isinstance(route, APIRoute) and route.response_model is None and route.status_code != 204
     }
     assert untyped == NON_JSON_ROUTES
