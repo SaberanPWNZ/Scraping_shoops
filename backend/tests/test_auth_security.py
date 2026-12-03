@@ -123,3 +123,30 @@ def testSecretKeyDenylistAndMinLengthComeFromEnv(monkeypatch):
         "SECRET_KEY is a placeholder"
     ]
     assert "shorter than 80" in Settings(SECRET_KEY="z" * 64).insecure_settings()[0]
+
+
+PASSLIB_HASH_OF_STRONG_PASS = "$2b$12$6r83iLjIEpx6MBEsw5v2juTJP69SuV8bhhrn3G7M/8hYURhl8lUne"
+
+
+def testPasswordsHashedByPasslibStillVerify():
+    from app.core.security import verify_password
+
+    assert verify_password("Str0ngPass!", PASSLIB_HASH_OF_STRONG_PASS)
+    assert not verify_password("Str0ngPass?", PASSLIB_HASH_OF_STRONG_PASS)
+
+
+def testPasswordsLongerThanBcryptLimitHashLikePasslibDid():
+    from app.core.security import get_password_hash, verify_password
+
+    long_password = "я" * 50
+    hashed = get_password_hash(long_password)
+
+    assert hashed.startswith("$2b$12$")
+    assert verify_password(long_password, hashed)
+    assert verify_password("я" * 36, hashed)
+
+
+def testMalformedStoredHashIsRejectedNotRaised():
+    from app.core.security import verify_password
+
+    assert verify_password("anything", "not-a-bcrypt-hash") is False
