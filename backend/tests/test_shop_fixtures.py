@@ -1,9 +1,3 @@
-"""Golden tests: real saved product pages must keep parsing to the same price.
-
-Add a page with `python -m scripts.save_shop_fixture <url>` (or `--html saved.html --url <url>`),
-check the generated .json by hand, and commit both files.
-"""
-
 import json
 from pathlib import Path
 

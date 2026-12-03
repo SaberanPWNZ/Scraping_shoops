@@ -66,8 +66,6 @@ async def _uncache_block(ip: str) -> None:
 
 
 class IPBlockService:
-    """Blocks live in the database; Redis holds a copy the middleware checks on every request."""
-
     def __init__(self, uow: UnitOfWork):
         self._uow = uow
 

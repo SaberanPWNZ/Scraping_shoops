@@ -93,7 +93,6 @@ async def _recipients(include_staff: bool) -> set:
 
 
 async def send_admins(text: str) -> None:
-    """Admins from TELEGRAM_ADMIN_IDS plus active staff/superusers with a Telegram id."""
     if not settings.TELEGRAM_BOT_TOKEN:
         return
     for cid in await _recipients(include_staff=True):
@@ -109,7 +108,6 @@ async def send_admins_document(caption: str, filename: str, content: bytes) -> N
 
 
 async def send_superusers(text: str) -> None:
-    """Admins from TELEGRAM_ADMIN_IDS plus active superusers: only they can approve users."""
     if not settings.TELEGRAM_BOT_TOKEN:
         return
     for cid in await _recipients(include_staff=False):

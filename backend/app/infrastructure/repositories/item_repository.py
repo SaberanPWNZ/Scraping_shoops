@@ -22,7 +22,6 @@ class ItemRepository(BaseRepository[Item]):
         return result.scalar_one_or_none()
 
     async def by_articles(self, articles) -> dict:
-        """{article_key: item}, matched case- and whitespace-insensitively."""
         keys = {article_key(a) for a in articles} - {""}
         if not keys:
             return {}
@@ -65,7 +64,6 @@ class ItemRepository(BaseRepository[Item]):
         return list(result.scalars().all())
 
     async def count_unique_articles(self) -> int:
-        """Items counted once per article (case and spaces ignored); no article counts by id."""
         key = case(
             (func.trim(func.coalesce(Item.article, "")) == "", cast(Item.id, String)),
             else_=func.upper(func.trim(Item.article)),

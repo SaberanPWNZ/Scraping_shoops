@@ -1,5 +1,3 @@
-"""Brute-force protection for /auth/login: counts failed attempts per (IP, email) and per IP."""
-
 import asyncio
 import logging
 

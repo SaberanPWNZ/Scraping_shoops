@@ -122,7 +122,6 @@ _TELEGRAM_MAX_LEN = 4000
 
 
 def _chunks(lines: list, max_len: int) -> list:
-    """Join lines into messages no longer than max_len, splitting only between lines."""
     chunks = []
     current = ""
     for line in lines:

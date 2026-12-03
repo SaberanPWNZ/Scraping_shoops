@@ -1,9 +1,3 @@
-"""Guards against SSRF: the server only talks to public internet hosts on behalf of users.
-
-User-supplied URLs (partner links, webhooks) are fetched or posted to by the
-backend, which sits next to Redis, Postgres and other services on the Docker network.
-"""
-
 import asyncio
 import ipaddress
 import socket
@@ -42,7 +36,7 @@ def _split(url: str):
 
 
 def validate_url_syntax(url: str) -> str:
-    """Cheap check for API input (no DNS); the authoritative check runs when the URL is fetched."""
+    # Syntax only, no DNS: validate_public_url is the authoritative check when the URL is fetched.
     host = _split(url).hostname.lower()
     if host == "localhost" or "." not in host:
         raise UnsafeURLError("URL must point to a public internet host")
@@ -66,7 +60,6 @@ def _resolve(host: str, port: int) -> list:
 
 
 def validate_public_url(url: str) -> str:
-    """Raise UnsafeURLError unless every address the URL's host resolves to is public."""
     parts = _split(url)
     port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
     for ip in _resolve(parts.hostname, port):

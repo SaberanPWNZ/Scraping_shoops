@@ -12,9 +12,8 @@ from app.services.scraping.rate_limiter import (
 )
 
 
+# Must stay in step with _RESERVE_SLOT_LUA.
 class SlotRedis:
-    """Python twin of _RESERVE_SLOT_LUA."""
-
     def __init__(self):
         self.store = {}
 

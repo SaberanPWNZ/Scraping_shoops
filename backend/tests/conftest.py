@@ -178,7 +178,6 @@ def isolatedRedis():
 
 @pytest.fixture(autouse=True)
 def publicDns():
-    """Tests never hit real DNS; hosts resolve to a public address unless a test says otherwise."""
     from unittest.mock import patch
 
     with patch("app.core.url_safety._resolve", return_value=["93.184.216.34"]):

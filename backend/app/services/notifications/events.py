@@ -29,8 +29,6 @@ class AvailabilityChanged:
 
 @dataclass(frozen=True)
 class RrpCrossed:
-    """Price moved across the RRP without changing (e.g. RRP itself was edited)."""
-
     link: LinkContext
     price: Decimal
     below: bool

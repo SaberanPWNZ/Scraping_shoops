@@ -121,7 +121,7 @@ class ItemPriceRepository(BaseRepository[ItemPrice]):
     async def upsert(
         self, item_id: int, partner_id: int, price: Decimal | None, is_available: bool
     ) -> None:
-        """Atomic so concurrent workers never collide on the first price; None keeps the price."""
+        # One INSERT ... ON CONFLICT so concurrent workers never collide on the first price.
         now = datetime.now(UTC)
         changes = {"is_available": is_available, "last_checked": now}
         if price is not None:

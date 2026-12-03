@@ -66,10 +66,6 @@ def clear_pending(scope: str, obj_id: int) -> None:
 async def check_price(
     scope: str, obj_id: int, old_price, new_price, url: str, bus=None, title: str = ""
 ) -> str | None:
-    """None when the price may be saved, otherwise the reason it was rejected.
-
-    With a bus, a rejection is also published as PriceRejected.
-    """
     verdict = evaluate_price(old_price, new_price)
     if verdict == PriceVerdict.OK:
         if new_price is not None:

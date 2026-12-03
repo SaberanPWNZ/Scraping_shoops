@@ -120,7 +120,6 @@ class Settings(BaseSettings):
         return problems
 
     def ensure_secure(self) -> None:
-        """Refuse to run in production with settings that let anyone forge tokens."""
         problems = self.insecure_settings()
         if problems and not self.DEBUG:
             raise RuntimeError(

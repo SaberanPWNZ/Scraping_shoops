@@ -45,7 +45,6 @@ def _penalty_key(domain: str) -> str:
 
 
 def penalize_domain(url: str) -> None:
-    """Double the request interval for a domain that blocks us, up to SCRAPE_BLOCK_MAX_FACTOR."""
     from app.core.redis import get_redis
 
     domain = domain_of(url)
@@ -76,7 +75,6 @@ def clear_domain_penalty(url: str) -> None:
 
 
 def reserve_slot(url: str) -> float:
-    """Seconds to wait before requesting url. Raises DomainRateLimitedError if the queue is full."""
     from app.core.redis import get_redis
 
     domain = domain_of(url)

@@ -63,8 +63,6 @@ class RefreshState(NamedTuple):
 
 
 class ScrapeProgress:
-    """Counters of a bulk scrape run; only tasks queued with that run's id count towards it."""
-
     def __init__(
         self, redis_factory: Callable | None = None, clock: Callable[[], float] = time.time
     ):

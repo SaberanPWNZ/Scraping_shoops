@@ -55,7 +55,6 @@ class UnitOfWork:
         await self.session.execute(text("SELECT 1"))
 
     async def advisory_lock(self, key: int) -> None:
-        """Serialises with other processes holding the key; released on commit or rollback."""
         await self.session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
 
     async def rollback(self) -> None:
@@ -69,6 +68,5 @@ class UnitOfWork:
 
 
 async def get_uow() -> AsyncIterator[UnitOfWork]:
-    """FastAPI dependency: one unit of work per request, shared by every dependency that asks."""
     async with UnitOfWork() as uow:
         yield uow

@@ -43,7 +43,6 @@ class PartnerPrice:
 
 
 def dedupe_by_article(items: list[Item]) -> list[Item]:
-    """One item per article: prefer the one with prices, then the one with a status."""
     chosen: dict = {}
     for item in items:
         key = article_key(item.article)
@@ -117,7 +116,6 @@ class ItemService:
         return await self._uow.items.device_types()
 
     async def detail(self, item_id: int) -> tuple[Item, builtins.list[PartnerPrice]]:
-        """Linked partners first (with their price, if any), then prices left without a link."""
         item = await self.get(item_id)
         prices = {p.partner_id: p for p in await self._uow.prices.for_item(item_id)}
         links = {link.partner_id: link for link in await self._uow.links.active_for_item(item_id)}
