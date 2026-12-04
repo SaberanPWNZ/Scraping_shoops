@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { festiveAvailable, isNewYearSeason, newYearGreeting, parseFestiveMode, snowflakes } from './festive';
+import { festiveAvailable, isNewYearSeason, newYearGreeting, parseFestiveMode, snowflakes, spillKeyframes, spillPlan, trailPath } from './festive';
 
 const at = (iso: string) => new Date(`${iso}T12:00:00`);
 
@@ -35,5 +35,27 @@ describe('festive theme', () => {
 		expect(flakes).toEqual(snowflakes(40));
 		expect(new Set(flakes.map((f) => f.left)).size).toBeGreaterThan(30);
 		expect(flakes.every((f) => f.left >= 0 && f.left <= 100 && f.delay <= 0)).toBe(true);
+	});
+});
+
+describe('sack spill', () => {
+	it('staggers gifts and alternates their spin', () => {
+		const [first, second] = [spillPlan(0), spillPlan(1)];
+		expect(second.delay).toBeGreaterThan(first.delay);
+		expect(Math.sign(first.spin)).toBe(-Math.sign(second.spin));
+	});
+
+	it('flies from the sack mouth over an arc and lands with a squash', () => {
+		const frames = spillKeyframes({ x: -300, y: -40 }, { delay: 0, peak: 50, spin: 200 });
+		const ys = frames.map((f) => Number(String(f.translate).split('px ')[1].replace('px', '')));
+		expect(frames[0]).toMatchObject({ offset: 0, translate: '-300px -40px', opacity: 0 });
+		expect(Math.min(...ys)).toBeLessThan(-40);
+		expect(frames.at(-2)).toMatchObject({ offset: 0.9, scale: '1.12 0.86' });
+		expect(frames.at(-1)).toMatchObject({ offset: 1, translate: '0px 0px', rotate: '0deg', scale: '1' });
+		expect(frames.every((f, i) => i === 0 || (f.offset as number) >= (frames[i - 1].offset as number))).toBe(true);
+	});
+
+	it('draws the trail as one quadratic curve above both ends', () => {
+		expect(trailPath({ x: 100, y: 80 }, { x: 400, y: 120 }, 60)).toBe('M100 80 Q250 20 400 120');
 	});
 });

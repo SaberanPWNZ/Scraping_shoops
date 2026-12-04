@@ -64,3 +64,61 @@ export function snowflakes(count: number, seed = 2027): Snowflake[] {
 		glyph: GLYPHS[Math.floor(random() * GLYPHS.length)],
 	}));
 }
+
+export interface Point {
+	x: number;
+	y: number;
+}
+
+export interface SpillPlan {
+	delay: number;
+	peak: number;
+	spin: number;
+}
+
+export const SPILL_MS = 1100;
+const SPILL_STAGGER_MS = 140;
+const FLIGHT_END = 0.82;
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+export function spillPlan(index: number): SpillPlan {
+	const direction = index % 2 === 0 ? -1 : 1;
+	return {
+		delay: index * SPILL_STAGGER_MS,
+		peak: 40 + ((index * 37) % 50),
+		spin: direction * (180 + ((index * 47) % 180)),
+	};
+}
+
+export function spillControl(from: Point, peak: number): Point {
+	return { x: from.x / 2, y: Math.min(from.y, 0) - peak };
+}
+
+export function spillKeyframes(from: Point, plan: SpillPlan, steps = 12): Keyframe[] {
+	const control = spillControl(from, plan.peak);
+	const flight = Array.from({ length: steps + 1 }, (_, i) => {
+		const t = i / steps;
+		const u = 1 - t;
+		const x = u * u * from.x + 2 * u * t * control.x;
+		const y = u * u * from.y + 2 * u * t * control.y;
+		return {
+			offset: round(t * FLIGHT_END),
+			translate: `${round(x)}px ${round(y)}px`,
+			rotate: `${round(plan.spin * u)}deg`,
+			scale: `${round(0.35 + 0.65 * t)}`,
+			opacity: i === 0 ? 0 : 1,
+		};
+	});
+	return [
+		...flight,
+		{ offset: 0.9, translate: '0px 0px', rotate: '0deg', scale: '1.12 0.86', opacity: 1 },
+		{ offset: 1, translate: '0px 0px', rotate: '0deg', scale: '1', opacity: 1 },
+	];
+}
+
+export function trailPath(from: Point, to: Point, peak: number): string {
+	const control = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - peak };
+	const points = [from, control, to].map((p) => `${round(p.x)} ${round(p.y)}`);
+	return `M${points[0]} Q${points[1]} ${points[2]}`;
+}

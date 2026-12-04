@@ -4,9 +4,17 @@
   import { itemsApi, type DumpingRow } from '#lib/api/items.ts';
   import DumpingFilters from '#lib/components/dumping/DumpingFilters.svelte';
   import DumpingTable from '#lib/components/dumping/DumpingTable.svelte';
+  import ViolatorSack from '#lib/components/festive/ViolatorSack.svelte';
   import { downloadBlob } from '#lib/download.ts';
-  import { DEFAULT_DUMPING_SORT, filterDumping, sortDumping, type DumpingFilters as Filters } from '#lib/dumping.ts';
+  import {
+    DEFAULT_DUMPING_SORT,
+    filterDumping,
+    sortDumping,
+    violatorsByPartner,
+    type DumpingFilters as Filters,
+  } from '#lib/dumping.ts';
   import { uniqueSorted } from '#lib/items/listing.ts';
+  import { festiveOn } from '#lib/stores/festive.ts';
 
   let rows = $state<DumpingRow[]>([]);
   let loading = $state(true);
@@ -17,6 +25,11 @@
   let partners = $derived(uniqueSorted(rows.map((r) => r.partner_name)));
   let brands = $derived(uniqueSorted(rows.map((r) => r.brand)));
   let filteredRows = $derived(sortDumping(filterDumping(rows, filters), sort));
+  let violators = $derived(violatorsByPartner(rows));
+
+  function pickPartner(partner: string) {
+    filters.partner = filters.partner === partner ? '' : partner;
+  }
 
   async function loadReport() {
     loading = true;
@@ -73,6 +86,10 @@
       Завантажити CSV
     </button>
   </div>
+
+  {#if $festiveOn && !loading && violators.length > 0}
+    <ViolatorSack {violators} active={filters.partner} onpick={pickPartner} />
+  {/if}
 
   <DumpingFilters bind:filters {partners} {brands} />
 

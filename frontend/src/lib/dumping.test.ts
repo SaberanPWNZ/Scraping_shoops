@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DumpingRow } from '#lib/api/items.ts';
-import { DEFAULT_DUMPING_SORT, filterDumping, nextSort, sortDumping, sortIcon, type DumpingFilters } from './dumping';
+import { DEFAULT_DUMPING_SORT, filterDumping, nextSort, sortDumping, sortIcon, violatorsByPartner, type DumpingFilters } from './dumping';
 
 function row(overrides: Partial<DumpingRow>): DumpingRow {
     return {
@@ -70,5 +70,24 @@ describe('nextSort and sortIcon', () => {
         expect(sortIcon(DEFAULT_DUMPING_SORT, 'diff')).toBe('↑');
         expect(sortIcon({ field: 'diff', dir: 'desc' }, 'diff')).toBe('↓');
         expect(sortIcon(DEFAULT_DUMPING_SORT, 'name')).toBe('↕');
+    });
+});
+
+describe('violatorsByPartner', () => {
+    it('groups by partner, most items first, keeping the deepest drop below RRP', () => {
+        const result = violatorsByPartner([
+            ...rows,
+            row({ item_id: 4, partner_name: 'Moyo', partner_price: 3200, rrp_price: 4000 }),
+            row({ item_id: 5, partner_name: 'Citrus', partner_price: 3880, rrp_price: 4000 }),
+        ]);
+        expect(result.map((v) => [v.partner, v.items, Math.round(v.worstPct)])).toEqual([
+            ['Moyo', 2, -20],
+            ['Rozetka', 2, -12],
+            ['Citrus', 1, -3],
+        ]);
+    });
+
+    it('returns nothing for an empty report', () => {
+        expect(violatorsByPartner([])).toEqual([]);
     });
 });
