@@ -627,3 +627,50 @@ async def testPartnerReportAndXlsxThroughApi(sessionFactory):
     ]
     assert csv.status_code == 200
     assert missing.status_code == 404
+
+
+async def testRefreshPicksOnlyLinksThatAreDue(sessionFactory):
+    now = datetime.now(UTC)
+    week_ago, hour_ago, hours_ago = (
+        now - timedelta(days=8),
+        now - timedelta(hours=1),
+        now - timedelta(hours=3),
+    )
+    async with sessionFactory() as s:
+        partner = Partner(name="Rozetka", slug="rozetka")
+        cheap = Item(name="Cheap", article="C-1", rrp_price=Decimal("100"))
+        item = Item(name="Stable", article="S-1", rrp_price=Decimal("100"))
+        s.add_all([partner, cheap, item])
+        await s.flush()
+
+        def link(article, target=item, **state):
+            return ItemPartnerLink(
+                item_id=target.id,
+                partner_id=partner.id,
+                partner_article=article,
+                partner_url=f"https://rozetka.com.ua/{article}/",
+                **state,
+            )
+
+        stable = {"last_attempt_at": hour_ago, "last_change_at": week_ago}
+        s.add_all(
+            [
+                link("stable-recent", **stable),
+                link("stable-old", last_attempt_at=hours_ago, last_change_at=week_ago),
+                link("changed", last_attempt_at=hour_ago, last_change_at=now - timedelta(days=1)),
+                link("failing", consecutive_failures=1, **stable),
+                link("new"),
+                link("below-rrp", target=cheap, **stable),
+                link("inactive", is_active=False),
+                ItemPrice(item_id=cheap.id, partner_id=partner.id, price=Decimal("90")),
+            ]
+        )
+        await s.commit()
+
+    async with UnitOfWork() as uow:
+        rows = await uow.links.due_ids_and_urls(
+            changed_since=now - timedelta(days=7), attempted_before=now - timedelta(hours=2)
+        )
+
+    due = {url.rstrip("/").rsplit("/", 1)[1] for _, url in rows}
+    assert due == {"stable-old", "changed", "failing", "new", "below-rrp"}

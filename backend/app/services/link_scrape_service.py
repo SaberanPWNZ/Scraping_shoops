@@ -161,6 +161,8 @@ class LinkScrapeService:
         changed = existing is None or (
             (price is not None and price != existing.price) or is_available != existing.is_available
         )
+        if changed:
+            link.last_change_at = now
         if existing:
             if price is not None:
                 existing.price = price

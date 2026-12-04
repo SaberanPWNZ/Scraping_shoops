@@ -3,7 +3,7 @@ import random
 import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import escape
 
 from app.core.config import settings
@@ -65,7 +65,7 @@ class RefreshAllService:
             return
         try:
             async with self._uow_factory() as uow:
-                link_rows = await uow.links.active_ids_and_urls()
+                link_rows = await self._due_links(uow)
         except Exception as exc:
             logger.error("refresh all: DB query failed: %s", exc)
             await self._notify_admins(
@@ -87,6 +87,17 @@ class RefreshAllService:
         )
         if task_id:
             await self._finish_task(task_id, "completed", queued=len(jobs))
+
+    async def _due_links(self, uow) -> list[tuple[int, str]]:
+        hours = settings.SCRAPE_STABLE_INTERVAL_HOURS
+        if not hours:
+            return await uow.links.active_ids_and_urls()
+        now = datetime.fromtimestamp(self._clock(), UTC)
+        # Runs are hourly: picking a link up one run early keeps its cadence at `hours`.
+        return await uow.links.due_ids_and_urls(
+            changed_since=now - timedelta(days=settings.SCRAPE_STABLE_AFTER_DAYS),
+            attempted_before=now - timedelta(hours=hours - 1),
+        )
 
     async def skip(self, task_id: int, reason: str) -> None:
         logger.info("refresh all: skipped — %s", reason)

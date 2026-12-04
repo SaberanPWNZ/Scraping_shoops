@@ -73,6 +73,35 @@ class ItemPartnerLinkRepository(BaseRepository[ItemPartnerLink]):
         )
         return [tuple(row) for row in result.all()]
 
+    async def due_ids_and_urls(
+        self, changed_since: datetime, attempted_before: datetime
+    ) -> list[tuple[int, str]]:
+        below_rrp = (
+            select(ItemPrice.id)
+            .join(Item, Item.id == ItemPrice.item_id)
+            .where(
+                ItemPrice.item_id == ItemPartnerLink.item_id,
+                ItemPrice.partner_id == ItemPartnerLink.partner_id,
+                ItemPrice.is_available.is_(True),
+                ItemPrice.price < Item.rrp_price,
+            )
+            .exists()
+        )
+        result = await self.db.execute(
+            select(ItemPartnerLink.id, ItemPartnerLink.partner_url).where(
+                ItemPartnerLink.is_active.is_(True),
+                or_(
+                    ItemPartnerLink.last_attempt_at.is_(None),
+                    ItemPartnerLink.last_attempt_at <= attempted_before,
+                    ItemPartnerLink.consecutive_failures > 0,
+                    ItemPartnerLink.last_change_at.is_(None),
+                    ItemPartnerLink.last_change_at >= changed_since,
+                    below_rrp,
+                ),
+            )
+        )
+        return [tuple(row) for row in result.all()]
+
     async def active_with_partner_name(self) -> list[tuple[ItemPartnerLink, str]]:
         result = await self.db.execute(
             select(ItemPartnerLink, Partner.name)

@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     SCRAPE_DOMAIN_MAX_WAIT: int = 120
     SCRAPE_DOMAIN_INTERVALS: str = ""
     SCRAPE_SPREAD_SECONDS: int = 45 * 60
+    SCRAPE_STABLE_AFTER_DAYS: int = Field(default=7, ge=1)
+    SCRAPE_STABLE_INTERVAL_HOURS: int = Field(default=3, ge=0)
     SCRAPE_BLOCK_MAX_FACTOR: float = 8.0
     SCRAPE_BLOCK_PENALTY_TTL: int = 60 * 60
     SCRAPE_PROGRESS_POLL_SECONDS: float = 2.0
@@ -109,6 +111,14 @@ class Settings(BaseSettings):
     GOOGLE_SHEET_NAME: str = ""
     GOOGLE_SHEET_NAMES: str = ""
     GOOGLE_SHEET_GIDS: str = ""
+
+    @model_validator(mode="after")
+    def _stable_links_stay_fresh(self):
+        # The refresh runs hourly, so a stable link can wait up to one interval plus an hour.
+        hours = self.SCRAPE_STABLE_INTERVAL_HOURS
+        if hours and hours + 1 >= self.LINK_STALE_HOURS:
+            raise ValueError("SCRAPE_STABLE_INTERVAL_HOURS + 1 must stay under LINK_STALE_HOURS")
+        return self
 
     def insecure_settings(self) -> list[str]:
         problems = []

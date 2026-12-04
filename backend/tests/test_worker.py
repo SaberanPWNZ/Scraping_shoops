@@ -38,6 +38,7 @@ def _makeLink(url="https://shop.com/product", item_id=1, partner_id=2):
         last_attempt_at=None,
         pending_available=None,
         pending_available_count=0,
+        last_change_at=None,
     )
 
 
@@ -78,19 +79,22 @@ async def testScrapeLinkUpdatesExistingItemPrice():
 
     assert existing.price == Decimal("900")
     assert existing.is_available is True
+    assert link.last_change_at == link.last_success_at
     uow.commit.assert_awaited_once()
     assert uow.item_history.add.call_args.args[0].price == Decimal("900")
 
 
 @pytest.mark.asyncio
 async def testScrapeLinkSkipsHistoryWhenNothingChangedRecently():
+    link = _makeLink()
     existing = SimpleNamespace(price=Decimal("900"), is_available=True, last_checked=None)
-    uow = _uowWith(_makeLink(), existing)
+    uow = _uowWith(link, existing)
     uow.item_history.last_recorded_at = AsyncMock(return_value=datetime.now(UTC))
 
     await _run(uow, FakeScraper(_scraped(900.0)))
 
     uow.item_history.add.assert_not_called()
+    assert link.last_change_at is None
     uow.commit.assert_awaited_once()
 
 
@@ -360,7 +364,7 @@ async def testRefreshAllQueuesEveryActiveLinkInOneRun():
     from app.services.refresh_service import RefreshAllService
 
     uow = FakeUow()
-    uow.links.active_ids_and_urls = AsyncMock(
+    uow.links.due_ids_and_urls = AsyncMock(
         return_value=[(10, "https://shop.com/a"), (11, "https://other.ua/b")]
     )
     queue = MagicMock()
@@ -401,12 +405,65 @@ async def testRefreshAllSkipsWhileThePreviousRunIsUnfinished():
 
 
 @pytest.mark.asyncio
+async def testRefreshAllChecksStableLinksLessOften(monkeypatch):
+    from app.services.refresh_service import RefreshAllService
+
+    monkeypatch.setattr(settings, "SCRAPE_STABLE_AFTER_DAYS", 7)
+    monkeypatch.setattr(settings, "SCRAPE_STABLE_INTERVAL_HOURS", 3)
+    uow = FakeUow()
+    uow.links.due_ids_and_urls = AsyncMock(return_value=[(10, "https://shop.com/a")])
+    progress = MagicMock(refresh_progress=MagicMock(return_value=RefreshState(0, 0, False)))
+    now = datetime(2026, 12, 4, 12, tzinfo=UTC)
+
+    await RefreshAllService(
+        MagicMock(), progress, uow_factory=uow.factory(), clock=now.timestamp
+    ).run()
+
+    uow.links.due_ids_and_urls.assert_awaited_once_with(
+        changed_since=now - timedelta(days=7), attempted_before=now - timedelta(hours=2)
+    )
+    progress.start.assert_called_once_with(1, scheduled_refresh=True)
+
+
+@pytest.mark.parametrize(("hours", "valid"), [(0, True), (4, True), (5, False)])
+def testStableIntervalMustLeaveRoomBeforeLinksLookStale(hours, valid):
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    def build():
+        return Settings(SCRAPE_STABLE_INTERVAL_HOURS=hours, LINK_STALE_HOURS=6)
+
+    if valid:
+        build()
+    else:
+        with pytest.raises(ValidationError, match="LINK_STALE_HOURS"):
+            build()
+
+
+@pytest.mark.asyncio
+async def testRefreshAllChecksEveryLinkWhenStableIntervalIsOff(monkeypatch):
+    from app.services.refresh_service import RefreshAllService
+
+    monkeypatch.setattr(settings, "SCRAPE_STABLE_INTERVAL_HOURS", 0)
+    uow = FakeUow()
+    uow.links.active_ids_and_urls = AsyncMock(return_value=[(10, "https://shop.com/a")])
+    uow.links.due_ids_and_urls = AsyncMock()
+    progress = MagicMock(refresh_progress=MagicMock(return_value=RefreshState(0, 0, False)))
+
+    await RefreshAllService(MagicMock(), progress, uow_factory=uow.factory()).run()
+
+    uow.links.due_ids_and_urls.assert_not_awaited()
+    progress.start.assert_called_once_with(1, scheduled_refresh=True)
+
+
+@pytest.mark.asyncio
 async def testOverdueRefreshIsResetAndANewOneStarts(monkeypatch):
     from app.services.refresh_service import RefreshAllService
 
     monkeypatch.setattr(settings, "REFRESH_MAX_RUN_SECONDS", 5400)
     uow = FakeUow()
-    uow.links.active_ids_and_urls = AsyncMock(return_value=[(10, "https://shop.com/a")])
+    uow.links.due_ids_and_urls = AsyncMock(return_value=[(10, "https://shop.com/a")])
     queue = MagicMock()
     progress = MagicMock(
         start=MagicMock(return_value="run-2"),
@@ -510,7 +567,7 @@ async def testRefreshFailsTheTaskWhenLinksCannotBeLoaded():
     from app.services.refresh_service import RefreshAllService
 
     uow = FakeUow()
-    uow.links.active_ids_and_urls = AsyncMock(side_effect=RuntimeError("db down"))
+    uow.links.due_ids_and_urls = AsyncMock(side_effect=RuntimeError("db down"))
     task = SimpleNamespace(status="running", items_found=0, error_message=None, completed_at=None)
     uow.tasks.get_by_id = AsyncMock(return_value=task)
     progress = MagicMock(refresh_progress=MagicMock(return_value=RefreshState(0, 0, False)))
