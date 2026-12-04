@@ -2,6 +2,10 @@
   import { onMount } from 'svelte';
   import { partnersApi, type PartnerReport } from '#lib/api/partners.ts';
   import Card from '#lib/components/ui/Card.svelte';
+  import HappyFrost from '#lib/components/festive/HappyFrost.svelte';
+  import ViolatorSack from '#lib/components/festive/ViolatorSack.svelte';
+  import { pluralUk, type SackGift } from '#lib/festive.ts';
+  import { festiveOn } from '#lib/stores/festive.ts';
   import RrpViolationsTable from '#lib/components/partner/RrpViolationsTable.svelte';
   import WeeklyBreachesChart from '#lib/components/partner/WeeklyBreachesChart.svelte';
   import { downloadBlob } from '#lib/download.ts';
@@ -9,6 +13,7 @@
   import {
     DUMPING_PREVIEW,
     REPORT_PERIODS,
+    breachesByItem,
     deviationClass,
     formatDeviation,
     periodLabel,
@@ -60,6 +65,17 @@
   }
 
   onMount(load);
+
+  let gifts = $derived<SackGift[]>(
+    breachesByItem(report?.violations ?? []).map((item) => ({
+      key: String(item.itemId),
+      label: item.name,
+      count: item.breaches,
+      caption: pluralUk(item.breaches, ['порушення', 'порушення', 'порушень']),
+      href: `/items/${item.itemId}`,
+    }))
+  );
+  let period = $derived(weeks === 52 ? 'рік' : `${weeks} ${pluralUk(weeks, ['тиждень', 'тижні', 'тижнів'])}`);
 
   let rows = $derived(report ? (showAll ? report.dumping : report.dumping.slice(0, DUMPING_PREVIEW)) : []);
 </script>
@@ -162,6 +178,22 @@
     {/if}
 
     <div class="mt-6">
+      {#if $festiveOn && gifts.length > 0}
+        <ViolatorSack
+          {gifts}
+          title="Дід Мороз висипав порушення за {period}"
+          stats={[
+            { label: 'Товарів з порушеннями', value: gifts.length },
+            { label: 'порушень', value: report.violations.length },
+          ]}
+          hint="Клікніть подарунок, щоб відкрити товар."
+        />
+      {:else if $festiveOn}
+        <HappyFrost
+          title="Порушень немає — Дід Мороз задоволений!"
+          text="За {period} ціна не опускалася нижче РРЦ. Гарних свят!"
+        />
+      {/if}
       <RrpViolationsTable {slug} violations={report.violations} generatedAt={report.generated_at} />
     </div>
   {/if}

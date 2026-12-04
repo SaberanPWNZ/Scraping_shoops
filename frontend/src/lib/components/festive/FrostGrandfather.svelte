@@ -2,18 +2,19 @@
   import { newYearGreeting } from '#lib/festive.ts';
 
   const greeting = newYearGreeting(new Date());
+  const uid = $props.id();
 </script>
 
 <div class="frost" aria-hidden="true">
   <div class="bubble">{greeting}</div>
   <svg viewBox="0 0 190 270" class="figure">
     <defs>
-      <linearGradient id="festive-coat" x1="0" x2="1">
+      <linearGradient id="{uid}-festive-coat" x1="0" x2="1">
         <stop offset="0" stop-color="#991b1b" />
         <stop offset="0.5" stop-color="#dc2626" />
         <stop offset="1" stop-color="#b91c1c" />
       </linearGradient>
-      <radialGradient id="festive-crystal">
+      <radialGradient id="{uid}-festive-crystal">
         <stop offset="0" stop-color="#e0f2fe" />
         <stop offset="1" stop-color="#38bdf8" stop-opacity="0" />
       </radialGradient>
@@ -28,7 +29,7 @@
 
     <g class="staff">
       <line x1="38" y1="96" x2="38" y2="262" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" />
-      <circle class="crystal-glow" cx="38" cy="88" r="18" fill="url(#festive-crystal)" />
+      <circle class="crystal-glow" cx="38" cy="88" r="18" fill="url(#{uid}-festive-crystal)" />
       <g class="crystal">
         <path d="M38 76 L38 100 M27.6 82 L48.4 94 M27.6 94 L48.4 82" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round" />
         <circle cx="38" cy="88" r="3.5" fill="#bae6fd" />
@@ -36,7 +37,7 @@
     </g>
 
     <g class="body">
-      <path d="M68 112 Q96 100 124 112 L152 252 Q96 262 40 252 Z" fill="url(#festive-coat)" />
+      <path d="M68 112 Q96 100 124 112 L152 252 Q96 262 40 252 Z" fill="url(#{uid}-festive-coat)" />
       <path d="M40 244 Q96 254 152 244 L154 258 Q96 268 38 258 Z" fill="#f8fafc" />
       <rect x="90" y="150" width="12" height="100" fill="#f8fafc" />
       <path d="M62 150 Q96 158 130 150 L131 158 Q96 166 61 158 Z" fill="#facc15" />
@@ -60,7 +61,7 @@
       <ellipse cx="104" cy="92" rx="9" ry="4.5" fill="#f8fafc" transform="rotate(12 104 92)" />
       <circle cx="96" cy="87" r="4.5" fill="#f87171" />
 
-      <path d="M72 70 Q74 36 96 34 Q118 36 120 70 Z" fill="url(#festive-coat)" />
+      <path d="M72 70 Q74 36 96 34 Q118 36 120 70 Z" fill="url(#{uid}-festive-coat)" />
       <rect x="70" y="62" width="52" height="13" rx="6.5" fill="#f8fafc" />
       <circle cx="80" cy="50" r="2" fill="#bae6fd" />
       <circle cx="96" cy="44" r="2.4" fill="#bae6fd" />

@@ -1,16 +1,20 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
-  import type { PartnerViolators } from '#lib/dumping.ts';
-  import { SPILL_MS, spillKeyframes, spillPlan, trailPath, type Point } from '#lib/festive.ts';
+  import { onMount, tick, untrack } from 'svelte';
+  import FestiveStage from './FestiveStage.svelte';
+  import { SPILL_MS, giftTone, spillKeyframes, spillPlan, trailPath, type Point, type SackGift } from '#lib/festive.ts';
 
   interface Props {
-    violators: PartnerViolators[];
-    active: string;
-    onpick: (partner: string) => void;
+    gifts: SackGift[];
+    title: string;
+    stats: { label: string; value: number }[];
+    hint: string;
+    active?: string;
+    onpick?: (key: string) => void;
   }
 
-  let { violators, active, onpick }: Props = $props();
+  let { gifts, title, stats, hint, active = '', onpick }: Props = $props();
 
+  const uid = $props.id();
   const MAX_GIFTS = 14;
   const PUFFS = [
     { x: 8, y: -14 },
@@ -22,31 +26,26 @@
 
   let stage = $state<HTMLElement>();
   let mouth = $state<SVGCircleElement>();
-  let gifts = $state<HTMLButtonElement[]>([]);
+  let boxes = $state<HTMLElement[]>([]);
   let trails = $state<{ d: string; delay: number }[]>([]);
   let box = $state({ width: 0, height: 0 });
   let run = $state(0);
   let pouring = $state(false);
+  let mounted = false;
 
-  let shown = $derived(violators.slice(0, MAX_GIFTS));
-  let hidden = $derived(violators.length - shown.length);
-  let positions = $derived(violators.reduce((sum, v) => sum + v.items, 0));
+  let shown = $derived(gifts.slice(0, MAX_GIFTS));
+  let hidden = $derived(gifts.length - shown.length);
+  let giftKeys = $derived(shown.map((g) => g.key).join('|'));
 
   function centre(el: Element, origin: DOMRect): Point {
     const rect = el.getBoundingClientRect();
     return { x: rect.left + rect.width / 2 - origin.left, y: rect.top + rect.height / 2 - origin.top };
   }
 
-  function tone(pct: number): string {
-    if (pct <= -15) return 'deep';
-    if (pct <= -5) return 'mid';
-    return 'light';
-  }
-
   async function pour() {
     await tick();
     if (!stage || !mouth || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const targets = gifts.filter(Boolean);
+    const targets = boxes.filter(Boolean);
     targets.forEach((gift) => gift.getAnimations().forEach((a) => a.cancel()));
     const origin = stage.getBoundingClientRect();
     const from = centre(mouth, origin);
@@ -70,133 +69,147 @@
     pouring = false;
   }
 
+  $effect(() => {
+    void giftKeys;
+    if (mounted) untrack(pour);
+  });
+
   onMount(() => {
+    mounted = true;
     pour();
   });
 </script>
 
-<section class="sack-stage" bind:this={stage} data-testid="violator-sack" aria-label="Порушники РРЦ">
-  <div class="aurora" aria-hidden="true"></div>
+{#snippet content(gift: SackGift)}
+  <span class="ribbon" aria-hidden="true"></span>
+  <span class="name">{gift.label}</span>
+  <span class="count">{gift.count} {gift.caption}</span>
+{/snippet}
 
-  <button
-    type="button"
-    class="santa"
-    class:pouring
-    onclick={pour}
-    title="Висипати ще раз"
-    aria-label="Висипати порушників ще раз"
-  >
-    <svg viewBox="0 0 220 220" aria-hidden="true">
-      <defs>
-        <linearGradient id="sack-coat" x1="0" x2="1">
-          <stop offset="0" stop-color="#991b1b" />
-          <stop offset="0.55" stop-color="#dc2626" />
-          <stop offset="1" stop-color="#b91c1c" />
-        </linearGradient>
-        <radialGradient id="sack-cloth" cx="0.35" cy="0.35" r="0.8">
-          <stop offset="0" stop-color="#d4a373" />
-          <stop offset="0.6" stop-color="#a16207" />
-          <stop offset="1" stop-color="#713f12" />
-        </radialGradient>
-        <radialGradient id="sack-glow">
-          <stop offset="0" stop-color="#fef08a" stop-opacity="0.95" />
-          <stop offset="1" stop-color="#facc15" stop-opacity="0" />
-        </radialGradient>
-        <filter id="sack-goo">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" />
-          <feColorMatrix in="blur" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -8" />
-        </filter>
-        <filter id="sack-shadow" x="-20%" y="-20%" width="140%" height="160%">
-          <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#020617" flood-opacity="0.55" />
-        </filter>
-      </defs>
+<FestiveStage label={title} testid="violator-sack" bind:stage>
+  <div class="layout">
+    <button
+      type="button"
+      class="santa"
+      class:pouring
+      onclick={pour}
+      title="Висипати ще раз"
+      aria-label="Висипати порушників ще раз"
+    >
+      <svg viewBox="0 0 220 220" aria-hidden="true">
+        <defs>
+          <linearGradient id="{uid}-sack-coat" x1="0" x2="1">
+            <stop offset="0" stop-color="#991b1b" />
+            <stop offset="0.55" stop-color="#dc2626" />
+            <stop offset="1" stop-color="#b91c1c" />
+          </linearGradient>
+          <radialGradient id="{uid}-sack-cloth" cx="0.35" cy="0.35" r="0.8">
+            <stop offset="0" stop-color="#d4a373" />
+            <stop offset="0.6" stop-color="#a16207" />
+            <stop offset="1" stop-color="#713f12" />
+          </radialGradient>
+          <radialGradient id="{uid}-sack-glow">
+            <stop offset="0" stop-color="#fef08a" stop-opacity="0.95" />
+            <stop offset="1" stop-color="#facc15" stop-opacity="0" />
+          </radialGradient>
+          <filter id="{uid}-sack-goo">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" />
+            <feColorMatrix in="blur" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -8" />
+          </filter>
+          <filter id="{uid}-sack-shadow" x="-20%" y="-20%" width="140%" height="160%">
+            <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#020617" flood-opacity="0.55" />
+          </filter>
+        </defs>
 
-      <ellipse cx="92" cy="212" rx="62" ry="6" fill="#020617" opacity="0.45" />
+        <ellipse cx="92" cy="212" rx="62" ry="6" fill="#020617" opacity="0.45" />
 
-      <g filter="url(#sack-shadow)">
-        <g class="body">
-          <path d="M44 210 L62 118 Q84 104 106 118 L126 210 Z" fill="url(#sack-coat)" />
-          <path d="M42 200 Q85 210 128 200 L130 212 Q85 222 40 212 Z" fill="#f8fafc" />
-          <rect x="80" y="126" width="10" height="80" fill="#f8fafc" />
-          <path d="M58 158 Q85 166 112 158 L113 166 Q85 174 57 166 Z" fill="#facc15" />
+        <g filter="url(#{uid}-sack-shadow)">
+          <g class="body">
+            <path d="M44 210 L62 118 Q84 104 106 118 L126 210 Z" fill="url(#{uid}-sack-coat)" />
+            <path d="M42 200 Q85 210 128 200 L130 212 Q85 222 40 212 Z" fill="#f8fafc" />
+            <rect x="80" y="126" width="10" height="80" fill="#f8fafc" />
+            <path d="M58 158 Q85 166 112 158 L113 166 Q85 174 57 166 Z" fill="#facc15" />
 
-          <circle cx="84" cy="84" r="19" fill="#fcd9b6" />
-          <circle cx="73" cy="90" r="4.5" fill="#fb7185" opacity="0.45" />
-          <circle cx="96" cy="90" r="4.5" fill="#fb7185" opacity="0.45" />
-          <g class="eyes">
-            <path d="M75 81 Q78 78 81 81" stroke="#1e293b" stroke-width="2" fill="none" stroke-linecap="round" />
-            <path d="M88 81 Q91 78 94 81" stroke="#1e293b" stroke-width="2" fill="none" stroke-linecap="round" />
+            <circle cx="84" cy="84" r="19" fill="#fcd9b6" />
+            <circle cx="73" cy="90" r="4.5" fill="#fb7185" opacity="0.45" />
+            <circle cx="96" cy="90" r="4.5" fill="#fb7185" opacity="0.45" />
+            <g class="eyes">
+              <path d="M75 81 Q78 78 81 81" stroke="#1e293b" stroke-width="2" fill="none" stroke-linecap="round" />
+              <path d="M88 81 Q91 78 94 81" stroke="#1e293b" stroke-width="2" fill="none" stroke-linecap="round" />
+            </g>
+            <path d="M64 88 Q60 132 84 162 Q108 132 104 88 Q96 100 84 99 Q72 100 64 88 Z" fill="#f8fafc" />
+            <ellipse cx="77" cy="95" rx="8" ry="4" fill="#f8fafc" transform="rotate(-12 77 95)" />
+            <ellipse cx="91" cy="95" rx="8" ry="4" fill="#f8fafc" transform="rotate(12 91 95)" />
+            <circle cx="84" cy="91" r="4" fill="#f87171" />
+            <path d="M62 74 Q64 42 84 40 Q104 42 106 74 Z" fill="url(#{uid}-sack-coat)" />
+            <rect x="60" y="67" width="48" height="12" rx="6" fill="#f8fafc" />
+            <circle cx="84" cy="50" r="2.2" fill="#bae6fd" />
           </g>
-          <path d="M64 88 Q60 132 84 162 Q108 132 104 88 Q96 100 84 99 Q72 100 64 88 Z" fill="#f8fafc" />
-          <ellipse cx="77" cy="95" rx="8" ry="4" fill="#f8fafc" transform="rotate(-12 77 95)" />
-          <ellipse cx="91" cy="95" rx="8" ry="4" fill="#f8fafc" transform="rotate(12 91 95)" />
-          <circle cx="84" cy="91" r="4" fill="#f87171" />
-          <path d="M62 74 Q64 42 84 40 Q104 42 106 74 Z" fill="url(#sack-coat)" />
-          <rect x="60" y="67" width="48" height="12" rx="6" fill="#f8fafc" />
-          <circle cx="84" cy="50" r="2.2" fill="#bae6fd" />
-        </g>
 
-        <g class="sack">
-          <path class="arm" d="M66 124 Q74 150 104 150" stroke="#b91c1c" stroke-width="13" stroke-linecap="round" fill="none" />
-          <path
-            d="M96 160 Q78 120 112 92 Q146 66 184 62 L196 88 Q176 100 162 126 Q146 158 120 166 Q102 170 96 160 Z"
-            fill="url(#sack-cloth)"
-          />
-          <path d="M116 152 Q130 120 168 96" stroke="#713f12" stroke-width="2" fill="none" opacity="0.5" />
-          <ellipse cx="190" cy="75" rx="7" ry="14" fill="#422006" transform="rotate(-20 190 75)" />
-          <path d="M178 62 Q184 78 188 92" stroke="#fde047" stroke-width="3" fill="none" stroke-linecap="round" />
-          <circle class="mouth-glow" cx="192" cy="74" r="20" fill="url(#sack-glow)" />
-          <circle bind:this={mouth} cx="194" cy="74" r="1" fill="none" />
-          <path class="arm" d="M100 122 Q132 116 156 104" stroke="#b91c1c" stroke-width="13" stroke-linecap="round" fill="none" />
-          <circle cx="104" cy="150" r="7" fill="#7f1d1d" />
-          <circle cx="158" cy="103" r="7" fill="#7f1d1d" />
+          <g class="sack">
+            <path class="arm" d="M66 124 Q74 150 104 150" stroke="#b91c1c" stroke-width="13" stroke-linecap="round" fill="none" />
+            <path
+              d="M96 160 Q78 120 112 92 Q146 66 184 62 L196 88 Q176 100 162 126 Q146 158 120 166 Q102 170 96 160 Z"
+              fill="url(#{uid}-sack-cloth)"
+            />
+            <path d="M116 152 Q130 120 168 96" stroke="#713f12" stroke-width="2" fill="none" opacity="0.5" />
+            <ellipse cx="190" cy="75" rx="7" ry="14" fill="#422006" transform="rotate(-20 190 75)" />
+            <path d="M178 62 Q184 78 188 92" stroke="#fde047" stroke-width="3" fill="none" stroke-linecap="round" />
+            <circle class="mouth-glow" cx="192" cy="74" r="20" fill="url(#{uid}-sack-glow)" />
+            <circle bind:this={mouth} cx="194" cy="74" r="1" fill="none" />
+            <path class="arm" d="M100 122 Q132 116 156 104" stroke="#b91c1c" stroke-width="13" stroke-linecap="round" fill="none" />
+            <circle cx="104" cy="150" r="7" fill="#7f1d1d" />
+            <circle cx="158" cy="103" r="7" fill="#7f1d1d" />
 
-          <g class="puffs" filter="url(#sack-goo)">
-            {#each PUFFS as puff, i (i)}
-              <circle
-                class="puff"
-                cx="194"
-                cy="74"
-                r={4 + (i % 3)}
-                fill="#f1f5f9"
-                style="--dx: {puff.x}px; --dy: {puff.y}px; --delay: {i * 90}ms"
-              />
-            {/each}
+            <g class="puffs" filter="url(#{uid}-sack-goo)">
+              {#each PUFFS as puff, i (i)}
+                <circle
+                  class="puff"
+                  cx="194"
+                  cy="74"
+                  r={4 + (i % 3)}
+                  fill="#f1f5f9"
+                  style="--dx: {puff.x}px; --dy: {puff.y}px; --delay: {i * 90}ms"
+                />
+              {/each}
+            </g>
           </g>
         </g>
-      </g>
-    </svg>
-  </button>
+      </svg>
+    </button>
 
-  <div class="pile">
-    <header>
-      <h2>Дід Мороз висипав порушників РРЦ</h2>
-      <p>
-        Магазинів: <b>{violators.length}</b> · позицій нижче РРЦ: <b>{positions}</b>. Клікніть подарунок, щоб
-        відфільтрувати таблицю.
-      </p>
-    </header>
+    <div class="pile">
+      <header>
+        <h2>{title}</h2>
+        <p>
+          {#each stats as stat, i (stat.label)}{i ? ' · ' : ''}{stat.label}: <b>{stat.value}</b>{/each}. {hint}
+        </p>
+      </header>
 
-    <div class="gifts">
-      {#each shown as violator, i (violator.partner)}
-        <button
-          type="button"
-          bind:this={gifts[i]}
-          class="gift {tone(violator.worstPct)}"
-          class:active={active === violator.partner}
-          aria-pressed={active === violator.partner}
-          onclick={() => onpick(violator.partner)}
-          data-testid="violator-gift"
-        >
-          <span class="ribbon" aria-hidden="true"></span>
-          <span class="name">{violator.partner}</span>
-          <span class="count">{violator.items}</span>
-          <span class="pct">−{Math.abs(Math.round(violator.worstPct))}%</span>
-        </button>
-      {/each}
-      {#if hidden > 0}
-        <span class="more">і ще {hidden}</span>
-      {/if}
+      <div class="gifts">
+        {#each shown as gift, i (gift.key)}
+          {#if gift.href}
+            <a bind:this={boxes[i]} href={gift.href} class="gift {giftTone(gift.count)}" data-testid="violator-gift">
+              {@render content(gift)}
+            </a>
+          {:else}
+            <button
+              type="button"
+              bind:this={boxes[i]}
+              class="gift {giftTone(gift.count)}"
+              class:active={active === gift.key}
+              aria-pressed={active === gift.key}
+              onclick={() => onpick?.(gift.key)}
+              data-testid="violator-gift"
+            >
+              {@render content(gift)}
+            </button>
+          {/if}
+        {/each}
+        {#if hidden > 0}
+          <span class="more">і ще {hidden}</span>
+        {/if}
+      </div>
     </div>
   </div>
 
@@ -204,12 +217,12 @@
     {#if trails.length}
       <svg class="trails" viewBox="0 0 {box.width} {box.height}" aria-hidden="true">
         <defs>
-          <linearGradient id="trail-ink" x1="0" x2="1">
+          <linearGradient id="{uid}-trail-ink" x1="0" x2="1">
             <stop offset="0" stop-color="#fde68a" stop-opacity="0" />
             <stop offset="0.6" stop-color="#fde68a" />
             <stop offset="1" stop-color="#ffffff" />
           </linearGradient>
-          <filter id="trail-glow" x="-10%" y="-50%" width="120%" height="200%">
+          <filter id="{uid}-trail-glow" x="-10%" y="-50%" width="120%" height="200%">
             <feGaussianBlur stdDeviation="2.5" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
@@ -222,57 +235,24 @@
             class="trail"
             d={trail.d}
             pathLength="1"
-            stroke="url(#trail-ink)"
-            filter="url(#trail-glow)"
+            stroke="url(#{uid}-trail-ink)"
+            filter="url(#{uid}-trail-glow)"
             style="--delay: {trail.delay}ms; --flight: {SPILL_MS * 0.82}ms"
           />
         {/each}
       </svg>
     {/if}
   {/key}
-</section>
+</FestiveStage>
 
 <style>
-  @property --aurora-turn {
-    syntax: '<angle>';
-    inherits: false;
-    initial-value: 0deg;
-  }
-
-  .sack-stage {
-    position: relative;
-    isolation: isolate;
+  .layout {
     display: grid;
     grid-template-columns: clamp(120px, 22vw, 200px) 1fr;
     align-items: end;
     gap: 1rem;
-    min-height: 220px;
-    margin-bottom: 1.5rem;
-    padding: 1rem 1.25rem 0.75rem;
-    overflow: hidden;
-    border-radius: 1rem;
-    border: 1px solid color-mix(in oklab, #a78bfa 25%, transparent);
-    background: linear-gradient(160deg, #0b1026 0%, #111a3a 55%, #1e1b4b 100%);
+    min-height: 200px;
   }
-  .aurora {
-    position: absolute;
-    inset: -40%;
-    z-index: -1;
-    background: conic-gradient(
-      from var(--aurora-turn),
-      transparent 0deg,
-      color-mix(in oklab, #22d3ee 30%, transparent) 60deg,
-      transparent 120deg,
-      color-mix(in oklab, #a78bfa 35%, transparent) 200deg,
-      transparent 260deg,
-      color-mix(in oklab, #34d399 25%, transparent) 320deg,
-      transparent 360deg
-    );
-    filter: blur(48px);
-    opacity: 0.55;
-    animation: aurora 18s linear infinite;
-  }
-
   .santa {
     align-self: end;
     padding: 0;
@@ -371,6 +351,7 @@
     color: #fff;
     font-size: 0.8rem;
     font-weight: 600;
+    text-decoration: none;
     cursor: pointer;
     transition:
       translate 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
@@ -409,18 +390,13 @@
     white-space: nowrap;
   }
   .count {
-    min-width: 1.4rem;
-    padding: 0 0.35rem;
+    padding: 0.05rem 0.45rem;
+    white-space: nowrap;
     border-radius: 999px;
     background: rgb(255 255 255 / 0.9);
     color: var(--gift);
     font-size: 0.7rem;
     text-align: center;
-  }
-  .pct {
-    font-size: 0.7rem;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.85;
   }
   .more {
     align-self: center;
@@ -445,11 +421,6 @@
     animation: comet var(--flight) var(--delay) cubic-bezier(0.3, 0.8, 0.45, 1) both;
   }
 
-  @keyframes aurora {
-    to {
-      --aurora-turn: 360deg;
-    }
-  }
   @keyframes breathe {
     50% {
       scale: 1 1.015;
@@ -505,10 +476,9 @@
   }
 
   @media (max-width: 640px) {
-    .sack-stage {
+    .layout {
       grid-template-columns: 1fr;
       min-height: 0;
-      padding: 0.75rem;
     }
     .santa {
       position: absolute;
@@ -528,7 +498,6 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .aurora,
     .body,
     .eyes,
     .pouring .sack,

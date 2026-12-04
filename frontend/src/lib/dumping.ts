@@ -50,19 +50,14 @@ export function sortIcon(sort: DumpingSort, field: DumpingSortField): string {
 export interface PartnerViolators {
     partner: string;
     items: number;
-    worstPct: number;
 }
 
 export function violatorsByPartner(rows: DumpingRow[]): PartnerViolators[] {
     const byPartner = new Map<string, PartnerViolators>();
     for (const row of rows) {
-        const pct = row.rrp_price ? ((row.partner_price - row.rrp_price) / row.rrp_price) * 100 : 0;
-        const entry = byPartner.get(row.partner_name) ?? { partner: row.partner_name, items: 0, worstPct: 0 };
+        const entry = byPartner.get(row.partner_name) ?? { partner: row.partner_name, items: 0 };
         entry.items += 1;
-        entry.worstPct = Math.min(entry.worstPct, pct);
         byPartner.set(row.partner_name, entry);
     }
-    return [...byPartner.values()].sort(
-        (a, b) => b.items - a.items || a.worstPct - b.worstPct || a.partner.localeCompare(b.partner)
-    );
+    return [...byPartner.values()].sort((a, b) => b.items - a.items || a.partner.localeCompare(b.partner));
 }

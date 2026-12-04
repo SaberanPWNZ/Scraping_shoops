@@ -22,10 +22,41 @@ test('grandfather frost spills rrp violators as gifts that filter the report', a
 	await page.goto('/dumping');
 	const gifts = page.getByTestId('violator-gift');
 	await expect(gifts).toHaveCount(2);
+	await expect(gifts.first()).toContainText('1 товар');
 	const epicentr = gifts.filter({ hasText: 'Епіцентр' });
 	await epicentr.click();
 	await expect(epicentr).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('tbody tr')).toHaveCount(1);
 	await epicentr.click();
 	await expect(page.locator('tbody tr')).toHaveCount(2);
+});
+
+test('partner page spills breached items as gifts or shows a happy grandfather frost', async ({ page }) => {
+	await loginAs(page, VIEWER);
+	test.skip((await page.getByRole('button', { name: 'Вимкнути новорічну тему' }).count()) === 0, 'outside the New Year season');
+
+	await page.goto('/partners/rozetka');
+	const gift = page.getByTestId('violator-gift');
+	await expect(gift).toHaveCount(1);
+	await expect(gift).toContainText('Wacom Intuos S');
+	await expect(gift).toHaveAttribute('href', /\/items\/\d+$/);
+
+	await page.goto('/partners/citrus');
+	await expect(page.getByTestId('happy-frost')).toBeVisible();
+	await expect(page.getByTestId('violator-sack')).toHaveCount(0);
+});
+
+test('new year theme can be switched from the mobile menu', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await loginAs(page, VIEWER);
+	await page.getByRole('button', { name: 'Меню' }).click();
+	const toggle = page.getByRole('switch', { name: /Новорічна тема/ });
+	test.skip((await toggle.count()) === 0, 'outside the New Year season');
+
+	await expect(toggle).toHaveAttribute('aria-checked', 'true');
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
+	await page.reload();
+	await page.getByRole('button', { name: 'Меню' }).click();
+	await expect(page.getByRole('switch', { name: /Новорічна тема/ })).toHaveAttribute('aria-checked', 'false');
 });

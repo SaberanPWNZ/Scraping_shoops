@@ -4,6 +4,7 @@
   import { itemsApi, type DumpingRow } from '#lib/api/items.ts';
   import DumpingFilters from '#lib/components/dumping/DumpingFilters.svelte';
   import DumpingTable from '#lib/components/dumping/DumpingTable.svelte';
+  import HappyFrost from '#lib/components/festive/HappyFrost.svelte';
   import ViolatorSack from '#lib/components/festive/ViolatorSack.svelte';
   import { downloadBlob } from '#lib/download.ts';
   import {
@@ -14,6 +15,7 @@
     type DumpingFilters as Filters,
   } from '#lib/dumping.ts';
   import { uniqueSorted } from '#lib/items/listing.ts';
+  import { pluralUk, type SackGift } from '#lib/festive.ts';
   import { festiveOn } from '#lib/stores/festive.ts';
 
   let rows = $state<DumpingRow[]>([]);
@@ -25,7 +27,14 @@
   let partners = $derived(uniqueSorted(rows.map((r) => r.partner_name)));
   let brands = $derived(uniqueSorted(rows.map((r) => r.brand)));
   let filteredRows = $derived(sortDumping(filterDumping(rows, filters), sort));
-  let violators = $derived(violatorsByPartner(rows));
+  let gifts = $derived<SackGift[]>(
+    violatorsByPartner(rows).map((v) => ({
+      key: v.partner,
+      label: v.partner,
+      count: v.items,
+      caption: pluralUk(v.items, ['товар', 'товари', 'товарів']),
+    }))
+  );
 
   function pickPartner(partner: string) {
     filters.partner = filters.partner === partner ? '' : partner;
@@ -87,8 +96,18 @@
     </button>
   </div>
 
-  {#if $festiveOn && !loading && violators.length > 0}
-    <ViolatorSack {violators} active={filters.partner} onpick={pickPartner} />
+  {#if $festiveOn && !loading && gifts.length > 0}
+    <ViolatorSack
+      {gifts}
+      title="Дід Мороз висипав порушників РРЦ"
+      stats={[
+        { label: 'Магазинів', value: gifts.length },
+        { label: 'товарів з порушеннями', value: new Set(rows.map((r) => r.item_id)).size },
+      ]}
+      hint="Клікніть подарунок, щоб відфільтрувати таблицю."
+      active={filters.partner}
+      onpick={pickPartner}
+    />
   {/if}
 
   <DumpingFilters bind:filters {partners} {brands} />
@@ -99,6 +118,8 @@
     </div>
   {:else if error}
     <div class="bg-red-900/30 border border-red-500/30 text-red-300 rounded-lg px-4 py-3 text-sm">{error}</div>
+  {:else if rows.length === 0 && $festiveOn}
+    <HappyFrost title="Порушників немає — Дід Мороз задоволений!" text="Усі ціни партнерів відповідають РРЦ. Гарних свят!" />
   {:else if rows.length === 0}
     <div class="text-center py-20">
       <div class="text-4xl mb-3">✅</div>

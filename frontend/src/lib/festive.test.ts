@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { festiveAvailable, isNewYearSeason, newYearGreeting, parseFestiveMode, snowflakes, spillKeyframes, spillPlan, trailPath } from './festive';
+import { confetti, festiveAvailable, pluralUk, isNewYearSeason, newYearGreeting, parseFestiveMode, snowflakes, spillKeyframes, spillPlan, trailPath } from './festive';
 
 const at = (iso: string) => new Date(`${iso}T12:00:00`);
 
@@ -57,5 +57,23 @@ describe('sack spill', () => {
 
 	it('draws the trail as one quadratic curve above both ends', () => {
 		expect(trailPath({ x: 100, y: 80 }, { x: 400, y: 120 }, 60)).toBe('M100 80 Q250 20 400 120');
+	});
+});
+
+describe('pluralUk', () => {
+	it('picks the Ukrainian form for the number', () => {
+		const forms: [string, string, string] = ['товар', 'товари', 'товарів'];
+		expect([1, 2, 5, 11, 12, 21, 22, 25, 111].map((n) => pluralUk(n, forms))).toEqual([
+			'товар', 'товари', 'товарів', 'товарів', 'товарів', 'товар', 'товари', 'товарів', 'товарів',
+		]);
+	});
+});
+
+describe('confetti', () => {
+	it('bursts upwards deterministically', () => {
+		const pieces = confetti(30);
+		expect(pieces).toEqual(confetti(30));
+		expect(pieces.filter((p) => p.y < 0).length).toBeGreaterThan(24);
+		expect(new Set(pieces.map((p) => p.color)).size).toBeGreaterThan(5);
 	});
 });

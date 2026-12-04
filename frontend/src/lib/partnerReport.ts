@@ -1,4 +1,4 @@
-import type { WeekStat } from '#lib/api/partners.ts';
+import type { RrpViolation, WeekStat } from '#lib/api/partners.ts';
 
 export const REPORT_PERIODS = [4, 12, 26, 52];
 export const DUMPING_PREVIEW = 10;
@@ -35,4 +35,20 @@ export function breachDuration(startedAt: string, endedAt: string | null, now: s
 	if (hours < 1) return '< 1 год';
 	if (hours < 48) return `${Math.round(hours)} год`;
 	return `${Math.round(hours / 24)} дн`;
+}
+
+export interface ItemBreaches {
+	itemId: number;
+	name: string;
+	breaches: number;
+}
+
+export function breachesByItem(violations: RrpViolation[]): ItemBreaches[] {
+	const byItem = new Map<number, ItemBreaches>();
+	for (const violation of violations) {
+		const entry = byItem.get(violation.item_id) ?? { itemId: violation.item_id, name: violation.name, breaches: 0 };
+		entry.breaches += 1;
+		byItem.set(violation.item_id, entry);
+	}
+	return [...byItem.values()].sort((a, b) => b.breaches - a.breaches || a.name.localeCompare(b.name));
 }

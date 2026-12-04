@@ -74,16 +74,16 @@ describe('nextSort and sortIcon', () => {
 });
 
 describe('violatorsByPartner', () => {
-    it('groups by partner, most items first, keeping the deepest drop below RRP', () => {
+    it('counts items per partner, most first, then by name', () => {
         const result = violatorsByPartner([
             ...rows,
-            row({ item_id: 4, partner_name: 'Moyo', partner_price: 3200, rrp_price: 4000 }),
-            row({ item_id: 5, partner_name: 'Citrus', partner_price: 3880, rrp_price: 4000 }),
+            row({ item_id: 4, partner_name: 'Moyo' }),
+            row({ item_id: 5, partner_name: 'Citrus' }),
         ]);
-        expect(result.map((v) => [v.partner, v.items, Math.round(v.worstPct)])).toEqual([
-            ['Moyo', 2, -20],
-            ['Rozetka', 2, -12],
-            ['Citrus', 1, -3],
+        expect(result).toEqual([
+            { partner: 'Moyo', items: 2 },
+            { partner: 'Rozetka', items: 2 },
+            { partner: 'Citrus', items: 1 },
         ]);
     });
 
