@@ -100,6 +100,88 @@ describe('createScrapeAll', () => {
         first.destroy();
         afterReload.destroy();
     });
+
+    it('finishes from the stream: reloads once, stops polling and forgets the run', async () => {
+        let push: (data: string) => void = () => {};
+        let signal: AbortSignal | undefined;
+        api.streamEvents.mockImplementation((_url, options) => {
+            push = options.onData;
+            signal = options.signal;
+            return new Promise(() => {});
+        });
+        const scrape = createScrapeAll(reload);
+
+        await scrape.toggleAll();
+        expect(localStorage.getItem('scrapeAllState')).not.toBeNull();
+        push('{"total": 4, "done": 4}');
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(get(scrape.active)).toBe(false);
+        expect(signal?.aborted).toBe(true);
+        expect(localStorage.getItem('scrapeAllState')).toBeNull();
+        scrape.destroy();
+    });
+
+    it('stops a running refresh when toggled again', async () => {
+        api.streamEvents.mockReturnValue(new Promise(() => {}));
+        const scrape = createScrapeAll(reload);
+
+        await scrape.toggleAll();
+        await scrape.toggleAll();
+
+        expect(api.scrapeAll).toHaveBeenCalledTimes(1);
+        expect(get(scrape.active)).toBe(false);
+        expect(localStorage.getItem('scrapeAllState')).toBeNull();
+        scrape.destroy();
+    });
+
+    it('does not start polling when nothing was queued', async () => {
+        api.scrapeAll.mockResolvedValue({ data: { queued: 0, run_id: null } });
+        const scrape = createScrapeAll(reload);
+
+        await scrape.toggleAll();
+
+        expect(get(scrape.active)).toBe(false);
+        expect(api.streamEvents).not.toHaveBeenCalled();
+        expect(localStorage.getItem('scrapeAllState')).toBeNull();
+        scrape.destroy();
+    });
+
+    it('reports a failed start without polling', async () => {
+        api.scrapeBulk.mockRejectedValue(new Error('500'));
+        const scrape = createScrapeAll(reload);
+
+        expect(await scrape.scrapeSelected([1])).toBe(false);
+
+        expect(get(scrape.state).error).toBe('Не вдалось запустити оновлення');
+        expect(get(scrape.active)).toBe(false);
+        scrape.destroy();
+    });
+
+    it('ignores a selection that is empty or arrives while a refresh runs', async () => {
+        api.streamEvents.mockReturnValue(new Promise(() => {}));
+        const scrape = createScrapeAll(reload);
+
+        expect(await scrape.scrapeSelected([])).toBe(false);
+        await scrape.toggleAll();
+        expect(await scrape.scrapeSelected([1])).toBe(false);
+
+        expect(api.scrapeBulk).not.toHaveBeenCalled();
+        scrape.destroy();
+    });
+
+    it('drops a saved run that is too old to resume', () => {
+        localStorage.setItem('scrapeAllState', JSON.stringify({ startedAt: 0, queued: 3, runId: 'x' }));
+        const scrape = createScrapeAll(reload);
+
+        scrape.resume();
+
+        expect(get(scrape.active)).toBe(false);
+        expect(api.streamEvents).not.toHaveBeenCalled();
+        expect(localStorage.getItem('scrapeAllState')).toBeNull();
+        scrape.destroy();
+    });
 });
 
 class MemoryStorage {
