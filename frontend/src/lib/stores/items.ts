@@ -34,6 +34,24 @@ function createItemsStore() {
                 }));
             }
         },
+        async loadAll(pageSize: number) {
+            update(s => ({ ...s, loading: true, error: null }));
+            try {
+                const items: Item[] = [];
+                for (let skip = 0; ; skip += pageSize) {
+                    const { data } = await itemsApi.list(skip, pageSize);
+                    items.push(...data);
+                    if (data.length < pageSize) break;
+                }
+                update(s => ({ ...s, items, loading: false }));
+            } catch (error) {
+                update(s => ({
+                    ...s,
+                    loading: false,
+                    error: apiErrorMessage(error, 'Failed to load items')
+                }));
+            }
+        },
         async searchItems(query: string, limit = 20) {
             update(s => ({ ...s, loading: true, error: null }));
             try {

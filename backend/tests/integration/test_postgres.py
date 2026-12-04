@@ -674,3 +674,15 @@ async def testRefreshPicksOnlyLinksThatAreDue(sessionFactory):
 
     due = {url.rstrip("/").rsplit("/", 1)[1] for _, url in rows}
     assert due == {"stable-old", "changed", "failing", "new", "below-rrp"}
+
+
+async def testItemListPagesWithoutGapsOrRepeats(sessionFactory):
+    async with sessionFactory() as s:
+        s.add_all([Item(name="Same name", article=f"S-{n}") for n in range(5)])
+        await s.commit()
+
+    async with UnitOfWork() as uow:
+        pages = [await uow.items.list_with_prices_and_links(skip, 2) for skip in (0, 2, 4)]
+
+    assert [len(page) for page in pages] == [2, 2, 1]
+    assert len({item.id for page in pages for item in page}) == 5

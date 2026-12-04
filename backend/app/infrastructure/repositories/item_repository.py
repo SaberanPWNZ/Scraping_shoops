@@ -48,7 +48,7 @@ class ItemRepository(BaseRepository[Item]):
         result = await self.db.execute(
             select(Item)
             .options(selectinload(Item.prices), selectinload(Item.partner_links))
-            .order_by(Item.name)
+            .order_by(Item.name, Item.id)
             .offset(skip)
             .limit(limit)
         )

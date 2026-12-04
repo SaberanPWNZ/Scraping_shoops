@@ -4,7 +4,7 @@
   import ItemsFilterBar from '#lib/components/items/ItemsFilterBar.svelte';
   import ItemsTable from '#lib/components/items/ItemsTable.svelte';
   import Pagination from '#lib/components/ui/Pagination.svelte';
-  import { ITEMS_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from '#lib/config.ts';
+  import { ITEMS_FETCH_PAGE_SIZE, ITEMS_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from '#lib/config.ts';
   import { downloadCsv } from '#lib/download.ts';
   import { filterItems, itemsCsv, sortItems, uniqueSorted } from '#lib/items/listing.ts';
   import { createScrapeAll } from '#lib/items/scrapeAll.ts';
@@ -12,7 +12,6 @@
   import { itemsStore } from '#lib/stores/items.ts';
 
   const VIEW_STORAGE_KEY = 'itemsFilterState';
-  const LIST_LIMIT = 500;
   const SEARCH_LIMIT = 200;
 
   const initial = defaultView();
@@ -25,7 +24,7 @@
   let initialized = $state(false);
   let searchTimeout: ReturnType<typeof setTimeout>;
 
-  const scrape = createScrapeAll(() => itemsStore.loadItems(0, LIST_LIMIT));
+  const scrape = createScrapeAll(() => itemsStore.loadAll(ITEMS_FETCH_PAGE_SIZE));
   const scraping = scrape.active;
   const progress = scrape.state;
   let lastViewKey = '';
@@ -33,7 +32,7 @@
   function load() {
     const text = query.trim();
     if (text) itemsStore.searchItems(text, SEARCH_LIMIT);
-    else itemsStore.loadItems(0, LIST_LIMIT);
+    else itemsStore.loadAll(ITEMS_FETCH_PAGE_SIZE);
   }
 
   function onSearch() {
