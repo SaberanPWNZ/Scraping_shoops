@@ -8,6 +8,7 @@ from app.services.item_service import ItemService
 from app.services.partner_domain_service import PartnerDomainService
 from app.services.partner_report import PartnerReportService
 from app.services.partner_service import PartnerService
+from app.services.price_evidence import PriceEvidenceService
 from app.services.scrape_progress import ScrapeProgress
 from app.services.scrape_queue import ScrapeQueue
 from app.services.scrape_sample_service import ScrapeSampleService
@@ -42,6 +43,10 @@ async def get_partner_report_service(uow: UnitOfWork = Depends(get_uow)) -> Part
 
 async def get_scrape_sample_service(uow: UnitOfWork = Depends(get_uow)) -> ScrapeSampleService:
     return ScrapeSampleService(uow)
+
+
+async def get_price_evidence_service(uow: UnitOfWork = Depends(get_uow)) -> PriceEvidenceService:
+    return PriceEvidenceService(uow)
 
 
 async def get_catalog_service(uow: UnitOfWork = Depends(get_uow)) -> CatalogService:

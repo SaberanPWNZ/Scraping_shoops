@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import os
 import sys
 from datetime import UTC, datetime, timedelta
@@ -12,12 +13,14 @@ from app.core.config import settings
 from app.core.security import get_password_hash
 from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ItemPriceHistory
 from app.domain.models.partner import Partner, PartnerDomain
+from app.domain.models.price_evidence import PriceEvidence
 from app.domain.models.user import User
 
 ADMIN_EMAIL = "admin@e2e.pricepulse.com.ua"
 VIEWER_EMAIL = "viewer@e2e.pricepulse.com.ua"
 PENDING_EMAIL = "pending@e2e.pricepulse.com.ua"
 PASSWORD = "E2e-Passw0rd!"
+EVIDENCE_PAGE = "<html><body>Wacom Intuos S — 4 100 ₴</body></html>".encode()
 
 PARTNERS = [
     ("Rozetka", "rozetka", "https://rozetka.com.ua"),
@@ -122,6 +125,19 @@ async def seed() -> None:
                 )
                 for days_ago, value in history
             )
+        tablet, epicentr = items["CTL-S"], partners["епіцентр"]
+        session.add(
+            PriceEvidence(
+                item_id=tablet.id,
+                partner_id=epicentr.id,
+                url=f"{epicentr.web_site}/p/ctl-s/",
+                price=Decimal("4100"),
+                rrp_price=tablet.rrp_price,
+                page_gz=gzip.compress(EVIDENCE_PAGE),
+                page_size=len(EVIDENCE_PAGE),
+                captured_at=now - timedelta(days=3),
+            )
+        )
         await session.commit()
 
 

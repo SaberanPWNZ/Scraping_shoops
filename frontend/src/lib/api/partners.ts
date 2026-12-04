@@ -42,6 +42,8 @@ export const partnersApi = {
     scrapeSamples: () => api.get<ScrapeSample[]>('/partners/scrape-samples'),
     downloadScrapeSample: (id: number) =>
         api.get<Blob>(`/partners/scrape-samples/${id}/download`, { responseType: 'blob' }),
+    downloadEvidence: (id: number) =>
+        api.get<Blob>(`/partners/evidence/${id}/download`, { responseType: 'blob' }),
     scrapePartner: (partnerId: number) => api.post<{ queued: number }>(`/partners/${partnerId}/scrape`),
     resolve: (url: string) => api.get<PartnerResolve>('/partners/resolve', { params: { url } }),
     domains: (partnerId: number) => api.get<PartnerDomain[]>(`/partners/${partnerId}/domains`),

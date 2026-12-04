@@ -15,6 +15,7 @@ REPOS = (
     "blocked_ips",
     "catalog_sources",
     "scrape_samples",
+    "evidence",
 )
 
 _DEFAULTS = {
@@ -32,6 +33,7 @@ _DEFAULTS = {
     "partner_domains": {"owner_of": None, "list_for_partner": []},
     "catalog_sources": {"list_ordered": [], "items_of": [], "ever_created": False},
     "scrape_samples": {"latest_at": None, "list_recent": []},
+    "evidence": {"latest_price": None, "for_partner": []},
 }
 
 

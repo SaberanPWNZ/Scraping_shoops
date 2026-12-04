@@ -12,6 +12,8 @@ from app.services.link_context import build_link_context
 from app.services.link_failures import LinkFailureRecorder
 from app.services.link_price_events import change_events, confirmed_availability, link_title
 from app.services.notifications.events import LinkRecovered
+from app.services.price_evidence import capture_evidence
+from app.services.rrp_violations import below_rrp
 from app.services.scrape_metrics import (
     OUTCOME_OK,
     OUTCOME_RATE_LIMITED,
@@ -132,6 +134,10 @@ class LinkScrapeService:
         link.last_extractor = extractor_name(scraped)
         link.last_availability = (scraped.availability or "unknown")[:20]
         is_available = confirmed_availability(link, old_available, is_available)
+        was_below = below_rrp(old_price, old_available, context.rrp)
+        await capture_evidence(
+            uow, link, context.rrp, price, is_available, was_below, scraper.last_page
+        )
         await self._save(uow, link, existing, price, is_available)
 
         if failed_parsing:

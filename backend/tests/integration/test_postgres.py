@@ -750,3 +750,34 @@ async def testWeeklyBreachesCompareWithTheRrpOfTheirTime(sessionFactory):
         weeks = await uow.item_history.weekly_rrp_breaches(partner.id, now - timedelta(days=14))
 
     assert [(observed, below) for _, observed, below in weeks] == [(1, 1), (1, 0)]
+
+
+class PageScraper(SlowScraper):
+    last_page = "<html>95 ₴</html>"
+
+
+async def testPageBelowRrpIsKeptAndLinkedFromTheReport(sessionFactory):
+    from app.domain.models.price_evidence import PriceEvidence
+
+    data = await _seed(sessionFactory)
+    service = LinkScrapeService(EventBus(), scraper_factory=PageScraper)
+    for _ in range(2):
+        await service.run(data.links[0].id)
+
+    assert await _count(sessionFactory, PriceEvidence) == 1
+
+    async with await _api(data) as client:
+        report = (await client.get("/partners/rozetka/report?weeks=4")).json()
+        [violation] = report["violations"]
+        page = await client.get(f"/partners/evidence/{violation['evidence_id']}/download")
+        missing = await client.get("/partners/evidence/999999/download")
+
+    assert violation["min_price"] == 95.0 and violation["ended_at"] is None
+    assert page.status_code == 200
+    assert page.content == "<html>95 ₴</html>".encode()
+    assert page.headers["content-disposition"].startswith('attachment; filename="rozetka-CTL-1-')
+    assert missing.status_code == 404
+
+    async with UnitOfWork() as uow:
+        assert await uow.evidence.purge_before(datetime.now(UTC) + timedelta(seconds=1)) == 1
+        await uow.commit()

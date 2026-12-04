@@ -29,6 +29,11 @@ test('partner report with a cyrillic slug shows summary and downloads XLSX', asy
 	const violations = page.getByTestId('report-violations').locator('tbody tr');
 	await expect(violations).toHaveCount(1);
 	await expect(violations.first()).toContainText('триває');
+	const evidenceDownload = page.waitForEvent('download');
+	await violations.first().getByRole('button', { name: 'HTML' }).click();
+	const evidence = await evidenceDownload;
+	expect(evidence.suggestedFilename()).toBe('епіцентр-CTL-S-1.html');
+	expect(await readFile(await evidence.path(), 'utf8')).toContain('4 100 ₴');
 
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'XLSX' }).click();

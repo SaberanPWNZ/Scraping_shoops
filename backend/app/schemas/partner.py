@@ -217,6 +217,7 @@ class RrpViolationOut(Schema):
     max_deviation_pct: float
     started_at: datetime
     ended_at: datetime | None
+    evidence_id: int | None
 
 
 class PartnerReportOut(Schema):

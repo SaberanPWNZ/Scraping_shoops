@@ -5,6 +5,7 @@ from app.api.deps import (
     get_partner_domain_service,
     get_partner_report_service,
     get_partner_service,
+    get_price_evidence_service,
     get_scrape_sample_service,
 )
 from app.api.responses import csv_download, file_download
@@ -30,6 +31,7 @@ from app.services import exports
 from app.services.partner_domain_service import PartnerDomainService
 from app.services.partner_report import MAX_WEEKS, PartnerReportService
 from app.services.partner_service import PartnerService
+from app.services.price_evidence import PriceEvidenceService
 from app.services.scrape_sample_service import ScrapeSampleService
 
 router = APIRouter()
@@ -82,6 +84,16 @@ async def download_scrape_sample(
 ):
     sample = await service.download(sample_id)
     return file_download(sample.content, sample.filename)
+
+
+@router.get("/evidence/{evidence_id}/download")
+async def download_price_evidence(
+    evidence_id: int,
+    current_user: User = Depends(get_current_user),
+    service: PriceEvidenceService = Depends(get_price_evidence_service),
+):
+    page = await service.download(evidence_id)
+    return file_download(page.content, page.filename)
 
 
 @router.put("/links/{link_id}", response_model=LinkOut)

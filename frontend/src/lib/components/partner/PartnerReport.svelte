@@ -162,7 +162,7 @@
     {/if}
 
     <div class="mt-6">
-      <RrpViolationsTable violations={report.violations} generatedAt={report.generated_at} />
+      <RrpViolationsTable {slug} violations={report.violations} generatedAt={report.generated_at} />
     </div>
   {/if}
 </Card>

@@ -1,6 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 from itertools import groupby
@@ -19,9 +19,10 @@ class RrpViolation:
     max_deviation_pct: float
     started_at: datetime
     ended_at: datetime | None
+    evidence_id: int | None = None
 
 
-def _below(price, available, rrp) -> bool:
+def below_rrp(price, available, rrp) -> bool:
     return bool(available) and price is not None and rrp is not None and price < rrp
 
 
@@ -30,7 +31,7 @@ def _deviation(price: Decimal, rrp: Decimal) -> float:
 
 
 def _end_without_history(current, rrp, started_at: datetime) -> datetime | None:
-    if current is None or _below(current.price, current.is_available, rrp):
+    if current is None or below_rrp(current.price, current.is_available, rrp):
         return None
     # History is written only when a price was found, so a lost price ends the breach silently.
     checked = current.last_checked
@@ -75,7 +76,7 @@ def _item_breaches(item, records, rrp_changes, current) -> list[RrpViolation]:
             rrp = value
         else:
             price, available = value, flag
-        if _below(price, available, rrp):
+        if below_rrp(price, available, rrp):
             if breach is None:
                 breach = _Breach(at, price, rrp)
             else:
@@ -109,3 +110,17 @@ def rrp_violations(
         found += [v for v in breaches if v.ended_at is None or v.ended_at >= since]
     found.sort(key=lambda v: (v.ended_at is not None, -v.started_at.timestamp(), v.name))
     return found
+
+
+def attach_evidence(violations: list[RrpViolation], evidence: Iterable[tuple]) -> list:
+    captured = defaultdict(list)
+    for evidence_id, item_id, captured_at in evidence:
+        captured[item_id].append((captured_at, evidence_id))
+
+    def first_within(v: RrpViolation) -> int | None:
+        for at, evidence_id in captured.get(v.item_id, ()):
+            if at >= v.started_at and (v.ended_at is None or at < v.ended_at):
+                return evidence_id
+        return None
+
+    return [replace(v, evidence_id=first_within(v)) for v in violations]

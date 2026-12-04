@@ -14,6 +14,7 @@ NON_JSON_ROUTES = {
     "dumping_csv",
     "scrape_progress_sse",
     "download_scrape_sample",
+    "download_price_evidence",
     "export_partner_csv",
     "export_partner_report",
 }

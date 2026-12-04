@@ -12,6 +12,7 @@ from app.infrastructure.repositories.item_repository import ItemRepository
 from app.infrastructure.repositories.partner_domain_repository import PartnerDomainRepository
 from app.infrastructure.repositories.partner_link_repository import ItemPartnerLinkRepository
 from app.infrastructure.repositories.partner_repository import PartnerRepository
+from app.infrastructure.repositories.price_evidence_repository import PriceEvidenceRepository
 from app.infrastructure.repositories.price_history_repository import ItemPriceHistoryRepository
 from app.infrastructure.repositories.scrape_sample_repository import ScrapeSampleRepository
 from app.infrastructure.repositories.scraping_task_repository import ScrapingTaskRepository
@@ -39,6 +40,7 @@ class UnitOfWork:
         self.blocked_ips = BlockedIPRepository(self.session)
         self.catalog_sources = CatalogSourceRepository(self.session)
         self.scrape_samples = ScrapeSampleRepository(self.session)
+        self.evidence = PriceEvidenceRepository(self.session)
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> None:

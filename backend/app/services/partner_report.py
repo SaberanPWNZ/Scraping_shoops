@@ -6,7 +6,7 @@ from decimal import Decimal
 from app.core.config import settings
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.errors import NotFoundError
-from app.services.rrp_violations import RrpViolation, rrp_violations
+from app.services.rrp_violations import RrpViolation, attach_evidence, rrp_violations
 
 MAX_WEEKS = 52
 
@@ -144,5 +144,10 @@ class PartnerReportService:
         items = {item.id: item for _, item, _ in rows}
         current = {item.id: price for _, item, price in rows}
         rrp_history = await self._uow.items.rrp_history(items.keys())
-        report.violations = rrp_violations(timeline, rrp_history, items, current, since)
+        violations = rrp_violations(timeline, rrp_history, items, current, since)
+        if violations:
+            first = min(v.started_at for v in violations)
+            evidence = await self._uow.evidence.for_partner(partner.id, first)
+            violations = attach_evidence(violations, evidence)
+        report.violations = violations
         return report

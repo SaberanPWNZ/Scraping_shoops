@@ -669,3 +669,20 @@ def testCeleryQueueSendsTasksByName():
     send.assert_called_once_with(
         "app.tasks.worker.scrape_item_link", args=[7], kwargs={"run_id": "r"}, countdown=30
     )
+
+
+@pytest.mark.asyncio
+async def testScrapeBelowRrpKeepsThePageAsEvidence():
+    existing = SimpleNamespace(price=Decimal("1000"), is_available=True, last_checked=None)
+    uow = _uowWith(_makeLink(), existing, rrp=Decimal("1000"))
+    scraper = FakeScraper(_scraped(800.0))
+    scraper.last_page = "<html>800 ₴</html>"
+
+    await _run(uow, scraper)
+
+    evidence = uow.evidence.add.call_args.args[0]
+    assert (evidence.price, evidence.rrp_price, evidence.link_id) == (
+        Decimal("800"),
+        Decimal("1000"),
+        1,
+    )

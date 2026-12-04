@@ -13,6 +13,7 @@ from app.services.catalog_service import CatalogService
 from app.services.link_scrape_service import LinkScrapeService
 from app.services.notifications import telegram
 from app.services.notifications.bus import get_event_bus
+from app.services.price_evidence import PriceEvidenceService
 from app.services.price_history_service import PriceHistoryMaintenance
 from app.services.refresh_service import RefreshAllService
 from app.services.reports import ReportService
@@ -106,9 +107,15 @@ def send_shop_health_report():
     asyncio.run(ReportService().shop_health())
 
 
+async def _purge_price_history() -> int:
+    removed = await PriceHistoryMaintenance().purge_expired()
+    async with UnitOfWork() as uow:
+        return removed + await PriceEvidenceService(uow).purge_expired()
+
+
 @celery_app.task(name="app.tasks.worker.purge_price_history")
 def purge_price_history():
-    return asyncio.run(PriceHistoryMaintenance().purge_expired())
+    return asyncio.run(_purge_price_history())
 
 
 async def _purge_audit_log() -> int:

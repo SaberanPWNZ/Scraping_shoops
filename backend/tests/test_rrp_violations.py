@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
+from app.services.rrp_violations import attach_evidence
 from app.services.rrp_violations import rrp_violations as find_violations
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
@@ -117,3 +118,13 @@ def testBreachesThatEndedBeforeThePeriodAreLeftOut():
     found = rrp_violations(timeline, {1: _item(1)}, {1: _price("90")})
 
     assert [v.started_at for v in found] == [_at(1)]
+
+
+def testEachBreachGetsTheFirstPageCapturedDuringIt():
+    timeline = _timeline((1, "90", True, 0), (1, "100", True, 3), (1, "80", True, 5))
+    found = rrp_violations(timeline, {1: _item(1)}, {1: _price("80")})
+    evidence = [(10, 1, _at(0)), (11, 1, _at(1)), (12, 1, _at(4)), (13, 1, _at(6)), (14, 2, _at(5))]
+
+    with_pages = attach_evidence(found, evidence)
+
+    assert [(v.started_at, v.evidence_id) for v in with_pages] == [(_at(5), 13), (_at(0), 10)]
