@@ -11,10 +11,12 @@
     type Inspection,
     type SourceKind,
   } from '#lib/api/catalog.ts';
-  import { TABLE_FILE_ACCEPT, cleanMapping, columnOptions, isTableFile, matchOption, type ColumnOption } from '#lib/catalog.ts';
+  import { cleanMapping, columnOptions, isTableFile, matchOption, type ColumnOption } from '#lib/catalog.ts';
   import ColumnMapping from './ColumnMapping.svelte';
   import PreviewPanel from './PreviewPanel.svelte';
   import SheetSample from './SheetSample.svelte';
+  import SheetUrlForm from './SheetUrlForm.svelte';
+  import TableFilePicker from './TableFilePicker.svelte';
 
   interface Props {
     source: CatalogSource | null;
@@ -97,9 +99,7 @@
     }, 'Не вдалось прочитати файл');
   }
 
-  function pickFile(event: Event) {
-    const picked = (event.currentTarget as HTMLInputElement).files?.[0] ?? null;
-    if (!picked) return;
+  function pickFile(picked: File) {
     if (!isTableFile(picked.name)) {
       error = 'Оберіть файл .xlsx або .csv';
       return;
@@ -161,40 +161,18 @@
   {/if}
 
   {#if isFile}
-    <div class="flex flex-wrap items-center gap-3">
-      <label class="shrink-0 px-3 py-2 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 cursor-pointer">
-        {busy === 'load' ? 'Читання...' : file ? 'Інший файл' : 'Обрати файл'}
-        <input type="file" accept={TABLE_FILE_ACCEPT} onchange={pickFile} class="sr-only" data-testid="source-file" />
-      </label>
-      <span class="text-sm text-slate-400 truncate">{file?.name ?? source?.file_name ?? 'Файл не обрано'}</span>
-      {#if inspection && inspection.sheets.length > 1}
-        <label class="text-sm text-slate-400 flex items-center gap-2">
-          Аркуш
-          <select bind:value={sheetName} onchange={loadFile} class="border border-slate-700 rounded-md px-2 py-1.5 bg-slate-800 text-slate-200">
-            {#each inspection.sheets as sheet (sheet)}
-              <option value={sheet}>{sheet}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
-    </div>
-    <p class="text-xs text-slate-500">
-      {source && !file
-        ? 'Оберіть свіжий файл прайсу, щоб побачити колонки й змінити зіставлення.'
-        : 'Файл не зберігається на сервері: імпортуються лише товари. Новий прайс завантажуйте кнопкою «Завантажити прайс» на картці джерела.'}
-    </p>
+    <TableFilePicker
+      {file}
+      editing={source !== null}
+      savedFileName={source?.file_name ?? null}
+      sheets={inspection?.sheets ?? []}
+      bind:sheetName
+      loading={busy === 'load'}
+      onPick={pickFile}
+      onSheetChange={loadFile}
+    />
   {:else}
-    <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); loadSheet(); }}>
-      <input
-        bind:value={url}
-        placeholder="Посилання на Google-таблицю (вкладку)"
-        class="flex-1 min-w-0 border border-slate-700 rounded-md px-3 py-2 text-sm bg-slate-800 text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-violet-500"
-      />
-      <button type="submit" disabled={!url.trim() || busy !== ''} class="shrink-0 px-3 py-2 rounded-md text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 disabled:opacity-50">
-        {busy === 'load' ? 'Завантаження...' : 'Завантажити'}
-      </button>
-    </form>
-    <p class="text-xs text-slate-500">Таблиця має бути доступна за посиланням. Відкрийте потрібну вкладку і скопіюйте адресу з браузера: у ній є номер вкладки (gid).</p>
+    <SheetUrlForm bind:url loading={busy === 'load'} disabled={busy !== ''} onLoad={loadSheet} />
   {/if}
 
   {#if inspection}
