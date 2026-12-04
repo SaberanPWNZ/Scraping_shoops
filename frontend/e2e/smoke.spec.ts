@@ -56,6 +56,28 @@ test('catalog source editor and link form react to input', async ({ page }) => {
 	await expect(page.getByText('Rozetka').first()).toBeVisible();
 });
 
+test('catalog file source maps columns and previews the import', async ({ page }) => {
+	await page.goto('/catalog');
+	await page.getByRole('button', { name: '+ Додати джерело' }).click();
+	const editor = page.getByTestId('source-editor');
+	await editor.getByRole('button', { name: 'Файл XLSX / CSV' }).click();
+	await editor.getByTestId('source-file').setInputFiles({
+		name: 'price.csv',
+		mimeType: 'text/csv',
+		buffer: Buffer.from('Прайс Wacom\nКод,Назва,РРЦ\nCTL-472,Wacom One S,2999\n')
+	});
+
+	await expect(editor.getByRole('row', { name: /Код/ })).toHaveClass(/font-semibold/);
+	await expect(editor.getByText('Оберіть колонку: Артикул')).toBeVisible();
+	const preview = editor.getByRole('button', { name: 'Переглянути' });
+	await expect(preview).toBeDisabled();
+
+	await editor.locator('select[data-field="article"]').selectOption({ label: 'A: Код' });
+	await expect(editor.getByText(/Оберіть колонку/)).toHaveCount(0);
+	await preview.click();
+	await expect(editor.getByTestId('preview')).toContainText('Wacom One S');
+});
+
 test('mobile menu opens and closes on navigation', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 800 });
 	await page.goto('/items');
