@@ -73,6 +73,8 @@ async def testItemNotFoundAndPriceNotFound():
     service = ItemService(FakeUow(), RecordingQueue(), RecordingProgress())
     with pytest.raises(NotFoundError):
         await service.price_insights(1)
+    with pytest.raises(NotFoundError):
+        await service.rrp_history(1)
     service._uow.prices.get_by_item_and_partner = AsyncMock(return_value=None)
     with pytest.raises(NotFoundError):
         await service.delete_price(1, 2)
@@ -354,3 +356,15 @@ async def testUpdateChecksArticleOnlyWhenItChanges():
     with pytest.raises(ConflictError):
         await service.update(1, ItemUpdate(article="CTL-2"))
     uow.items.get_by_article.assert_awaited_once_with("CTL-2")
+
+
+@pytest.mark.asyncio
+async def testRrpHistoryListsChangesOfOneItem():
+    uow = FakeUow()
+    uow.items.get_by_id = AsyncMock(return_value=SimpleNamespace(id=7))
+    uow.items.rrp_history = AsyncMock(return_value=[(7, "t1", 100), (7, "t2", None)])
+
+    history = await ItemService(uow, RecordingQueue(), RecordingProgress()).rrp_history(7)
+
+    assert history == [("t1", 100), ("t2", None)]
+    uow.items.rrp_history.assert_awaited_once_with([7])

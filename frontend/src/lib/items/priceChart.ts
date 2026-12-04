@@ -1,4 +1,4 @@
-import type { PriceHistoryPoint } from '#lib/api/items.ts';
+import type { PriceHistoryPoint, RrpChange } from '#lib/api/items.ts';
 
 export interface ChartPoint {
 	x: number;
@@ -40,4 +40,27 @@ export function pointIndexAt(points: ChartPoint[], x: number): number {
 	let found = -1;
 	for (let i = 0; i < points.length && points[i].x <= x; i++) found = i;
 	return found;
+}
+
+export function rrpSeries(changes: RrpChange[], [from, to]: [number, number]): ChartPoint[] {
+	const steps = changes
+		.map((c) => ({ x: Date.parse(c.valid_from), y: c.rrp_price ?? NaN }))
+		.sort((a, b) => a.x - b.x);
+	let opening = NaN;
+	const points: ChartPoint[] = [];
+	for (const step of steps) {
+		if (step.x <= from) opening = step.y;
+		else if (step.x < to) points.push({ ...step, available: true });
+	}
+	const closing = points.length ? points[points.length - 1].y : opening;
+	if (Number.isNaN(opening) && points.every((p) => Number.isNaN(p.y))) return [];
+	return [
+		{ x: from, y: opening, available: true, extended: true },
+		...points,
+		{ x: to, y: closing, available: true, extended: true }
+	];
+}
+
+export function recordedRrpChanges(changes: RrpChange[]): RrpChange[] {
+	return changes.filter((c) => Date.parse(c.valid_from) > 0).reverse();
 }

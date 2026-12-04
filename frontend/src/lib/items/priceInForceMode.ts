@@ -31,8 +31,10 @@ const priceInForce: InteractionModeFunction = (chart, event) => {
 	hoveredAt.set(chart, x);
 	const items: InteractionItem[] = [];
 	chart.data.datasets.forEach((dataset, datasetIndex) => {
-		if (dataset.label === RRP_LABEL || !chart.isDatasetVisible(datasetIndex)) return;
-		const index = pointIndexAt(dataset.data as unknown as ChartPoint[], x);
+		if (!chart.isDatasetVisible(datasetIndex)) return;
+		const points = dataset.data as unknown as ChartPoint[];
+		const index = pointIndexAt(points, x);
+		if (dataset.label === RRP_LABEL && Number.isNaN(points[index]?.y)) return;
 		if (index >= 0) items.push({ element: chart.getDatasetMeta(datasetIndex).data[index], datasetIndex, index });
 	});
 	return items;

@@ -9,6 +9,8 @@ export type ItemDetail = Schemas['ItemDetailOut'];
 
 export type PriceHistoryPoint = Schemas['PriceHistoryPointOut'];
 
+export type RrpChange = Schemas['RrpChangeOut'];
+
 export type PartnerInsight = Schemas['PartnerInsight'];
 
 export type PriceInsights = Schemas['PriceInsightsOut'];
@@ -48,6 +50,8 @@ export const itemsApi = {
         api.get<string[]>('/items/device-types'),
     priceHistory: (itemId: number, days = 90) =>
         api.get<PriceHistoryPoint[]>(`/items/${itemId}/price-history?days=${days}`),
+    rrpHistory: (itemId: number) =>
+        api.get<RrpChange[]>(`/items/${itemId}/rrp-history`),
     priceInsights: (itemId: number) =>
         api.get<PriceInsights>(`/items/${itemId}/price-insights`),
     dumpingReport: () =>

@@ -121,6 +121,12 @@ class ItemService:
         ]
         return opening + await self._uow.item_history.since(item_id, since)
 
+    async def rrp_history(self, item_id: int) -> builtins.list[tuple]:
+        await self.get(item_id)
+        return [
+            (valid_from, rrp) for _, valid_from, rrp in await self._uow.items.rrp_history([item_id])
+        ]
+
     async def price_insights(self, item_id: int) -> builtins.list[dict]:
         await self.get(item_id)
         now = datetime.now(UTC)

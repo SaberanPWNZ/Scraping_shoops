@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { itemsApi, type PartnerInsight, type PriceHistoryPoint } from '#lib/api/items.ts';
+  import { onMount, untrack } from 'svelte';
+  import { itemsApi, type PartnerInsight, type PriceHistoryPoint, type RrpChange } from '#lib/api/items.ts';
   import PriceHistoryChart from '#lib/components/PriceHistoryChart.svelte';
-  import { formatPrice } from '#lib/format.ts';
+  import { DATE_ONLY, formatDateTime, formatPrice } from '#lib/format.ts';
+  import { recordedRrpChanges } from '#lib/items/priceChart.ts';
 
   interface Props {
     itemId: number;
@@ -18,6 +19,7 @@
   let error = $state('');
   let history = $state<PriceHistoryPoint[]>([]);
   let insights = $state<PartnerInsight[]>([]);
+  let rrpHistory = $state<RrpChange[]>([]);
   let request = 0;
 
   async function load() {
@@ -39,6 +41,14 @@
     loading = false;
   }
 
+  async function loadRrpHistory() {
+    try {
+      rrpHistory = (await itemsApi.rrpHistory(itemId)).data;
+    } catch {
+      rrpHistory = [];
+    }
+  }
+
   function choose(period: number) {
     days = period;
     load();
@@ -46,6 +56,12 @@
 
   onMount(load);
 
+  $effect(() => {
+    void rrpPrice;
+    untrack(loadRrpHistory);
+  });
+
+  let rrpChanges = $derived(recordedRrpChanges(rrpHistory));
   let gridCols = $derived(insights.length === 1 ? 'grid-cols-1' : insights.length === 2 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3');
 </script>
 
@@ -70,7 +86,17 @@
       <button onclick={load} class="px-3 py-1 rounded-sm text-xs bg-slate-700 hover:bg-slate-600 text-slate-200">Спробувати ще</button>
     </div>
   {:else}
-    <PriceHistoryChart data={history} {rrpPrice} />
+    <PriceHistoryChart data={history} {rrpHistory} />
+  {/if}
+
+  {#if rrpChanges.length > 0}
+    <p class="mt-2 text-xs text-slate-400" data-testid="rrp-changes">
+      Зміни РРЦ:
+      {#each rrpChanges as change, i (change.valid_from)}
+        {#if i > 0}<span class="text-slate-600"> · </span>{/if}
+        <span class="whitespace-nowrap">{formatDateTime(change.valid_from, DATE_ONLY)} → <span class="text-slate-200">{formatPrice(change.rrp_price)}</span></span>
+      {/each}
+    </p>
   {/if}
 
   {#if insights.length > 0}

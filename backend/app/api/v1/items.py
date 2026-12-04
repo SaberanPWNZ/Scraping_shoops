@@ -20,6 +20,7 @@ from app.schemas.item import (
     PartnerInsight,
     PriceHistoryPointOut,
     PriceInsightsOut,
+    RrpChangeOut,
 )
 from app.services import exports
 from app.services.errors import ConflictError
@@ -162,6 +163,18 @@ async def get_item_price_history(
     return [
         PriceHistoryPointOut.from_record(record, partner_name)
         for record, partner_name in await service.price_history(item_id, days)
+    ]
+
+
+@router.get("/{item_id}/rrp-history", response_model=list[RrpChangeOut])
+async def get_item_rrp_history(
+    item_id: int,
+    current_user: User = Depends(get_current_user),
+    service: ItemService = Depends(get_item_service),
+):
+    return [
+        RrpChangeOut(valid_from=valid_from, rrp_price=None if rrp is None else float(rrp))
+        for valid_from, rrp in await service.rrp_history(item_id)
     ]
 
 

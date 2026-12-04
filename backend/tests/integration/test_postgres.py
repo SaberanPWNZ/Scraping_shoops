@@ -564,6 +564,25 @@ async def testPriceHistoryStartsWithThePriceInForceAtPeriodStart(sessionFactory)
     assert abs((opening - (now - timedelta(days=30))).total_seconds()) < 60
 
 
+async def testRrpHistoryThroughApi(sessionFactory):
+    seeded = await _seed(sessionFactory)
+    async with sessionFactory() as s:
+        item = Item(name="Pen", article="RRP-API", rrp_price=Decimal("100"))
+        s.add(item)
+        await s.commit()
+        item.rrp_price = Decimal("120.50")
+        await s.commit()
+
+    async with await _api(seeded) as client:
+        response = await client.get(f"/items/{item.id}/rrp-history")
+        missing = await client.get("/items/999999/rrp-history")
+
+    assert response.status_code == 200
+    assert [p["rrp_price"] for p in response.json()] == [100.0, 120.5]
+    assert response.json()[0]["valid_from"].startswith("1970-01-01")
+    assert missing.status_code == 404
+
+
 async def testPartnerReportAndXlsxThroughApi(sessionFactory):
     from openpyxl import load_workbook
 

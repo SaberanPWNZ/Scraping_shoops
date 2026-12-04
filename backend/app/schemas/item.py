@@ -196,6 +196,11 @@ class PriceHistoryPointOut(Schema):
         )
 
 
+class RrpChangeOut(Schema):
+    valid_from: datetime
+    rrp_price: float | None
+
+
 class PartnerInsight(Schema):
     partner_id: int
     partner_name: str

@@ -503,6 +503,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{item_id}/rrp-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Item Rrp History */
+        get: operations["get_item_rrp_history_api_v1_items__item_id__rrp_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{item_id}/scrape": {
         parameters: {
             query?: never;
@@ -2074,6 +2091,16 @@ export interface components {
             /** Refresh Token */
             refresh_token: string;
         };
+        /** RrpChangeOut */
+        RrpChangeOut: {
+            /** Rrp Price */
+            rrp_price: number | null;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+        };
         /** RrpViolationOut */
         RrpViolationOut: {
             /** Article */
@@ -3413,6 +3440,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_item_rrp_history_api_v1_items__item_id__rrp_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RrpChangeOut"][];
+                };
             };
             /** @description Validation Error */
             422: {

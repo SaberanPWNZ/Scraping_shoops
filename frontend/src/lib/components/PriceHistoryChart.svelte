@@ -1,18 +1,18 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { Chart, registerables, type ChartDataset, type ScriptableLineSegmentContext } from 'chart.js';
-  import type { PriceHistoryPoint } from '#lib/api/items.ts';
-  import { partnerSeries, timeBounds, type ChartPoint } from '#lib/items/priceChart.ts';
+  import type { PriceHistoryPoint, RrpChange } from '#lib/api/items.ts';
+  import { partnerSeries, rrpSeries, timeBounds, type ChartPoint } from '#lib/items/priceChart.ts';
   import { RRP_LABEL, hoveredAt } from '#lib/items/priceInForceMode.ts';
 
   Chart.register(...registerables);
 
   interface Props {
     data?: PriceHistoryPoint[];
-    rrpPrice?: number | null;
+    rrpHistory?: RrpChange[];
   }
 
-  let { data = [], rrpPrice = null }: Props = $props();
+  let { data = [], rrpHistory = [] }: Props = $props();
 
   let canvas = $state<HTMLCanvasElement | undefined>();
   let chart: Chart<'line', ChartPoint[]> | null = null;
@@ -50,13 +50,12 @@
     });
 
     bounds = timeBounds(series);
-    if (rrpPrice && bounds) {
+    const rrp = bounds ? rrpSeries(rrpHistory, bounds) : [];
+    if (rrp.length) {
       result.push({
         label: RRP_LABEL,
-        data: [
-          { x: bounds[0], y: rrpPrice, available: true, extended: true },
-          { x: bounds[1], y: rrpPrice, available: true, extended: true },
-        ],
+        data: rrp,
+        stepped: 'after',
         borderColor: '#475569',
         backgroundColor: '#475569',
         borderWidth: 2,
@@ -104,7 +103,6 @@
             bodyColor: '#cbd5e1',
             borderColor: '#334155',
             borderWidth: 1,
-            filter: (item) => item.dataset.label !== RRP_LABEL,
             callbacks: {
               title(items) {
                 if (!items.length) return '';
@@ -150,7 +148,7 @@
   }
 
   $effect(() => {
-    void [canvas, data, rrpPrice];
+    void [canvas, data, rrpHistory];
     untrack(buildChart);
   });
 

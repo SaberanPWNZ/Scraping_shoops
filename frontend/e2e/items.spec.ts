@@ -14,6 +14,7 @@ test('item list opens an item with its price chart and partner prices', async ({
 
 	await expect(page.getByText('Динаміка цін')).toBeVisible();
 	await expect(page.locator('canvas').first()).toBeVisible();
+	await expect(page.getByTestId('rrp-changes')).toContainText('4 999 ₴');
 	for (const period of ['30д', '180д', '1р']) {
 		await page.getByRole('button', { name: period, exact: true }).click();
 		await expect(page.locator('canvas').first()).toBeVisible();

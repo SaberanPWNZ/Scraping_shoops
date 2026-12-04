@@ -11,7 +11,13 @@ from sqlalchemy import text
 from app.core import database
 from app.core.config import settings
 from app.core.security import get_password_hash
-from app.domain.models.item import Item, ItemPartnerLink, ItemPrice, ItemPriceHistory
+from app.domain.models.item import (
+    Item,
+    ItemPartnerLink,
+    ItemPrice,
+    ItemPriceHistory,
+    ItemRrpHistory,
+)
 from app.domain.models.partner import Partner, PartnerDomain
 from app.domain.models.price_evidence import PriceEvidence
 from app.domain.models.user import User
@@ -126,6 +132,13 @@ async def seed() -> None:
                 for days_ago, value in history
             )
         tablet, epicentr = items["CTL-S"], partners["епіцентр"]
+        session.add(
+            ItemRrpHistory(
+                item_id=tablet.id,
+                rrp_price=tablet.rrp_price,
+                valid_from=now - timedelta(days=45),
+            )
+        )
         session.add(
             PriceEvidence(
                 item_id=tablet.id,
