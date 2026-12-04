@@ -42,29 +42,6 @@ class PartnerPrice:
     price: ItemPrice | None
 
 
-def dedupe_by_article(items: list[Item]) -> list[Item]:
-    chosen: dict = {}
-    for item in items:
-        key = article_key(item.article)
-        if not key:
-            chosen[f"__id_{item.id}"] = item
-            continue
-        existing = chosen.get(key)
-        if existing is None:
-            chosen[key] = item
-            continue
-        has_prices, existing_has_prices = bool(item.prices), bool(existing.prices)
-        if (
-            has_prices
-            and not existing_has_prices
-            or has_prices == existing_has_prices
-            and item.status
-            and not existing.status
-        ):
-            chosen[key] = item
-    return list(chosen.values())
-
-
 class ItemService:
     def __init__(self, uow: UnitOfWork, queue: ScrapeQueue, progress: ProgressCounter):
         self._uow = uow
@@ -107,10 +84,10 @@ class ItemService:
         await self._uow.commit()
 
     async def list(self, skip: int, limit: int) -> list[Item]:
-        return dedupe_by_article(await self._uow.items.list_with_prices_and_links(skip, limit))
+        return await self._uow.items.list_with_prices_and_links(skip, limit)
 
     async def search(self, name: str, limit: int) -> builtins.list[Item]:
-        return dedupe_by_article(await self._uow.items.search_with_prices_and_links(name, limit))
+        return await self._uow.items.search_with_prices_and_links(name, limit)
 
     async def device_types(self) -> builtins.list[str]:
         return await self._uow.items.device_types()

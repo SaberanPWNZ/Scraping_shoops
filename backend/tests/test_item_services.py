@@ -5,7 +5,7 @@ import pytest
 
 from app.schemas.item import ItemCreate, ItemUpdate
 from app.services.errors import ConflictError, NotFoundError
-from app.services.item_service import ItemService, dedupe_by_article
+from app.services.item_service import ItemService
 from app.services.scrape_progress import ScrapeProgress
 from tests.fakes import FakeUow
 
@@ -31,15 +31,6 @@ class RecordingProgress:
 
 def _item(id, article=None, prices=(), status=None):
     return SimpleNamespace(id=id, article=article, prices=list(prices), status=status)
-
-
-def testDedupeKeepsItemWithPricesThenWithStatus():
-    a = _item(1, "ART")
-    b = _item(2, " art ", prices=[1])
-    c = _item(3, "X", status=None)
-    d = _item(4, "x", status="у наявності")
-    e = _item(5, None)
-    assert [i.id for i in dedupe_by_article([a, b, c, d, e])] == [2, 4, 5]
 
 
 @pytest.mark.asyncio
