@@ -5,6 +5,9 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { linkProblems, failingLinkCount } from '#lib/stores/linkProblems.ts';
+  import { festiveHidden, festiveOn, festiveSeason } from '#lib/stores/festive.ts';
+  import Garland from '#lib/components/festive/Garland.svelte';
+  import SantaHat from '#lib/components/festive/SantaHat.svelte';
 
   const LINK_PROBLEMS_REFRESH_MS = 5 * 60 * 1000;
 
@@ -74,6 +77,7 @@
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M2 12h3.5l2-5.5 3.5 11 2.5-8.5 2 5.5 1.5-2.5H22" />
                     </svg>
+                    {#if $festiveOn}<SantaHat />{/if}
                 </div>
                 <div class="flex flex-col leading-none">
                     <span class="text-[15px] font-black tracking-tight text-white">Price<span style="background: linear-gradient(90deg,#a78bfa,#7c3aed); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Pulse</span></span>
@@ -105,6 +109,16 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
                         {$failingLinkCount}
                     </a>
+                {/if}
+
+                {#if festiveSeason}
+                    <button
+                        onclick={() => festiveHidden.update((hidden) => !hidden)}
+                        title={$festiveOn ? 'Вимкнути новорічну тему' : 'Увімкнути новорічну тему'}
+                        aria-label={$festiveOn ? 'Вимкнути новорічну тему' : 'Увімкнути новорічну тему'}
+                        aria-pressed={$festiveOn}
+                        class="flex items-center justify-center w-8 h-8 mr-2 rounded-lg text-base transition-all duration-200 hover:bg-white/10 {$festiveOn ? '' : 'grayscale opacity-50'}"
+                    >🎄</button>
                 {/if}
 
                 <button
@@ -169,4 +183,5 @@
             </button>
         </div>
     {/if}
+    {#if $festiveOn}<Garland />{/if}
 </header>

@@ -130,4 +130,5 @@ services:
       - VITE_API_URL=${VITE_API_URL:-/api/v1}
       - PUBLIC_SENTRY_DSN=${PUBLIC_SENTRY_DSN:-}
       - PUBLIC_SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-production}
+      - PUBLIC_FESTIVE_THEME=${PUBLIC_FESTIVE_THEME:-auto}
     restart: unless-stopped
