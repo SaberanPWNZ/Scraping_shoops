@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { apiErrorMessage } from '#lib/api/client.ts';
   import { itemsApi } from '#lib/api/items.ts';
   import { partnersApi, type Partner, type PartnerResolve } from '#lib/api/partners.ts';
@@ -8,7 +8,7 @@
   import Input from '#lib/components/ui/Input.svelte';
   import { SEARCH_DEBOUNCE_MS } from '#lib/config.ts';
   import { linkHint } from '#lib/partnerDomains.ts';
-  import { onDestroy } from 'svelte';
+  import NewPartnerForm from './NewPartnerForm.svelte';
 
   interface Props {
     itemId: number;
@@ -25,15 +25,18 @@
   let error = $state('');
 
   let creatingPartner = $state(false);
-  let partnerName = $state('');
-  let partnerSite = $state('');
-  let partnerSaving = $state(false);
-  let partnerError = $state('');
 
   let resolved = $state<PartnerResolve | null>(null);
   let resolveTimer: ReturnType<typeof setTimeout> | undefined;
   let resolveSeq = 0;
 
+  let validUrl = $derived(/^https?:\/\/.+/.test(url.trim()));
+  let hint = $derived(linkHint(resolved, partnerId));
+
+  $effect(() => {
+    const target = validUrl ? url.trim() : '';
+    untrack(() => scheduleResolve(target));
+  });
 
   function scheduleResolve(target: string) {
     clearTimeout(resolveTimer);
@@ -76,35 +79,11 @@
     saving = false;
   }
 
-  function closeNewPartner() {
+  function partnerCreated(partner: Partner) {
+    partners = [...partners, partner].sort((a, b) => a.name.localeCompare(b.name));
+    partnerId = partner.id;
     creatingPartner = false;
-    partnerName = '';
-    partnerSite = '';
   }
-
-  async function createPartner() {
-    if (!partnerName.trim()) return;
-    partnerSaving = true;
-    partnerError = '';
-    try {
-      const res = await partnersApi.create({
-        name: partnerName.trim(),
-        web_site: partnerSite.trim() || undefined,
-      });
-      partners = [...partners, res.data].sort((a, b) => a.name.localeCompare(b.name));
-      partnerId = res.data.id;
-      closeNewPartner();
-    } catch (e) {
-      partnerError = apiErrorMessage(e, 'Не вдалось створити партнера');
-    }
-    partnerSaving = false;
-  }
-  let validUrl = $derived(/^https?:\/\/.+/.test(url.trim()));
-  $effect(() => {
-    const target = validUrl ? url.trim() : '';
-    untrack(() => scheduleResolve(target));
-  });
-  let hint = $derived(linkHint(resolved, partnerId));
 </script>
 
 <Card title="Додати посилання партнера">
@@ -121,28 +100,14 @@
       </select>
       <button
         type="button"
-        onclick={() => { creatingPartner = !creatingPartner; partnerError = ''; }}
+        onclick={() => (creatingPartner = !creatingPartner)}
         class="shrink-0 px-3 py-2 rounded-md text-sm font-medium border border-slate-700 text-slate-400 hover:bg-slate-800 transition-colors"
         title="Створити нового партнера"
       >+ Новий</button>
     </div>
 
     {#if creatingPartner}
-      <div class="bg-slate-800 rounded-lg p-3 space-y-2 border border-slate-700">
-        <Input bind:value={partnerName} placeholder="Назва партнера *" />
-        <Input bind:value={partnerSite} placeholder="Сайт (напр. https://ktc.ua)" />
-        {#if partnerError}
-          <p class="text-xs text-red-400">{partnerError}</p>
-        {/if}
-        <div class="flex gap-2">
-          <Button onclick={createPartner} disabled={partnerSaving || !partnerName.trim()} fullWidth>
-            {partnerSaving ? 'Створення...' : 'Створити та обрати'}
-          </Button>
-          <button type="button" onclick={closeNewPartner} class="px-3 py-2 rounded-md text-sm text-slate-500 hover:text-slate-300">
-            Скасувати
-          </button>
-        </div>
-      </div>
+      <NewPartnerForm onCreated={partnerCreated} onCancel={() => (creatingPartner = false)} />
     {/if}
 
     <Input bind:value={url} placeholder="URL товару на сайті партнера *" />

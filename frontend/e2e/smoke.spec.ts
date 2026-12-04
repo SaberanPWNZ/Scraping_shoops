@@ -78,6 +78,17 @@ test('catalog file source maps columns and previews the import', async ({ page }
 	await expect(editor.getByTestId('preview')).toContainText('Wacom One S');
 });
 
+test('link form creates a partner and selects it', async ({ page }) => {
+	await page.goto('/items/1');
+	await page.getByTitle('Створити нового партнера').click();
+	await page.getByPlaceholder('Назва партнера *').fill('E2E Новий магазин');
+	await page.getByRole('button', { name: 'Створити та обрати' }).click();
+
+	await expect(page.getByPlaceholder('Назва партнера *')).toHaveCount(0);
+	const select = page.locator('select').filter({ hasText: 'Оберіть партнера...' });
+	await expect(select.locator('option:checked')).toHaveText('E2E Новий магазин');
+});
+
 test('mobile menu opens and closes on navigation', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 800 });
 	await page.goto('/items');
