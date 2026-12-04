@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { confetti, newYearGreeting } from '#lib/festive.ts';
+  import { ringBells } from '#lib/stores/festive.ts';
   import FrostGrandfather from './FrostGrandfather.svelte';
 
   interface Props {
@@ -10,6 +11,7 @@
   let { ondone }: Props = $props();
 
   const WELCOME_MS = 2400;
+  const SACK_OPENS_MS = 700;
   const uid = $props.id();
   const greeting = newYearGreeting(new Date());
   const pieces = confetti(28, 2026).map((piece, i) => ({ ...piece, kind: i % 4 }));
@@ -25,7 +27,11 @@
 
   onMount(() => {
     const timer = setTimeout(finish, WELCOME_MS);
-    return () => clearTimeout(timer);
+    const bells = setTimeout(ringBells, SACK_OPENS_MS);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(bells);
+    };
   });
 </script>
 

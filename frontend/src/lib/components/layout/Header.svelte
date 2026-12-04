@@ -8,6 +8,7 @@
   import { festiveHidden, festiveOn, festiveSeason } from '#lib/stores/festive.ts';
   import Garland from '#lib/components/festive/Garland.svelte';
   import SantaHat from '#lib/components/festive/SantaHat.svelte';
+  import Switch from '#lib/components/ui/Switch.svelte';
 
   const LINK_PROBLEMS_REFRESH_MS = 5 * 60 * 1000;
 
@@ -171,17 +172,9 @@
                 </a>
             {/if}
             {#if festiveSeason}
-                <button
-                    role="switch"
-                    aria-checked={$festiveOn}
-                    onclick={() => festiveHidden.update((hidden) => !hidden)}
-                    class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
-                >
-                    <span class="flex items-center gap-2"><span class={$festiveOn ? '' : 'grayscale opacity-50'}>🎄</span>Новорічна тема</span>
-                    <span class="relative w-9 h-5 rounded-full transition-colors {$festiveOn ? 'bg-violet-600' : 'bg-slate-700'}">
-                        <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform {$festiveOn ? 'translate-x-4' : ''}"></span>
-                    </span>
-                </button>
+                <Switch checked={$festiveOn} onchange={(on) => festiveHidden.set(!on)}>
+                    <span class={$festiveOn ? '' : 'grayscale opacity-50'}>🎄</span>Новорічна тема
+                </Switch>
             {/if}
             <button
                 onclick={handleLogout}

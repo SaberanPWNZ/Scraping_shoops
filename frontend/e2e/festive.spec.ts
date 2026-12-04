@@ -74,6 +74,25 @@ test('the login page turns into a winter night with a moon behind the form', asy
 	await expect(night).toHaveCount(0);
 });
 
+test('bell sound is off by default and is switched on in settings', async ({ page }) => {
+	await loginAs(page, VIEWER);
+	test.skip((await page.getByRole('button', { name: 'Вимкнути новорічну тему' }).count()) === 0, 'outside the New Year season');
+	await page.goto('/settings');
+	const card = page.getByTestId('festive-settings');
+
+	const decorations = card.getByRole('switch', { name: /Прикраси/ });
+	const sound = card.getByRole('switch', { name: /Звук/ });
+	await expect(sound).toHaveAttribute('aria-checked', 'false');
+	await sound.click();
+	await expect(sound).toHaveAttribute('aria-checked', 'true');
+	await page.reload();
+	await expect(sound).toHaveAttribute('aria-checked', 'true');
+
+	await decorations.click();
+	await expect(sound).toBeDisabled();
+	await expect(page.getByTestId('festive-tree')).toHaveCount(0);
+});
+
 test.describe('with animations', () => {
 	test.use({ reducedMotion: 'no-preference' });
 
@@ -83,6 +102,19 @@ test.describe('with animations', () => {
 			() => document.querySelector('[data-testid="festive-welcome"]') || location.pathname === '/'
 		);
 		return page.getByTestId('festive-welcome');
+	}
+
+	async function countBells(page: Page) {
+		await page.addInitScript(() => {
+			const w = window as unknown as { bells: number };
+			w.bells = 0;
+			const create = AudioContext.prototype.createOscillator;
+			AudioContext.prototype.createOscillator = function () {
+				w.bells += 1;
+				return create.call(this);
+			};
+		});
+		return () => page.evaluate(() => (window as unknown as { bells: number }).bells);
 	}
 
 	test('grandfather frost opens his sack to greet the user after login', async ({ page }) => {
@@ -101,5 +133,25 @@ test.describe('with animations', () => {
 
 		await welcome.click();
 		await expect(page).toHaveURL('/', { timeout: 1500 });
+	});
+
+	test('the sack rings bells only when the sound is switched on', async ({ page }) => {
+		const bells = await countBells(page);
+		await page.goto('/login');
+		test.skip((await page.getByTestId('login-night').count()) === 0, 'outside the New Year season');
+
+		await page.evaluate(() => localStorage.setItem('festiveSound', '1'));
+		const welcome = await loginAndWaitForGreeting(page);
+		await expect(welcome).toBeVisible();
+		await expect.poll(bells).toBeGreaterThan(0);
+	});
+
+	test('the sack stays silent by default', async ({ page }) => {
+		const bells = await countBells(page);
+		const welcome = await loginAndWaitForGreeting(page);
+		test.skip((await welcome.count()) === 0, 'outside the New Year season');
+
+		await expect(page).toHaveURL('/', { timeout: 5000 });
+		expect(await bells()).toBe(0);
 	});
 });

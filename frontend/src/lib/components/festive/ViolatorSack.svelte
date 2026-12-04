@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import FestiveStage from './FestiveStage.svelte';
+  import { ringBells } from '#lib/stores/festive.ts';
   import { SPILL_MS, giftTone, spillKeyframes, spillPlan, trailPath, type Point, type SackGift } from '#lib/festive.ts';
 
   interface Props {
@@ -55,6 +56,7 @@
     trails = flights.map(({ to, plan }) => ({ d: trailPath(from, to, plan.peak), delay: plan.delay }));
     run += 1;
     pouring = true;
+    ringBells();
 
     const landed = flights.map(
       ({ gift, to, plan }) =>
