@@ -2,6 +2,9 @@ import type { WeekStat } from '#lib/api/partners.ts';
 
 export const REPORT_PERIODS = [4, 12, 26, 52];
 export const DUMPING_PREVIEW = 10;
+export const VIOLATIONS_PREVIEW = 10;
+
+const HOUR_MS = 3_600_000;
 
 export function formatDeviation(pct: number | null | undefined): string {
 	if (pct === null || pct === undefined) return '—';
@@ -25,4 +28,11 @@ export function breachShare(week: WeekStat): number | null {
 
 export function periodLabel(weeks: number): string {
 	return weeks === 52 ? '1р' : `${weeks}т`;
+}
+
+export function breachDuration(startedAt: string, endedAt: string | null, now: string): string {
+	const hours = (Date.parse(endedAt ?? now) - Date.parse(startedAt)) / HOUR_MS;
+	if (hours < 1) return '< 1 год';
+	if (hours < 48) return `${Math.round(hours)} год`;
+	return `${Math.round(hours / 24)} дн`;
 }

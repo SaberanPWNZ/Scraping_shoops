@@ -617,6 +617,9 @@ async def testPartnerReportAndXlsxThroughApi(sessionFactory):
     assert len(body["weeks"]) == 4
     assert body["weeks"][-1]["observed"] == 2 and body["weeks"][-1]["below_rrp"] == 1
     assert sum(w["observed"] for w in body["weeks"]) == 3
+    violations = [(v["name"], v["min_price"], v["ended_at"] is None) for v in body["violations"]]
+    assert violations == [("Wacom Two", 150.0, True), ("Wacom One", 90.0, False)]
+    assert body["violations"][1]["started_at"].startswith(str((now - timedelta(days=400)).date()))
 
     assert xlsx.status_code == 200
     assert "filename*=UTF-8''%D0%B5" in xlsx.headers["content-disposition"]
@@ -624,6 +627,7 @@ async def testPartnerReportAndXlsxThroughApi(sessionFactory):
         "Зведення",
         "Нижче РРЦ",
         "Динаміка",
+        "Історія порушень",
     ]
     assert csv.status_code == 200
     assert missing.status_code == 404

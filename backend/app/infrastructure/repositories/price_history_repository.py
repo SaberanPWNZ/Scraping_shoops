@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import and_, delete, distinct, func, select
+from sqlalchemy import and_, delete, distinct, func, select, union_all
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,6 +52,23 @@ class ItemPriceHistoryRepository(BaseRepository[ItemPriceHistory]):
             .group_by(week)
             .order_by(week)
         )
+        return [tuple(row) for row in result.all()]
+
+    async def partner_timeline(self, partner_id: int, since: datetime) -> list[tuple]:
+        history = ItemPriceHistory
+        columns = (history.item_id, history.price, history.is_available, history.recorded_at)
+        in_period = select(*columns).where(
+            history.partner_id == partner_id, history.recorded_at >= since
+        )
+        in_force = (
+            select(*columns)
+            .where(history.partner_id == partner_id, history.recorded_at < since)
+            .ext(distinct_on(history.item_id))
+            .order_by(history.item_id, history.recorded_at.desc())
+            .subquery()
+        )
+        rows = union_all(in_period, select(in_force)).subquery()
+        result = await self.db.execute(select(rows).order_by(rows.c.item_id, rows.c.recorded_at))
         return [tuple(row) for row in result.all()]
 
     async def per_partner(self, item_id: int, since: datetime, aggregate) -> dict:

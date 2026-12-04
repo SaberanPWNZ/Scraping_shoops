@@ -206,6 +206,19 @@ class WeekStatOut(Schema):
     below_rrp: int
 
 
+class RrpViolationOut(Schema):
+    model_config = ConfigDict(from_attributes=True)
+
+    item_id: int
+    article: str | None
+    name: str
+    rrp: float
+    min_price: float
+    max_deviation_pct: float
+    started_at: datetime
+    ended_at: datetime | None
+
+
 class PartnerReportOut(Schema):
     model_config = ConfigDict(from_attributes=True)
 
@@ -226,3 +239,4 @@ class PartnerReportOut(Schema):
     avg_deviation_pct: float | None
     dumping: list[DumpingItemOut]
     weeks: list[WeekStatOut]
+    violations: list[RrpViolationOut]

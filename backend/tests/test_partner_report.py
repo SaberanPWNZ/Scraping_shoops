@@ -1,5 +1,5 @@
 import io
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -8,6 +8,7 @@ from openpyxl import load_workbook
 from app.api.responses import content_disposition
 from app.services import exports
 from app.services.partner_report import PartnerReport, fill_weeks, summarize, week_start
+from app.services.rrp_violations import RrpViolation
 
 
 def _row(item_id, price=None, available=True, rrp="100", wholesale=None, failures=0, name=None):
@@ -72,12 +73,12 @@ def testWeeksAreContinuousAndStartOnMonday():
     ]
 
 
-def testXlsxReportHasThreeSheetsAndNeverWritesFormulas():
+def testXlsxReportHasEverySheetAndNeverWritesFormulas():
     report = _report([_row(1, "90", name='=HYPERLINK("http://evil","x")'), _row(2, "110")])
     report.weeks = fill_weeks([], date(2026, 11, 23), date(2026, 11, 30))
     wb = load_workbook(io.BytesIO(exports.partner_report_xlsx(report)))
 
-    assert wb.sheetnames == ["Зведення", "Нижче РРЦ", "Динаміка"]
+    assert wb.sheetnames == ["Зведення", "Нижче РРЦ", "Динаміка", "Історія порушень"]
     dumping = wb["Нижче РРЦ"]
     assert dumping["B2"].value == '=HYPERLINK("http://evil","x")'
     assert dumping["B2"].data_type == "s"
@@ -85,6 +86,26 @@ def testXlsxReportHasThreeSheetsAndNeverWritesFormulas():
     assert wb["Динаміка"].max_row == 3
     summary = {r[0]: r[1] for r in wb["Зведення"].iter_rows(min_row=2, values_only=True)}
     assert summary["Нижче РРЦ"] == 1 and summary["Середнє відхилення від РРЦ"] == "0.0%"
+
+
+def testXlsxViolationsShowDurationAndOngoingBreaches():
+    report = _report([])
+    start = report.generated_at - timedelta(days=3)
+
+    def violation(name, ended_at):
+        return RrpViolation(1, "A1", name, Decimal("100"), Decimal("80"), -20.0, start, ended_at)
+
+    report.violations = [
+        violation("Open", None),
+        violation("Closed", start + timedelta(hours=36)),
+    ]
+    wb = load_workbook(io.BytesIO(exports.partner_report_xlsx(report)))
+
+    rows = list(wb["Історія порушень"].iter_rows(min_row=2, values_only=True))
+    assert rows == [
+        ("A1", "Open", 100, 80, -20, "2026-11-29 00:00", "триває", 3),
+        ("A1", "Closed", 100, 80, -20, "2026-11-29 00:00", "2026-11-30 12:00", 1.5),
+    ]
 
 
 def testCsvCellsCannotStartFormulas():

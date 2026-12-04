@@ -1962,6 +1962,8 @@ export interface components {
             partner_id: number;
             /** Slug */
             slug: string;
+            /** Violations */
+            violations: components["schemas"]["RrpViolationOut"][];
             /** Weeks */
             weeks: components["schemas"]["WeekStatOut"][];
             /** With Rrp */
@@ -2054,6 +2056,28 @@ export interface components {
         RefreshIn: {
             /** Refresh Token */
             refresh_token: string;
+        };
+        /** RrpViolationOut */
+        RrpViolationOut: {
+            /** Article */
+            article: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Item Id */
+            item_id: number;
+            /** Max Deviation Pct */
+            max_deviation_pct: number;
+            /** Min Price */
+            min_price: number;
+            /** Name */
+            name: string;
+            /** Rrp */
+            rrp: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
         };
         /** ScheduleItemOut */
         ScheduleItemOut: {

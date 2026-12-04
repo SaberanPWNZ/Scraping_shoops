@@ -25,6 +25,8 @@ export type WeekStat = Schemas['WeekStatOut'];
 
 export type PartnerReport = Schemas['PartnerReportOut'];
 
+export type RrpViolation = Schemas['RrpViolationOut'];
+
 export const partnersApi = {
     list: () => api.get<Partner[]>('/partners/'),
     get: (slug: string) => api.get<PartnerDetail>(`/partners/${slug}`),

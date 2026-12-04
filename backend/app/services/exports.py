@@ -1,6 +1,7 @@
 import csv
 import io
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from openpyxl import Workbook
@@ -116,6 +117,14 @@ def _sheet(wb: Workbook, title: str, header: list[str], rows: Iterable[list], wi
     return ws
 
 
+def _utc(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M")
+
+
+def _days(start: datetime, end: datetime) -> float:
+    return round((end - start).total_seconds() / 86400, 1)
+
+
 def partner_report_xlsx(report) -> bytes:
     wb = Workbook()
     wb.remove(wb.active)
@@ -175,6 +184,34 @@ def partner_report_xlsx(report) -> bytes:
         ["Тиждень з", "Товарів в наявності", "З них нижче РРЦ"],
         ([w.week_start.isoformat(), w.observed, w.below_rrp] for w in report.weeks),
         [14, 22, 18],
+    )
+    _sheet(
+        wb,
+        "Історія порушень",
+        [
+            "Артикул",
+            "Назва",
+            "РРЦ",
+            "Мінімальна ціна",
+            "Відхилення, %",
+            "Початок",
+            "Кінець",
+            "Тривалість, дн",
+        ],
+        (
+            [
+                v.article or "",
+                v.name,
+                v.rrp,
+                v.min_price,
+                v.max_deviation_pct,
+                _utc(v.started_at),
+                _utc(v.ended_at) if v.ended_at else "триває",
+                _days(v.started_at, v.ended_at or report.generated_at),
+            ]
+            for v in report.violations
+        ),
+        [16, 48, 12, 14, 14, 18, 18, 14],
     )
     buf = io.BytesIO()
     wb.save(buf)

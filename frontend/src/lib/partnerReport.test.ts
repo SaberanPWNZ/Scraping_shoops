@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breachShare, deviationClass, formatDeviation, periodLabel } from './partnerReport';
+import { breachDuration, breachShare, deviationClass, formatDeviation, periodLabel } from './partnerReport';
 
 describe('partnerReport helpers', () => {
 	it('formats deviation with a sign', () => {
@@ -23,5 +23,12 @@ describe('partnerReport helpers', () => {
 	it('labels periods', () => {
 		expect(periodLabel(12)).toBe('12т');
 		expect(periodLabel(52)).toBe('1р');
+	});
+
+	it('shows a breach length in hours, then in days, counting open ones up to the report time', () => {
+		const start = '2026-12-01T00:00:00Z';
+		expect(breachDuration(start, '2026-12-01T00:20:00Z', start)).toBe('< 1 год');
+		expect(breachDuration(start, '2026-12-02T05:00:00Z', start)).toBe('29 год');
+		expect(breachDuration(start, null, '2026-12-04T12:00:00Z')).toBe('4 дн');
 	});
 });

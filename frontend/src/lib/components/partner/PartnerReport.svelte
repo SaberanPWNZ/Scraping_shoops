@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { partnersApi, type PartnerReport } from '#lib/api/partners.ts';
   import Card from '#lib/components/ui/Card.svelte';
+  import RrpViolationsTable from '#lib/components/partner/RrpViolationsTable.svelte';
   import WeeklyBreachesChart from '#lib/components/partner/WeeklyBreachesChart.svelte';
   import { downloadBlob } from '#lib/download.ts';
   import { formatPrice } from '#lib/format.ts';
@@ -159,5 +160,9 @@
         </button>
       {/if}
     {/if}
+
+    <div class="mt-6">
+      <RrpViolationsTable violations={report.violations} generatedAt={report.generated_at} />
+    </div>
   {/if}
 </Card>

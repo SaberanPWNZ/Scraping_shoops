@@ -26,6 +26,9 @@ test('partner report with a cyrillic slug shows summary and downloads XLSX', asy
 	const summary = page.getByTestId('report-summary');
 	await expect(summary).toContainText('Нижче РРЦ');
 	await expect(page.getByTestId('report-dumping').locator('tbody tr')).toHaveCount(1);
+	const violations = page.getByTestId('report-violations').locator('tbody tr');
+	await expect(violations).toHaveCount(1);
+	await expect(violations.first()).toContainText('триває');
 
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'XLSX' }).click();

@@ -6,6 +6,7 @@ from decimal import Decimal
 from app.core.config import settings
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.errors import NotFoundError
+from app.services.rrp_violations import RrpViolation, rrp_violations
 
 MAX_WEEKS = 52
 
@@ -49,6 +50,7 @@ class PartnerReport:
     avg_deviation_pct: float | None = None
     dumping: list[DumpingItem] = field(default_factory=list)
     weeks: list[WeekStat] = field(default_factory=list)
+    violations: list[RrpViolation] = field(default_factory=list)
 
 
 def deviation_pct(price: Decimal, rrp: Decimal) -> float:
@@ -138,4 +140,8 @@ class PartnerReportService:
         since = datetime.combine(first, datetime.min.time(), tzinfo=UTC)
         breaches = await self._uow.item_history.weekly_rrp_breaches(partner.id, since)
         report.weeks = fill_weeks(breaches, first, last)
+        timeline = await self._uow.item_history.partner_timeline(partner.id, since)
+        items = {item.id: item for _, item, _ in rows}
+        current = {item.id: price for _, item, price in rows}
+        report.violations = rrp_violations(timeline, items, current)
         return report
