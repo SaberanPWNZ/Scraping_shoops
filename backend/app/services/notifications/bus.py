@@ -34,10 +34,11 @@ _default_bus: EventBus | None = None
 def get_event_bus() -> EventBus:
     global _default_bus
     if _default_bus is None:
-        from app.services.notifications import telegram, webhooks
+        from app.services.notifications import personal, telegram, webhooks
 
         bus = EventBus()
         telegram.register(bus)
+        personal.register(bus)
         webhooks.register(bus)
         _default_bus = bus
     return _default_bus

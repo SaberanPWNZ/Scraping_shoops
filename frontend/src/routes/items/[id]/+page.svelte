@@ -10,6 +10,7 @@
   import PartnerPricesTable from '#lib/components/item/PartnerPricesTable.svelte';
   import PriceHistoryPanel from '#lib/components/item/PriceHistoryPanel.svelte';
   import RefreshPricesButton from '#lib/components/item/RefreshPricesButton.svelte';
+  import SubscribeSelect from '#lib/components/SubscribeSelect.svelte';
   import Card from '#lib/components/ui/Card.svelte';
   import { POLL_INTERVAL_MS, POLL_MAX_ATTEMPTS } from '#lib/config.ts';
   import { allLinksAttempted, pendingLinkIds } from '#lib/items/scrapeTracking.ts';
@@ -110,9 +111,12 @@
     <div class="mb-8">
       <div class="flex items-start justify-between gap-4">
         <h1 class="text-2xl font-bold text-slate-100 mb-4">{item.name}</h1>
-        {#if $isStaff}
-          <DeleteItemButton {itemId} onError={showError} />
-        {/if}
+        <div class="flex items-center gap-3 shrink-0">
+          <SubscribeSelect itemId={item.id} />
+          {#if $isStaff}
+            <DeleteItemButton {itemId} onError={showError} />
+          {/if}
+        </div>
       </div>
       <ItemDetails bind:item bind:deviceTypes canEdit={$isStaff} onError={showError} />
     </div>

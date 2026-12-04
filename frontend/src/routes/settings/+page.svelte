@@ -4,6 +4,7 @@
   import { usersApi, type UserProfile } from '#lib/api/users.ts';
   import AccountInfo from '#lib/components/settings/AccountInfo.svelte';
   import ProfileForm from '#lib/components/settings/ProfileForm.svelte';
+  import SubscriptionsCard from '#lib/components/settings/SubscriptionsCard.svelte';
   import WebhooksCard from '#lib/components/settings/WebhooksCard.svelte';
   import Card from '#lib/components/ui/Card.svelte';
 
@@ -39,6 +40,7 @@
   {:else}
     <ProfileForm bind:user />
     <AccountInfo {user} />
+    <SubscriptionsCard hasTelegram={!!user.telegram_id} />
     <WebhooksCard />
   {/if}
 </div>

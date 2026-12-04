@@ -16,6 +16,7 @@ from app.infrastructure.repositories.price_evidence_repository import PriceEvide
 from app.infrastructure.repositories.price_history_repository import ItemPriceHistoryRepository
 from app.infrastructure.repositories.scrape_sample_repository import ScrapeSampleRepository
 from app.infrastructure.repositories.scraping_task_repository import ScrapingTaskRepository
+from app.infrastructure.repositories.subscription_repository import SubscriptionRepository
 from app.infrastructure.repositories.user_repository import UserRepository
 from app.infrastructure.repositories.webhook_repository import WebhookRepository
 
@@ -41,6 +42,7 @@ class UnitOfWork:
         self.catalog_sources = CatalogSourceRepository(self.session)
         self.scrape_samples = ScrapeSampleRepository(self.session)
         self.evidence = PriceEvidenceRepository(self.session)
+        self.subscriptions = SubscriptionRepository(self.session)
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> None:

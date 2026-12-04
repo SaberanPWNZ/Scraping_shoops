@@ -11,7 +11,7 @@ from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.audit_service import AuditService
 from app.services.catalog_service import CatalogService
 from app.services.link_scrape_service import LinkScrapeService
-from app.services.notifications import telegram
+from app.services.notifications import personal, telegram
 from app.services.notifications.bus import get_event_bus
 from app.services.price_evidence import PriceEvidenceService
 from app.services.price_history_service import PriceHistoryMaintenance
@@ -145,4 +145,8 @@ def send_dumping_report():
 
 @celery_app.task(name="app.tasks.worker.send_channel_digest")
 def send_channel_digest():
-    return asyncio.run(telegram.flush_channel_digest())
+    return asyncio.run(_flush_digests())
+
+
+async def _flush_digests() -> int:
+    return await telegram.flush_channel_digest() + await personal.flush_personal_digests()

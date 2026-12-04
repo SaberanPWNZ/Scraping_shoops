@@ -22,6 +22,7 @@ from app.domain.models.item import (
     ScrapingTask,
 )
 from app.domain.models.partner import Partner, PartnerDomain
+from app.domain.models.subscription import Subscription
 from app.domain.models.user import User
 from app.infrastructure.unit_of_work import UnitOfWork
 from app.services.audit_service import AuditService
@@ -800,3 +801,53 @@ async def testPageBelowRrpIsKeptAndLinkedFromTheReport(sessionFactory):
     async with UnitOfWork() as uow:
         assert await uow.evidence.purge_before(datetime.now(UTC) + timedelta(seconds=1)) == 1
         await uow.commit()
+
+
+async def testSubscriptionsThroughApiAndTheirRecipients(sessionFactory):
+    seeded = await _seed(sessionFactory)
+    async with sessionFactory() as s:
+        admin = await s.get(User, seeded.admin.id)
+        admin.telegram_id = "111"
+        others = [
+            User(email=f"u{i}@pp-review.com.ua", password="x", is_active=True, is_approved=True)
+            for i in range(3)
+        ]
+        others[0].telegram_id = "222"
+        others[1].telegram_id = ""
+        others[2].telegram_id = "333"
+        others[2].is_approved = False
+        s.add_all(others)
+        await s.flush()
+        s.add_all(
+            Subscription(user_id=u.id, partner_id=seeded.partner.id, only_rrp=True) for u in others
+        )
+        await s.commit()
+
+    async with await _api(seeded) as client:
+        first = await client.put("/subscriptions/", json={"item_id": seeded.item.id})
+        again = await client.put(
+            "/subscriptions/", json={"item_id": seeded.item.id, "only_rrp": True}
+        )
+        await client.put("/subscriptions/", json={"partner_id": seeded.partner.id})
+        both = await client.put(
+            "/subscriptions/", json={"item_id": seeded.item.id, "partner_id": 1}
+        )
+        listed = (await client.get("/subscriptions/")).json()
+        async with UnitOfWork() as uow:
+            on_price = await uow.subscriptions.recipients(seeded.item.id, seeded.partner.id, False)
+            on_rrp = await uow.subscriptions.recipients(seeded.item.id, seeded.partner.id, True)
+        removed = await client.delete(f"/subscriptions/{first.json()['id']}")
+        foreign = await client.delete(f"/subscriptions/{first.json()['id'] + 100}")
+        left = (await client.get("/subscriptions/")).json()
+
+    assert first.status_code == 200
+    assert again.json()["id"] == first.json()["id"] and again.json()["only_rrp"] is True
+    assert both.status_code == 422
+    assert [(r["item_name"], r["partner_name"]) for r in listed] == [
+        (None, "Rozetka"),
+        ("Wacom One", None),
+    ]
+    assert on_price == ["111"]
+    assert sorted(on_rrp) == ["111", "222"]
+    assert removed.status_code == 204 and foreign.status_code == 404
+    assert [r["partner_name"] for r in left] == ["Rozetka"]

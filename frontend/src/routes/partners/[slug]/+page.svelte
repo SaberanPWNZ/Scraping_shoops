@@ -5,6 +5,7 @@
   import { page } from '$app/state';
   import { onDestroy, untrack } from 'svelte';
   import Card from '#lib/components/ui/Card.svelte';
+  import SubscribeSelect from '#lib/components/SubscribeSelect.svelte';
   import PartnerDomains from '#lib/components/partner/PartnerDomains.svelte';
   import PartnerEditForm from '#lib/components/partner/PartnerEditForm.svelte';
   import PartnerItemsTable from '#lib/components/partner/PartnerItemsTable.svelte';
@@ -98,6 +99,7 @@
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0 ml-4">
+        {#key p.id}<SubscribeSelect partnerId={p.id} />{/key}
         <span
           class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {p.is_active ? 'bg-emerald-900/60 text-emerald-300' : 'bg-slate-700 text-slate-400'}"
         >

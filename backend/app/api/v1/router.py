@@ -12,6 +12,7 @@ from app.api.v1 import (
     ip_blocks,
     items,
     partners,
+    subscriptions,
     tasks,
     users,
     webhooks,
@@ -31,6 +32,7 @@ api_router.include_router(partners.router, prefix="/partners", tags=["Partners"]
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(catalog.router, prefix="/catalog", tags=["Catalog"])
 api_router.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])
+api_router.include_router(subscriptions.router, prefix="/subscriptions", tags=["Subscriptions"])
 api_router.include_router(audit.router, prefix="/admin/audit-logs", tags=["Admin"])
 api_router.include_router(ip_blocks.router, prefix="/admin/ip-blocks", tags=["Admin"])
 

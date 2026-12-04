@@ -13,6 +13,7 @@ from app.services.scrape_progress import ScrapeProgress
 from app.services.scrape_queue import ScrapeQueue
 from app.services.scrape_sample_service import ScrapeSampleService
 from app.services.stats_service import StatsService
+from app.services.subscription_service import SubscriptionService
 from app.services.task_service import TaskService
 from app.services.user_service import UserService
 from app.services.webhook_service import WebhookService
@@ -67,6 +68,10 @@ async def get_task_service(
 
 async def get_webhook_service(uow: UnitOfWork = Depends(get_uow)) -> WebhookService:
     return WebhookService(uow)
+
+
+async def get_subscription_service(uow: UnitOfWork = Depends(get_uow)) -> SubscriptionService:
+    return SubscriptionService(uow)
 
 
 async def get_audit_service(uow: UnitOfWork = Depends(get_uow)) -> AuditService:

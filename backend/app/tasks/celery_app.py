@@ -66,7 +66,7 @@ if settings.TELEGRAM_DIGEST_MINUTES:
     }
 
 BEAT_LABELS = {
-    "send-channel-digest": "Дайджест змін цін у Telegram-групу",
+    "send-channel-digest": "Дайджест змін цін у Telegram-групу та особисті підписки",
     "refresh-all-tracked-urls": "Оновлення цін партнерів",
     "sync-catalog-sources": "Синхронізація каталогу",
     "send-dumping-report": "Звіт демпінг",

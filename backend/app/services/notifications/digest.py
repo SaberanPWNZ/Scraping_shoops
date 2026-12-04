@@ -82,7 +82,7 @@ class _Change:
         return " ".join(parts) or None
 
 
-def render_digest(entries: list[dict], now: datetime) -> list[str]:
+def render_digest(entries: list[dict], now: datetime, title: str = "📊") -> list[str]:
     if not entries:
         return []
     items: dict[int, dict] = {}
@@ -95,7 +95,7 @@ def render_digest(entries: list[dict], now: datetime) -> list[str]:
 
     zone = ZoneInfo(settings.TIMEZONE)
     start = datetime.fromtimestamp(min(e["at"] for e in entries), UTC).astimezone(zone)
-    lines = [f"📊 {start:%H:%M}–{now.astimezone(zone):%H:%M}"]
+    lines = [f"{title} {start:%H:%M}–{now.astimezone(zone):%H:%M}"]
     blocks = 0
     for item in sorted(items.values(), key=lambda i: i["name"].casefold()):
         changes = sorted(item["changes"].values(), key=lambda c: c.partner.casefold())

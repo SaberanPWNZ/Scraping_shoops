@@ -16,6 +16,7 @@ REPOS = (
     "catalog_sources",
     "scrape_samples",
     "evidence",
+    "subscriptions",
 )
 
 _DEFAULTS = {
@@ -34,6 +35,7 @@ _DEFAULTS = {
     "catalog_sources": {"list_ordered": [], "items_of": [], "ever_created": False},
     "scrape_samples": {"latest_at": None, "list_recent": []},
     "evidence": {"latest_price": None, "for_partner": []},
+    "subscriptions": {"find": None, "for_user": [], "recipients": []},
 }
 
 
