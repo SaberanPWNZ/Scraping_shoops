@@ -37,12 +37,8 @@ def change_events(
     if old_available is not None and old_available != is_available:
         events.append(AvailabilityChanged(context, old_available, is_available))
 
+    # Later RRP crossings ride on PriceChanged, whose message already compares with RRP.
     rrp = context.rrp
-    if price_changed or not is_available or price is None or rrp is None:
-        return events
-    was_below = old_price is not None and old_price < rrp
-    if not was_below and price < rrp:
+    if old_price is None and is_available and price is not None and rrp is not None and price < rrp:
         events.append(RrpCrossed(context, price, below=True))
-    elif was_below and price >= rrp:
-        events.append(RrpCrossed(context, price, below=False))
     return events
