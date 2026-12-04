@@ -140,14 +140,17 @@ class PartnerReportService:
         since = datetime.combine(first, datetime.min.time(), tzinfo=UTC)
         breaches = await self._uow.item_history.weekly_rrp_breaches(partner.id, since)
         report.weeks = fill_weeks(breaches, first, last)
-        timeline = await self._uow.item_history.partner_timeline(partner.id, since)
+        report.violations = await self.violations(partner.id, rows, since)
+        return report
+
+    async def violations(self, partner_id: int, rows, since: datetime) -> list[RrpViolation]:
+        timeline = await self._uow.item_history.partner_timeline(partner_id, since)
         items = {item.id: item for _, item, _ in rows}
         current = {item.id: price for _, item, price in rows}
         rrp_history = await self._uow.items.rrp_history(items.keys())
         violations = rrp_violations(timeline, rrp_history, items, current, since)
-        if violations:
-            first = min(v.started_at for v in violations)
-            evidence = await self._uow.evidence.for_partner(partner.id, first)
-            violations = attach_evidence(violations, evidence)
-        report.violations = violations
-        return report
+        if not violations:
+            return violations
+        first = min(v.started_at for v in violations)
+        evidence = await self._uow.evidence.for_partner(partner_id, first)
+        return attach_evidence(violations, evidence)

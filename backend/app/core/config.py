@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     TELEGRAM_DIGEST_MINUTES: int = Field(default=15, ge=0, le=60)
     TELEGRAM_DIGEST_MAX_ENTRIES: int = 5000
     TIMEZONE: str = "Europe/Kyiv"
+    RRP_WEEKLY_REPORT_DAY: str = "mon"
+    RRP_WEEKLY_REPORT_HOUR: int = Field(default=9, ge=0, le=23)
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3002"
 
     SENTRY_DSN: str = ""

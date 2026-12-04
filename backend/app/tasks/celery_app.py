@@ -65,7 +65,18 @@ if settings.TELEGRAM_DIGEST_MINUTES:
         "schedule": _digest_schedule,
     }
 
+if settings.RRP_WEEKLY_REPORT_DAY:
+    celery_app.conf.beat_schedule["send-weekly-rrp-report"] = {
+        "task": "app.tasks.worker.send_weekly_rrp_report",
+        "schedule": crontab(
+            day_of_week=settings.RRP_WEEKLY_REPORT_DAY,
+            hour=settings.RRP_WEEKLY_REPORT_HOUR,
+            minute=0,
+        ),
+    }
+
 BEAT_LABELS = {
+    "send-weekly-rrp-report": "Щотижневий звіт порушень РРЦ",
     "send-channel-digest": "Дайджест змін цін у Telegram-групу та особисті підписки",
     "refresh-all-tracked-urls": "Оновлення цін партнерів",
     "sync-catalog-sources": "Синхронізація каталогу",

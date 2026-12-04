@@ -21,6 +21,7 @@ from app.services.scrape_progress import REFRESH_LOCK_KEY, ScrapeProgress
 from app.services.scraping.errors import ScrapeEmptyError  # noqa: F401  re-exported for callers
 from app.services.scraping.rate_limiter import DomainRateLimitedError
 from app.services.task_maintenance import TaskMaintenance
+from app.services.weekly_rrp_report import WeeklyRrpReport
 from app.tasks.celery_app import celery_app
 from app.tasks.queue import CeleryScrapeQueue
 
@@ -150,3 +151,8 @@ def send_channel_digest():
 
 async def _flush_digests() -> int:
     return await telegram.flush_channel_digest() + await personal.flush_personal_digests()
+
+
+@celery_app.task(name="app.tasks.worker.send_weekly_rrp_report")
+def send_weekly_rrp_report():
+    return asyncio.run(WeeklyRrpReport().send())

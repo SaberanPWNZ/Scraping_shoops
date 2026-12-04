@@ -196,6 +196,8 @@ async def testRrpQueriesCompareAvailablePrices(method, op):
         (crontab(minute="*/10"), "Кожні 10 хв"),
         (crontab(hour=9, minute=0), "Щодня о 9:00"),
         (crontab(hour=8, minute=30), "Щодня о 8:30"),
+        (crontab(hour=9, minute=0, day_of_week="mon"), "Щопонеділка о 9:00"),
+        (crontab(hour=18, minute=5, day_of_week="5"), "Щопʼятниці о 18:05"),
     ],
 )
 def testDescribeCrontab(schedule, text):
@@ -203,7 +205,7 @@ def testDescribeCrontab(schedule, text):
 
 
 def testDescribeFallsBackForUnusualSchedules():
-    assert "crontab" in describe(crontab(hour=9, minute=0, day_of_week="mon"))
+    assert "crontab" in describe(crontab(hour=9, minute=0, day_of_month="1"))
 
 
 def testBeatOverviewIsBuiltFromTheRealSchedule():

@@ -1,9 +1,32 @@
 from app.tasks.celery_app import BEAT_LABELS, celery_app
 
+_WEEKDAYS = {
+    "mon": "Щопонеділка",
+    "tue": "Щовівторка",
+    "wed": "Щосереди",
+    "thu": "Щочетверга",
+    "fri": "Щопʼятниці",
+    "sat": "Щосуботи",
+    "sun": "Щонеділі",
+}
+_WEEKDAY_NUMBERS = dict(zip("1234560", _WEEKDAYS.values(), strict=True))
+
+
+def _weekday(day_of_week: str) -> str | None:
+    day = day_of_week.strip().lower()[:3]
+    return _WEEKDAYS.get(day) or _WEEKDAY_NUMBERS.get(day_of_week.strip())
+
 
 def describe(schedule) -> str:
     minute = str(getattr(schedule, "_orig_minute", ""))
     hour = str(getattr(schedule, "_orig_hour", ""))
+    weekly = all(
+        str(getattr(schedule, attr, "*")) == "*"
+        for attr in ("_orig_day_of_month", "_orig_month_of_year")
+    )
+    day = _weekday(str(getattr(schedule, "_orig_day_of_week", "*")))
+    if weekly and day and hour.isdigit() and minute.isdigit():
+        return f"{day} о {int(hour)}:{int(minute):02d}"
     daily = all(
         str(getattr(schedule, attr, "*")) == "*"
         for attr in ("_orig_day_of_week", "_orig_day_of_month", "_orig_month_of_year")
