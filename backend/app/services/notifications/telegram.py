@@ -78,8 +78,30 @@ async def send_document(chat_id: str, caption: str, filename: str, content: byte
         return False
 
 
+async def send_photo(chat_id: str, caption: str, filename: str, content: bytes) -> bool:
+    if not settings.TELEGRAM_BOT_TOKEN or not chat_id:
+        return False
+    api_url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendPhoto"
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(
+                api_url,
+                data={"chat_id": chat_id, "caption": caption, "parse_mode": "HTML"},
+                files={"photo": (filename, content, "image/png")},
+            )
+            response.raise_for_status()
+        return True
+    except Exception as e:
+        logger.warning("Telegram photo to %s failed: %s", chat_id, e)
+        return False
+
+
 async def send_channel(text: str) -> bool:
     return await send_to_chat(settings.TELEGRAM_CHAT_ID, text)
+
+
+async def send_channel_photo(caption: str, content: bytes) -> bool:
+    return await send_photo(settings.TELEGRAM_CHAT_ID, caption, "pricepulse.png", content)
 
 
 async def _recipients(include_staff: bool) -> set:

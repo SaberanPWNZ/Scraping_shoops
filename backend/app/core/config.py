@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     TIMEZONE: str = "Europe/Kyiv"
     RRP_WEEKLY_REPORT_DAY: str = "mon"
     RRP_WEEKLY_REPORT_HOUR: int = Field(default=9, ge=0, le=23)
+    FESTIVE_THEME: str = "auto"
+    FESTIVE_CARD_FONT: str = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3002"
 
     SENTRY_DSN: str = ""

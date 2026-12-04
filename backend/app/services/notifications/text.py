@@ -54,3 +54,11 @@ def chunk_lines(lines: list[str], max_len: int = TELEGRAM_MAX_LEN) -> list[str]:
     if current.strip("\n"):
         chunks.append(current.strip("\n"))
     return chunks
+
+
+def plural_uk(count: int, forms: tuple[str, str, str]) -> str:
+    if count % 10 == 1 and count % 100 != 11:
+        return forms[0]
+    if 2 <= count % 10 <= 4 and not 12 <= count % 100 <= 14:
+        return forms[1]
+    return forms[2]
