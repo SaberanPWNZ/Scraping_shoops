@@ -62,6 +62,18 @@ test('new year theme can be switched from the mobile menu', async ({ page }) => 
 	await expect(page.getByRole('switch', { name: /Новорічна тема/ })).toHaveAttribute('aria-checked', 'false');
 });
 
+test('the login page turns into a winter night with a moon behind the form', async ({ page }) => {
+	await page.goto('/login');
+	const night = page.getByTestId('login-night');
+	test.skip((await night.count()) === 0, 'outside the New Year season');
+
+	await expect(night).toBeVisible();
+	await page.evaluate(() => localStorage.setItem('festiveHidden', '1'));
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Увійти' })).toBeVisible();
+	await expect(night).toHaveCount(0);
+});
+
 test.describe('with animations', () => {
 	test.use({ reducedMotion: 'no-preference' });
 

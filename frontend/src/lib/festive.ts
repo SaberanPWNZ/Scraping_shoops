@@ -48,7 +48,7 @@ export interface Snowflake {
 
 const GLYPHS = ['❄', '❅', '❆', '•'];
 
-function seeded(seed: number): () => number {
+export function seeded(seed: number): () => number {
 	let state = seed;
 	return () => {
 		state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
@@ -166,4 +166,23 @@ export function giftTone(count: number): 'deep' | 'mid' | 'light' {
 	if (count >= 4) return 'deep';
 	if (count >= 2) return 'mid';
 	return 'light';
+}
+
+export interface Star {
+	x: number;
+	y: number;
+	r: number;
+	delay: number;
+	duration: number;
+}
+
+export function stars(count: number, width: number, height: number, seed = 2027): Star[] {
+	const random = seeded(seed);
+	return Array.from({ length: count }, () => ({
+		x: Math.round(random() * width),
+		y: Math.round(random() ** 1.6 * height),
+		r: Math.round((0.6 + random() * 1.6) * 10) / 10,
+		delay: -Math.round(random() * 60) / 10,
+		duration: Math.round((2.5 + random() * 4) * 10) / 10,
+	}));
 }

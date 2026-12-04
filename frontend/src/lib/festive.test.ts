@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { confetti, festiveAvailable, pluralUk, isNewYearSeason, newYearGreeting, parseFestiveMode, snowflakes, spillKeyframes, spillPlan, trailPath } from './festive';
+import { confetti, festiveAvailable, pluralUk, isNewYearSeason, newYearGreeting, parseFestiveMode, snowflakes, stars, spillKeyframes, spillPlan, trailPath } from './festive';
 
 const at = (iso: string) => new Date(`${iso}T12:00:00`);
 
@@ -75,5 +75,14 @@ describe('confetti', () => {
 		expect(pieces).toEqual(confetti(30));
 		expect(pieces.filter((p) => p.y < 0).length).toBeGreaterThan(24);
 		expect(new Set(pieces.map((p) => p.color)).size).toBeGreaterThan(5);
+	});
+});
+
+describe('stars', () => {
+	it('fills the sky deterministically, denser near the top', () => {
+		const sky = stars(200, 1440, 560);
+		expect(sky).toEqual(stars(200, 1440, 560));
+		expect(sky.every((s) => s.x >= 0 && s.x <= 1440 && s.y >= 0 && s.y <= 560)).toBe(true);
+		expect(sky.filter((s) => s.y < 280).length).toBeGreaterThan(sky.filter((s) => s.y >= 280).length);
 	});
 });
