@@ -4,10 +4,7 @@ from sqlalchemy import and_, delete, distinct, func, select, union_all
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.models.item import (
-    Item,
-    ItemPriceHistory,
-)
+from app.domain.models.item import ItemPriceHistory, ItemRrpHistory
 from app.domain.models.partner import Partner
 from app.infrastructure.repositories.base import BaseRepository
 
@@ -38,17 +35,28 @@ class ItemPriceHistoryRepository(BaseRepository[ItemPriceHistory]):
         return [tuple(row) for row in result.all()]
 
     async def weekly_rrp_breaches(self, partner_id: int, since: datetime) -> list[tuple]:
-        week = func.date_trunc("week", ItemPriceHistory.recorded_at).label("week")
-        observed = ItemPriceHistory.is_available.is_(True)
-        below = and_(observed, Item.rrp_price.isnot(None), ItemPriceHistory.price < Item.rrp_price)
+        history = ItemPriceHistory
+        week = func.date_trunc("week", history.recorded_at).label("week")
+        rrp_then = (
+            select(ItemRrpHistory.rrp_price)
+            .where(
+                ItemRrpHistory.item_id == history.item_id,
+                ItemRrpHistory.valid_from <= history.recorded_at,
+            )
+            .order_by(ItemRrpHistory.valid_from.desc(), ItemRrpHistory.id.desc())
+            .limit(1)
+            .correlate(history)
+            .scalar_subquery()
+        )
+        observed = history.is_available.is_(True)
+        below = and_(observed, history.price < rrp_then)
         result = await self.db.execute(
             select(
                 week,
-                func.count(distinct(ItemPriceHistory.item_id)).filter(observed),
-                func.count(distinct(ItemPriceHistory.item_id)).filter(below),
+                func.count(distinct(history.item_id)).filter(observed),
+                func.count(distinct(history.item_id)).filter(below),
             )
-            .join(Item, Item.id == ItemPriceHistory.item_id)
-            .where(ItemPriceHistory.partner_id == partner_id, ItemPriceHistory.recorded_at >= since)
+            .where(history.partner_id == partner_id, history.recorded_at >= since)
             .group_by(week)
             .order_by(week)
         )

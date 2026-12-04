@@ -143,5 +143,6 @@ class PartnerReportService:
         timeline = await self._uow.item_history.partner_timeline(partner.id, since)
         items = {item.id: item for _, item, _ in rows}
         current = {item.id: price for _, item, price in rows}
-        report.violations = rrp_violations(timeline, items, current)
+        rrp_history = await self._uow.items.rrp_history(items.keys())
+        report.violations = rrp_violations(timeline, rrp_history, items, current, since)
         return report

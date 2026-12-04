@@ -120,7 +120,7 @@
 
     <h4 class="text-sm font-semibold text-slate-300 mb-2">Товари нижче РРЦ по тижнях</h4>
     <WeeklyBreachesChart weeks={report.weeks} />
-    <p class="mt-1 mb-5 text-xs text-slate-500">Порівнюється з поточною РРЦ товару: історія РРЦ не зберігається.</p>
+    <p class="mt-1 mb-5 text-xs text-slate-500">Порівнюється з РРЦ, що діяла на момент перевірки ціни.</p>
 
     <h4 class="text-sm font-semibold text-slate-300 mb-2">Найбільший демпінг зараз ({report.dumping.length})</h4>
     {#if report.dumping.length === 0}

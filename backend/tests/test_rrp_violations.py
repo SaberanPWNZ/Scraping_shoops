@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
-from app.services.rrp_violations import rrp_violations
+from app.services.rrp_violations import rrp_violations as find_violations
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
 
@@ -28,6 +28,10 @@ def _timeline(*records):
     return [
         (item_id, Decimal(price), available, _at(h)) for item_id, price, available, h in records
     ]
+
+
+def rrp_violations(timeline, items, current, rrp_history=(), since=T0):
+    return find_violations(timeline, rrp_history, items, current, since)
 
 
 def _spans(found):
@@ -83,3 +87,33 @@ def testOngoingBreachesComeFirstThenNewestFirst():
     found = rrp_violations(timeline, items, {2: _price("90")})
 
     assert [(v.item_id, v.started_at) for v in found] == [(2, _at(0)), (3, _at(2)), (1, _at(0))]
+
+
+def testRrpChangesOpenAndCloseBreachesWithoutANewPrice():
+    timeline = _timeline((1, "90", True, 0))
+    history = [
+        (1, _at(-100), Decimal("80")),
+        (1, _at(2), Decimal("100")),
+        (1, _at(5), Decimal("85")),
+    ]
+    found = rrp_violations(timeline, {1: _item(1, rrp="85")}, {1: _price("90")}, history)
+
+    assert _spans(found) == [(1, _at(2), _at(5), Decimal("90"), -10.0)]
+    assert found[0].rrp == Decimal("100")
+
+
+def testDeepestPointUsesTheRrpInForceThen():
+    timeline = _timeline((1, "90", True, 0), (1, "95", True, 2))
+    history = [(1, _at(-1), Decimal("100")), (1, _at(1), Decimal("150"))]
+    found = rrp_violations(timeline, {1: _item(1, rrp="150")}, {1: _price("95")}, history)
+
+    assert [(v.min_price, v.rrp, v.max_deviation_pct) for v in found] == [
+        (Decimal("90"), Decimal("150"), -40.0)
+    ]
+
+
+def testBreachesThatEndedBeforeThePeriodAreLeftOut():
+    timeline = _timeline((1, "90", True, -10), (1, "100", True, -5), (1, "90", True, 1))
+    found = rrp_violations(timeline, {1: _item(1)}, {1: _price("90")})
+
+    assert [v.started_at for v in found] == [_at(1)]

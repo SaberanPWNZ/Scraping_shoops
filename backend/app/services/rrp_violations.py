@@ -1,9 +1,12 @@
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from itertools import groupby
 from operator import itemgetter
+
+from app.domain.models.item import RRP_KNOWN_SINCE
 
 
 @dataclass(frozen=True)
@@ -19,7 +22,11 @@ class RrpViolation:
 
 
 def _below(price, available, rrp) -> bool:
-    return bool(available) and price is not None and price < rrp
+    return bool(available) and price is not None and rrp is not None and price < rrp
+
+
+def _deviation(price: Decimal, rrp: Decimal) -> float:
+    return round(float((price - rrp) / rrp * 100), 1)
 
 
 def _end_without_history(current, rrp, started_at: datetime) -> datetime | None:
@@ -30,39 +37,75 @@ def _end_without_history(current, rrp, started_at: datetime) -> datetime | None:
     return max(checked, started_at) if checked else None
 
 
-def _violation(item, lowest: Decimal, started_at: datetime, ended_at) -> RrpViolation:
-    rrp = item.rrp_price
-    return RrpViolation(
-        item_id=item.id,
-        article=item.article,
-        name=item.name,
-        rrp=rrp,
-        min_price=lowest,
-        max_deviation_pct=round(float((lowest - rrp) / rrp * 100), 1),
-        started_at=started_at,
-        ended_at=ended_at,
-    )
+def _events(records, rrp_changes):
+    # An RRP change and a price saved in the same transaction share a timestamp: RRP goes first.
+    merged = [(at, 0, rrp, None) for at, rrp in rrp_changes]
+    merged += [(at, 1, price, available) for _, price, available, at in records]
+    return sorted(merged, key=itemgetter(0, 1))
 
 
-def rrp_violations(timeline: Iterable[tuple], items: dict, current: dict) -> list[RrpViolation]:
+class _Breach:
+    def __init__(self, started_at: datetime, price: Decimal, rrp: Decimal):
+        self.started_at = started_at
+        self.price, self.rrp = price, rrp
+
+    def observe(self, price: Decimal, rrp: Decimal) -> None:
+        if _deviation(price, rrp) < _deviation(self.price, self.rrp):
+            self.price, self.rrp = price, rrp
+
+    def close(self, item, ended_at: datetime | None) -> RrpViolation:
+        return RrpViolation(
+            item_id=item.id,
+            article=item.article,
+            name=item.name,
+            rrp=self.rrp,
+            min_price=self.price,
+            max_deviation_pct=_deviation(self.price, self.rrp),
+            started_at=self.started_at,
+            ended_at=ended_at,
+        )
+
+
+def _item_breaches(item, records, rrp_changes, current) -> list[RrpViolation]:
+    found = []
+    breach = None
+    price = available = rrp = None
+    for at, kind, value, flag in _events(records, rrp_changes):
+        if kind == 0:
+            rrp = value
+        else:
+            price, available = value, flag
+        if _below(price, available, rrp):
+            if breach is None:
+                breach = _Breach(at, price, rrp)
+            else:
+                breach.observe(price, rrp)
+        elif breach is not None:
+            found.append(breach.close(item, at))
+            breach = None
+    if breach is not None:
+        ended_at = _end_without_history(current, item.rrp_price, breach.started_at)
+        found.append(breach.close(item, ended_at))
+    return found
+
+
+def rrp_violations(
+    timeline: Iterable[tuple],
+    rrp_history: Iterable[tuple],
+    items: dict,
+    current: dict,
+    since: datetime,
+) -> list[RrpViolation]:
+    changes = defaultdict(list)
+    for item_id, valid_from, rrp in rrp_history:
+        changes[item_id].append((valid_from, rrp))
     found = []
     for item_id, records in groupby(timeline, key=itemgetter(0)):
         item = items.get(item_id)
-        if item is None or not item.rrp_price:
+        if item is None:
             continue
-        rrp = item.rrp_price
-        started_at = lowest = None
-        for _, price, available, recorded_at in records:
-            if _below(price, available, rrp):
-                if started_at is None:
-                    started_at, lowest = recorded_at, price
-                else:
-                    lowest = min(lowest, price)
-            elif started_at is not None:
-                found.append(_violation(item, lowest, started_at, recorded_at))
-                started_at = None
-        if started_at is not None:
-            ended_at = _end_without_history(current.get(item_id), rrp, started_at)
-            found.append(_violation(item, lowest, started_at, ended_at))
+        item_changes = changes.get(item_id) or [(RRP_KNOWN_SINCE, item.rrp_price)]
+        breaches = _item_breaches(item, list(records), item_changes, current.get(item_id))
+        found += [v for v in breaches if v.ended_at is None or v.ended_at >= since]
     found.sort(key=lambda v: (v.ended_at is not None, -v.started_at.timestamp(), v.name))
     return found

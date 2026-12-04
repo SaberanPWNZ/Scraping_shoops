@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 from app.domain.models.item import (
     Item,
     ItemPrice,
+    ItemRrpHistory,
     article_key,
     article_key_sql,
 )
@@ -62,6 +63,16 @@ class ItemRepository(BaseRepository[Item]):
             .limit(limit)
         )
         return list(result.scalars().all())
+
+    async def rrp_history(self, item_ids) -> list[tuple]:
+        if not item_ids:
+            return []
+        result = await self.db.execute(
+            select(ItemRrpHistory.item_id, ItemRrpHistory.valid_from, ItemRrpHistory.rrp_price)
+            .where(ItemRrpHistory.item_id.in_(sorted(item_ids)))
+            .order_by(ItemRrpHistory.item_id, ItemRrpHistory.valid_from, ItemRrpHistory.id)
+        )
+        return [tuple(row) for row in result.all()]
 
     async def count_unique_articles(self) -> int:
         key = case(

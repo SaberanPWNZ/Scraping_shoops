@@ -18,6 +18,7 @@ from app.domain.models.item import (
     ItemPartnerLink,
     ItemPrice,
     ItemPriceHistory,
+    ItemRrpHistory,
     ScrapingTask,
 )
 from app.domain.models.partner import Partner, PartnerDomain
@@ -690,3 +691,62 @@ async def testItemListPagesWithoutGapsOrRepeats(sessionFactory):
 
     assert [len(page) for page in pages] == [2, 2, 1]
     assert len({item.id for page in pages for item in page}) == 5
+
+
+async def testEveryRrpChangeIsRemembered(sessionFactory):
+    async with sessionFactory() as s:
+        item = Item(name="Pen", article="RRP-1", rrp_price=Decimal("100"))
+        plain = Item(name="No RRP", article="RRP-2")
+        s.add_all([item, plain])
+        await s.commit()
+        item.rrp_price = Decimal("100.00")
+        await s.commit()
+        item.rrp_price = Decimal("120")
+        plain.name = "Still no RRP"
+        await s.commit()
+        item.rrp_price = None
+        await s.commit()
+        rows = (
+            await s.execute(
+                select(
+                    ItemRrpHistory.item_id, ItemRrpHistory.rrp_price, ItemRrpHistory.valid_from
+                ).order_by(ItemRrpHistory.id)
+            )
+        ).all()
+
+    assert [(r.item_id, r.rrp_price) for r in rows] == [
+        (item.id, Decimal("100")),
+        (item.id, Decimal("120")),
+        (item.id, None),
+    ]
+    assert rows[0].valid_from.year == 1970
+    assert rows[1].valid_from.year > 2000
+
+
+async def testWeeklyBreachesCompareWithTheRrpOfTheirTime(sessionFactory):
+    now = datetime.now(UTC)
+    async with sessionFactory() as s:
+        partner = Partner(name="Rozetka", slug="rozetka")
+        item = Item(name="Pen", article="RRP-3", rrp_price=Decimal("100"))
+        s.add_all([partner, item])
+        await s.flush()
+        s.add_all(
+            [
+                ItemRrpHistory(item_id=item.id, rrp_price=Decimal("80"), valid_from=now),
+                ItemPriceHistory(
+                    item_id=item.id,
+                    partner_id=partner.id,
+                    price=Decimal("90"),
+                    recorded_at=now - timedelta(days=7),
+                ),
+                ItemPriceHistory(
+                    item_id=item.id, partner_id=partner.id, price=Decimal("90"), recorded_at=now
+                ),
+            ]
+        )
+        await s.commit()
+
+    async with UnitOfWork() as uow:
+        weeks = await uow.item_history.weekly_rrp_breaches(partner.id, now - timedelta(days=14))
+
+    assert [(observed, below) for _, observed, below in weeks] == [(1, 1), (1, 0)]

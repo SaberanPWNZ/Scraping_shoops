@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -9,9 +11,11 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    event,
     func,
+    inspect,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import Session, relationship
 
 from app.core.database import Base
 
@@ -71,6 +75,43 @@ class Item(Base):
 
     def __repr__(self):
         return f"<Item(id={self.id}, name='{self.name}')>"
+
+
+# The first known RRP of an item also stands for every earlier moment.
+RRP_KNOWN_SINCE = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+class ItemRrpHistory(Base):
+    __tablename__ = "items_item_rrp_history"
+
+    id = Column(Integer, primary_key=True)
+    item_id = Column(Integer, ForeignKey("items_item.id", ondelete="CASCADE"), nullable=False)
+    rrp_price = Column(Numeric(10, 2), nullable=True)
+    valid_from = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    item = relationship("Item")
+
+    __table_args__ = (Index("idx_rrp_history_item_valid_from", "item_id", "valid_from"),)
+
+
+def _rrp_changed(item: "Item") -> bool:
+    state = inspect(item)
+    if state.pending:
+        return item.rrp_price is not None
+    history = state.attrs.rrp_price.history
+    if not history.added:
+        return False
+    return not history.deleted or history.deleted[0] != history.added[0]
+
+
+@event.listens_for(Session, "before_flush")
+def _record_rrp_changes(session, flush_context, instances):
+    for obj in (*session.new, *session.dirty):
+        if isinstance(obj, Item) and _rrp_changed(obj):
+            record = ItemRrpHistory(item=obj, rrp_price=obj.rrp_price)
+            if inspect(obj).pending:
+                record.valid_from = RRP_KNOWN_SINCE
+            session.add(record)
 
 
 class ItemPrice(Base):
