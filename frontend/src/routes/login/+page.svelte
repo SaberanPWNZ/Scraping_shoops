@@ -4,10 +4,13 @@
   import { fly } from 'svelte/transition';
   import Input from '#lib/components/ui/Input.svelte';
   import Button from '#lib/components/ui/Button.svelte';
+  import WelcomeSack from '#lib/components/festive/WelcomeSack.svelte';
+  import { festiveOn } from '#lib/stores/festive.ts';
 
   let username = $state('');
   let password = $state('');
   let shaking = $state(false);
+  let welcome = $state(false);
 
   let validEmail = $derived(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username));
   let canSubmit = $derived(validEmail && password.length >= 1 && !$authStore.loading);
@@ -16,7 +19,9 @@
     e.preventDefault();
     if (!canSubmit) return;
     const ok = await authStore.login(username, password);
-    if (ok) {
+    if (ok && $festiveOn && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      welcome = true;
+    } else if (ok) {
       goto('/');
     } else {
       shaking = true;
@@ -88,3 +93,7 @@
     </p>
   </div>
 </div>
+
+{#if welcome}
+  <WelcomeSack ondone={() => goto('/')} />
+{/if}

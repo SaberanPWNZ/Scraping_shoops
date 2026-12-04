@@ -1,4 +1,5 @@
-import { test, expect, loginAs, VIEWER } from './fixtures';
+import type { Page } from '@playwright/test';
+import { test, expect, login, loginAs, VIEWER } from './fixtures';
 
 test('new year decorations can be switched off and stay off', async ({ page }) => {
 	await loginAs(page, VIEWER);
@@ -59,4 +60,34 @@ test('new year theme can be switched from the mobile menu', async ({ page }) => 
 	await page.reload();
 	await page.getByRole('button', { name: 'Меню' }).click();
 	await expect(page.getByRole('switch', { name: /Новорічна тема/ })).toHaveAttribute('aria-checked', 'false');
+});
+
+test.describe('with animations', () => {
+	test.use({ reducedMotion: 'no-preference' });
+
+	async function loginAndWaitForGreeting(page: Page) {
+		await login(page, VIEWER);
+		await page.waitForFunction(
+			() => document.querySelector('[data-testid="festive-welcome"]') || location.pathname === '/'
+		);
+		return page.getByTestId('festive-welcome');
+	}
+
+	test('grandfather frost opens his sack to greet the user after login', async ({ page }) => {
+		const welcome = await loginAndWaitForGreeting(page);
+		test.skip((await welcome.count()) === 0, 'outside the New Year season');
+
+		await expect(welcome).toBeVisible();
+		await expect(welcome).toContainText('З поверненням!');
+		await expect(page).toHaveURL('/', { timeout: 5000 });
+		await expect(welcome).toHaveCount(0);
+	});
+
+	test('the greeting can be skipped with a click', async ({ page }) => {
+		const welcome = await loginAndWaitForGreeting(page);
+		test.skip((await welcome.count()) === 0, 'outside the New Year season');
+
+		await welcome.click();
+		await expect(page).toHaveURL('/', { timeout: 1500 });
+	});
 });

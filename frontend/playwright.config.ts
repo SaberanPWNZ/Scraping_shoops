@@ -14,6 +14,7 @@ export default defineConfig({
 		baseURL: `http://localhost:${PORT}`,
 		locale: 'uk-UA',
 		timezoneId: 'Europe/Kyiv',
+		reducedMotion: 'reduce',
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure'
 	},
