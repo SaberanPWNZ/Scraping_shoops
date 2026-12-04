@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     PRICE_HISTORY_RETENTION_DAYS: int = 400
     AUDIT_LOG_RETENTION_DAYS: int = 0
 
+    ITEMS_MAX_PAGE_SIZE: int = 1000
+
     LINK_FAILURE_ALERT_THRESHOLD: int = 3
     LINK_STALE_HOURS: int = 6
 

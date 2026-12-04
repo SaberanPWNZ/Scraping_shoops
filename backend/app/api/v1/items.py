@@ -36,8 +36,8 @@ router = APIRouter()
 
 @router.get("/", response_model=list[ItemListOut])
 async def list_items(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=settings.ITEMS_MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     service: ItemService = Depends(get_item_service),
 ):
@@ -64,7 +64,7 @@ async def list_device_types(
 @router.get("/search", response_model=list[ItemListOut])
 async def search_items(
     name: str = Query(..., min_length=1),
-    limit: int = 100,
+    limit: int = Query(default=100, ge=1, le=settings.ITEMS_MAX_PAGE_SIZE),
     current_user: User = Depends(get_current_user),
     service: ItemService = Depends(get_item_service),
 ):
