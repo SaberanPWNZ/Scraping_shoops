@@ -320,3 +320,15 @@ def testRefreshProgressShowsWhenAStuckRunWillBeReset(monkeypatch, state, started
         body = TestClient(app).get("/tasks/scrape-progress").json()
 
     assert (body["started_at"], body["auto_reset_at"]) == (started, reset)
+
+
+def testBeatStartsWithTheConfiguredTimezone():
+    from celery.beat import Scheduler
+
+    from app.tasks.celery_app import celery_app
+
+    assert celery_app.conf.timezone == settings.TIMEZONE
+    scheduler = Scheduler(app=celery_app, lazy=False)
+    assert scheduler.schedule
+    for entry in scheduler.schedule.values():
+        entry.is_due()
